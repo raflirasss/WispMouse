@@ -1,0 +1,389 @@
+//! Minimal Windows HID transport for the mouse's config interface.
+//!
+//! Replaces the `hidapi` crate: its `HidApi::new()` always enumerates every HID device and asks each one
+//! for its name, and one slow device on the test laptop made that take 60 s. Here only device paths are
+//! listed (no device is opened) and only paths with this mouse's VID/PID and interface MI_02 are opened.
+
+use std::ptr::{null, null_mut};
+
+use windows_sys::core::GUID;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+};
+use windows_sys::Win32::Devices::HumanInterfaceDevice::{
+    HidD_FreePreparsedData, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_GetProductString, HidD_SetFeature, HidP_GetCaps, HIDP_CAPS,
+    HIDP_STATUS_SUCCESS,
+};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+};
+use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows_sys::Win32::System::IO::{CancelIo, DeviceIoControl, GetOverlappedResult, OVERLAPPED};
+
+const REPORT_LEN: usize = 65; // report ID 0 + 64 bytes
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Paths of HID interfaces whose path contains all of `needles` (lower-case). Nothing is opened.
+fn list_paths(needles: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    unsafe {
+        let mut guid: GUID = std::mem::zeroed();
+        HidD_GetHidGuid(&mut guid);
+        let set = SetupDiGetClassDevsW(&guid, null(), null_mut(), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+        if set as isize == INVALID_HANDLE_VALUE as isize {
+            return out;
+        }
+        let mut i = 0u32;
+        loop {
+            let mut ifd: SP_DEVICE_INTERFACE_DATA = std::mem::zeroed();
+            ifd.cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32;
+            if SetupDiEnumDeviceInterfaces(set, null(), &guid, i, &mut ifd) == 0 {
+                break;
+            }
+            i += 1;
+            let mut need = 0u32;
+            SetupDiGetDeviceInterfaceDetailW(set, &ifd, null_mut(), 0, &mut need, null_mut());
+            if need == 0 {
+                continue;
+            }
+            // u32 buffer keeps the struct 4-byte aligned
+            let mut buf = vec![0u32; (need as usize).div_ceil(4)];
+            let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+            (*detail).cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
+            if SetupDiGetDeviceInterfaceDetailW(set, &ifd, detail, need, null_mut(), null_mut()) == 0 {
+                continue;
+            }
+            let p = std::ptr::addr_of!((*detail).DevicePath) as *const u16;
+            let len = (0..).take_while(|&k| *p.add(k) != 0).count();
+            let path = String::from_utf16_lossy(std::slice::from_raw_parts(p, len));
+            let lower = path.to_lowercase();
+            if needles.iter().all(|n| lower.contains(n)) {
+                out.push(path);
+            }
+        }
+        SetupDiDestroyDeviceInfoList(set);
+    }
+    out
+}
+
+unsafe fn open_handle(path: &str, access: u32, flags: u32) -> Option<HANDLE> {
+    let w = wide(path);
+    let h = CreateFileW(w.as_ptr(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, flags, null_mut());
+    (h != INVALID_HANDLE_VALUE).then_some(h)
+}
+
+/// Top-level collection of one HID interface: usage page/usage and report lengths (report ID byte included).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Collection {
+    pub page: u16,
+    pub usage: u16,
+    pub in_len: u16,
+    pub out_len: u16,
+    pub feature_len: u16,
+}
+
+unsafe fn handle_caps(h: HANDLE) -> Option<Collection> {
+    let mut pp = 0isize;
+    let mut out = None;
+    if HidD_GetPreparsedData(h, &mut pp as *mut isize as _) {
+        let mut caps: HIDP_CAPS = std::mem::zeroed();
+        if HidP_GetCaps(pp as _, &mut caps) == HIDP_STATUS_SUCCESS {
+            out = Some(Collection {
+                page: caps.UsagePage,
+                usage: caps.Usage,
+                in_len: caps.InputReportByteLength,
+                out_len: caps.OutputReportByteLength,
+                feature_len: caps.FeatureReportByteLength,
+            });
+        }
+        HidD_FreePreparsedData(pp as _);
+    }
+    out
+}
+
+/// Collection info of a path, opened with query-only access (nothing can be sent this way).
+pub fn collection(path: &str) -> Option<Collection> {
+    unsafe {
+        let h = open_handle(path, 0, 0)?;
+        let c = handle_caps(h);
+        CloseHandle(h);
+        c
+    }
+}
+
+/// HID product string of a path (query-only access), e.g. "USB Receiver", "SPIRIT", "ATLAS Lite".
+pub fn product_string(path: &str) -> Option<String> {
+    unsafe {
+        let h = open_handle(path, 0, 0)?;
+        let mut buf = [0u16; 128];
+        let ok = HidD_GetProductString(h, buf.as_mut_ptr() as _, (buf.len() * 2) as u32);
+        CloseHandle(h);
+        if !ok {
+            return None;
+        }
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..len]))
+    }
+}
+
+/// All paths of `vid`/`pid` whose collection has usage page `page` (and `usage`, when given), with their product
+/// string. For mice that share one VID/PID and are told apart by name (Press Play Spirit / NOVA / ATLAS Lite).
+pub fn find_named(vid: u16, pid: u16, page: u16, usage: Option<u16>) -> Vec<(String, String)> {
+    list_paths(&[&format!("vid_{vid:04x}"), &format!("pid_{pid:04x}")])
+        .into_iter()
+        .filter(|p| collection(p).is_some_and(|c| c.page == page && usage.is_none_or(|u| c.usage == u)))
+        .map(|p| {
+            let name = product_string(&p).unwrap_or_default();
+            (p, name)
+        })
+        .collect()
+}
+
+fn usage_page(path: &str) -> Option<u16> {
+    collection(path).map(|c| c.page)
+}
+
+/// First interface of `vid`/`pid` (optionally only interface `mi`) whose top-level collection has usage page
+/// `page` (and `usage`, when given). Lists and queries only; nothing is sent.
+pub fn find_collection(vid: u16, pid: u16, mi: Option<u8>, page: u16, usage: Option<u16>) -> Option<String> {
+    let mut needles = vec![format!("vid_{vid:04x}"), format!("pid_{pid:04x}")];
+    if let Some(mi) = mi {
+        needles.push(format!("mi_{mi:02x}"));
+    }
+    let refs: Vec<&str> = needles.iter().map(String::as_str).collect();
+    list_paths(&refs).into_iter().find(|p| collection(p).is_some_and(|c| c.page == page && usage.is_none_or(|u| c.usage == u)))
+}
+
+/// Config interface (usage page `usage_page`) of the device with `vid`/`pid`, interface `mi`.
+pub fn find(vid: u16, pid: u16, mi: u8, page: u16) -> Option<String> {
+    let needles = [format!("vid_{vid:04x}"), format!("pid_{pid:04x}"), format!("mi_{mi:02x}")];
+    let refs: Vec<&str> = needles.iter().map(String::as_str).collect();
+    list_paths(&refs).into_iter().find(|p| usage_page(p) == Some(page))
+}
+
+/// PIDs of every plugged-in HID interface with this VID (one enumeration). Only lists paths: nothing is opened.
+pub fn pids_of(vid: u16) -> Vec<u16> {
+    let mut pids: Vec<u16> = list_paths(&[&format!("vid_{vid:04x}")])
+        .iter()
+        .filter_map(|p| {
+            let i = p.find("pid_")? + 4;
+            u16::from_str_radix(p.get(i..i + 4)?, 16).ok()
+        })
+        .collect();
+    pids.sort();
+    pids.dedup();
+    pids
+}
+
+/// VID/PID in a device path such as `\\?\hid#vid_046d&pid_c52b&mi_02#...`.
+fn path_ids(path: &str) -> Option<(u16, u16)> {
+    let lower = path.to_lowercase();
+    let hex = |key: &str| {
+        let i = lower.find(key)? + key.len();
+        u16::from_str_radix(lower.get(i..i + 4)?, 16).ok()
+    };
+    Some((hex("vid_")?, hex("pid_")?))
+}
+
+/// (VID, PID) of every plugged-in HID interface, from one listing. Only lists paths: nothing is opened or sent.
+pub fn present_ids() -> Vec<(u16, u16)> {
+    let mut ids: Vec<(u16, u16)> = list_paths(&[]).iter().filter_map(|p| path_ids(p)).collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// Some HID interface with this VID/PID is plugged in. Only lists paths: nothing is opened or sent.
+pub fn present(vid: u16, pid: u16) -> bool {
+    !list_paths(&[&format!("vid_{vid:04x}"), &format!("pid_{pid:04x}")]).is_empty()
+}
+
+/// An open HID interface. One overlapped read is kept pending between calls, like hidapi does.
+pub struct Device {
+    handle: HANDLE,
+    read_ov: Box<OVERLAPPED>,
+    read_buf: Vec<u8>,
+    pending: bool,
+    write_ov: Box<OVERLAPPED>,
+    /// Report lengths of the opened collection (zeros if the caps could not be read).
+    pub caps: Collection,
+}
+
+// The handle is only used from the HID worker thread; moving it there is fine.
+unsafe impl Send for Device {}
+
+fn last_error(what: &str) -> String {
+    format!("{what} gagal (kode {})", unsafe { GetLastError() })
+}
+
+impl Device {
+    pub fn open(path: &str) -> Result<Device, String> {
+        Self::open_access(path, GENERIC_READ | GENERIC_WRITE)
+    }
+
+    /// Like `open`, but falls back to query-only access (as hidapi does) for collections Windows keeps for itself
+    /// (mouse, keyboard): feature reports still work on such a handle, input/output reports do not.
+    pub fn open_shared(path: &str) -> Result<Device, String> {
+        Self::open(path).or_else(|_| Self::open_access(path, 0))
+    }
+
+    fn open_access(path: &str, access: u32) -> Result<Device, String> {
+        unsafe {
+            let handle = open_handle(path, access, FILE_FLAG_OVERLAPPED).ok_or_else(|| last_error("membuka device"))?;
+            let mut read_ov: Box<OVERLAPPED> = Box::new(std::mem::zeroed());
+            let mut write_ov: Box<OVERLAPPED> = Box::new(std::mem::zeroed());
+            read_ov.hEvent = CreateEventW(null(), 1, 0, null());
+            write_ov.hEvent = CreateEventW(null(), 1, 0, null());
+            let caps = handle_caps(handle).unwrap_or_default();
+            let read_buf = vec![0; (caps.in_len as usize).max(REPORT_LEN)];
+            Ok(Device { handle, read_ov, read_buf, pending: false, write_ov, caps })
+        }
+    }
+
+    /// Write one report (65 bytes with the leading report ID 0). Waits up to 1 s.
+    pub fn write(&mut self, data: &[u8]) -> Result<usize, String> {
+        unsafe {
+            let mut done = 0u32;
+            let ov = &mut *self.write_ov as *mut OVERLAPPED;
+            if WriteFile(self.handle, data.as_ptr(), data.len() as u32, &mut done, ov) == 0 {
+                if GetLastError() != ERROR_IO_PENDING {
+                    return Err(last_error("menulis ke device"));
+                }
+                if WaitForSingleObject((*ov).hEvent, 1000) != WAIT_OBJECT_0 {
+                    CancelIo(self.handle);
+                    // Wait for the cancel to land: the kernel still writes into write_ov and reads `data`
+                    // until the IRP completes, so returning (and maybe dropping) first would corrupt memory.
+                    GetOverlappedResult(self.handle, ov, &mut done, 1);
+                    return Err("menulis ke device: timeout".into());
+                }
+                if GetOverlappedResult(self.handle, ov, &mut done, 0) == 0 {
+                    return Err(last_error("menulis ke device"));
+                }
+            }
+            Ok(done as usize)
+        }
+    }
+
+    /// Output report `id` with `data`, padded with zeros to the collection's output report length
+    /// (WebHID `sendReport(id, data)`). The caller checks its own whitelist before calling this.
+    pub fn write_report(&mut self, id: u8, data: &[u8]) -> Result<usize, String> {
+        let mut buf = vec![0u8; (self.caps.out_len as usize).max(data.len() + 1)];
+        buf[0] = id;
+        buf[1..1 + data.len()].copy_from_slice(data);
+        self.write(&buf)
+    }
+
+    /// Feature report `id` with `data`, padded to the feature report length (WebHID `sendFeatureReport`).
+    pub fn set_feature(&mut self, id: u8, data: &[u8]) -> Result<(), String> {
+        let mut buf = vec![0u8; (self.caps.feature_len as usize).max(data.len() + 1)];
+        buf[0] = id;
+        buf[1..1 + data.len()].copy_from_slice(data);
+        if unsafe { HidD_SetFeature(self.handle, buf.as_ptr() as _, buf.len() as u32) } {
+            Ok(())
+        } else {
+            Err(last_error("set feature"))
+        }
+    }
+
+    /// Read feature report `id` (WebHID `receiveFeatureReport`): returns the report with its ID byte first.
+    /// Done with an overlapped IOCTL_HID_GET_FEATURE (HidD_GetFeature is not safe on an overlapped handle). Waits up to 1 s.
+    pub fn get_feature(&mut self, id: u8) -> Result<Vec<u8>, String> {
+        const IOCTL_HID_GET_FEATURE: u32 = 0x000B_0192;
+        let mut buf = vec![0u8; (self.caps.feature_len as usize).max(2)];
+        buf[0] = id;
+        unsafe {
+            let ov = &mut *self.write_ov as *mut OVERLAPPED;
+            windows_sys::Win32::System::Threading::ResetEvent((*ov).hEvent);
+            let mut got = 0u32;
+            let len = buf.len() as u32;
+            let p = buf.as_mut_ptr();
+            if DeviceIoControl(self.handle, IOCTL_HID_GET_FEATURE, p as _, len, p as _, len, &mut got, ov) == 0 {
+                if GetLastError() != ERROR_IO_PENDING {
+                    return Err(last_error("get feature"));
+                }
+                if WaitForSingleObject((*ov).hEvent, 1000) != WAIT_OBJECT_0 {
+                    CancelIo(self.handle);
+                    GetOverlappedResult(self.handle, ov, &mut got, 1); // the kernel must be done with `buf`
+                    return Err("get feature: timeout".into());
+                }
+                if GetOverlappedResult(self.handle, ov, &mut got, 0) == 0 {
+                    return Err(last_error("get feature"));
+                }
+            }
+            buf.truncate((got as usize).max(1).min(buf.len()));
+            if got == 0 {
+                buf.resize((self.caps.feature_len as usize).max(2), 0);
+            }
+        }
+        Ok(buf)
+    }
+
+    /// Read one input report into `buf`. Returns Ok(0) when nothing arrived within `ms` milliseconds.
+    pub fn read_timeout(&mut self, buf: &mut [u8], ms: i32) -> Result<usize, String> {
+        unsafe {
+            let ov = &mut *self.read_ov as *mut OVERLAPPED;
+            let mut got = 0u32;
+            if !self.pending {
+                windows_sys::Win32::System::Threading::ResetEvent((*ov).hEvent);
+                let ok = ReadFile(self.handle, self.read_buf.as_mut_ptr(), self.read_buf.len() as u32, &mut got, ov);
+                if ok == 0 {
+                    if GetLastError() != ERROR_IO_PENDING {
+                        return Err(last_error("membaca device"));
+                    }
+                    self.pending = true;
+                }
+            }
+            if self.pending {
+                match WaitForSingleObject((*ov).hEvent, ms.max(0) as u32) {
+                    WAIT_OBJECT_0 => {}
+                    WAIT_TIMEOUT => return Ok(0),
+                    _ => return Err(last_error("menunggu device")),
+                }
+                self.pending = false;
+                if GetOverlappedResult(self.handle, ov, &mut got, 0) == 0 {
+                    return Err(last_error("membaca device"));
+                }
+            }
+            let n = (got as usize).min(buf.len());
+            buf[..n].copy_from_slice(&self.read_buf[..n]);
+            Ok(n)
+        }
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        unsafe {
+            if self.pending {
+                CancelIo(self.handle);
+                let mut got = 0u32;
+                GetOverlappedResult(self.handle, &mut *self.read_ov, &mut got, 1);
+            }
+            CloseHandle(self.handle);
+            CloseHandle(self.read_ov.hEvent);
+            CloseHandle(self.write_ov.hEvent);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_from_path() {
+        assert_eq!(path_ids(r"\\?\hid#vid_046d&pid_c52b&mi_02&col01#8&1#{4d1e55b2}"), Some((0x046D, 0xC52B)));
+        assert_eq!(path_ids(r"\\?\HID#VID_A8A5&PID_2255&MI_00#7&1"), Some((0xA8A5, 0x2255)));
+        // Bluetooth style paths have no vid_/pid_ pair
+        assert_eq!(path_ids(r"\\?\hid#{00001124-0000}_vid&0002046d_pid&b023#9&1"), None);
+        assert_eq!(path_ids(r"\\?\hid#vid_04"), None);
+    }
+}

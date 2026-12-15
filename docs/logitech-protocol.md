@@ -1,0 +1,187 @@
+# Protokol Logitech HID++ (driver `logitech`)
+
+Label: **[TERBUKTI]** = tertulis di dokumen/kode resmi Logitech. **[PEMBANDING]** = dari proyek open source
+(kernel Linux, Solaar, libratbag), dipakai untuk deteksi/parsing saja. **[DUGAAN]** = belum ada bukti resmi.
+
+Belum ada satu byte pun dikirim ke perangkat Logitech dari PC ini (PC ini tidak punya mouse Logitech).
+Semua pekerjaan statis, 2026-12-15 (S10 ditambahkan di putaran kedua hari yang sama).
+
+## Sumber
+
+| # | Sumber | Isi | Status |
+|---|---|---|---|
+| S1 | `github.com/Logitech/cpg-docs` (repo resmi Logitech, commit f9107a4, 2020) | struktur paket HID++ 2.0, report 0x10/0x11, IRoot 0x0000, daftar ID fitur | resmi |
+| S2 | Folder Google Drive Logitech "hidpp20 public" (`0BxbRzx7vEV7eWmgwazJ3NUFfQ28`, ditautkan dari S1) | PDF per fitur, lihat di bawah | resmi |
+| S3 | `logitech_hidpp_2.0_specification_draft_2012-06-04.pdf` (S2, juga di lekensteyn.nl) | IRoot, IFeatureSet, 0x0003, 0x0005, 0x1000, **log transaksi asli Logitech di receiver C52B** | resmi |
+| S4 | `logitech_hidpp10_specification_for_Unifying_Receivers.pdf` (S2/lekensteyn.nl, "(C) Logitech") | format HID++ 1.0, device index, error 0x8F, notifikasi 0x40/0x41 | resmi |
+| S5 | `logitech_hidpp_hid_vendor_collection_usages.pdf` (S2) | usage page/usage collection HID++ (legacy FF00, modern FF43) | resmi |
+| S6 | `x0000_root_v2.pdf`, `x0005_device_type_and_name_v2.pdf` (S2) | getFeature, getProtocolVersion, nama & tipe device | resmi |
+| S7 | `x2202_extendedadjustabledpi_v0.pdf` (S2) | DPI baca/tulis, rentang DPI | resmi |
+| S8 | `x8060_report_rate_v0.pdf`, `x8061_adjustablereportrate_v0.pdf` (S2) | polling rate baca/tulis | resmi |
+| S9 | Linux `drivers/hid/hid-logitech-dj.c` ("Copyright (c) 2011 Logitech"), `hid-logitech-hidpp.c`, `hid-ids.h` | daftar PID receiver & mouse kabel, format error HID++ 2.0 | pembanding |
+| S10 | Logi Options+ offline installer resmi (`download01.logi.com/.../optionsplus/logioptionsplus_installer_offline.exe`, 807 597 720 byte, Last-Modified 3 Des 2026) → `logioptionsplus_agent.exe` (73 202 328 byte) | kode C++ `devio::Feature2201AdjustableDPI`, `devio::Feature1004UnifiedBattery`, `devio::Feature1001BatteryVoltage` | resmi (analisis statis) |
+
+Installer resmi G HUB (`lghub_installer.exe`, 71 MB, dari download01.logi.com) diunduh dan dicek statis: isinya hanya
+bootstrapper WiX yang mengunduh payload saat dijalankan, tidak ada kode HID++. Sudah dihapus.
+
+### Cara S10 dibaca (statis, tidak diinstal/dijalankan)
+
+Installer → resource RCDATA 201 = ZIP (237 file `.depot`) → `logioptionsplus.depot` (header 8 byte + JSON daftar file,
+lalu tiap file `u32 panjang + isi` tanpa kompresi) → `logioptionsplus_agent.exe`. Disassembly dengan capstone, kelas dicari
+lewat RTTI MSVC (`.?AVFeature2201AdjustableDPI@devio@@` → vtable). Semua unduhan sudah dihapus.
+
+Pola pemanggilan yang dipakai Options+ untuk tiap fungsi HID++ 2.0 (dikalibrasi dengan fitur yang sudah ada dokumennya):
+`obj = this - 0xB8; obj->vtbl[0x10](obj, edx = nomor fungsi, r8 = vector parameter, r9 = vector balasan)`.
+Kalibrasi: `devio::Feature1000BatteryUnifiedLeveStatus::GetBatteryLevelStatus` (0x140B7DB70) memanggilnya dengan
+`edx = 0` dan membaca balasan `[0] level, [1] next level, [2] status`, sama persis dengan dokumen resmi S3.
+`vtbl[0x70]` (0x140BD3990 untuk 0x2201) mengambil info fitur dari tabel getFeature dan mengembalikan nilai terakhirnya,
+yaitu **versi fitur** (getFeature byte 2, S6).
+
+## Transport (Windows)
+
+- **[TERBUKTI S4/S1]** Paket: `report id | device index | sub id / feature index | ...`. Short = report `0x10`, 7 byte
+  (termasuk ID). Long = report `0x11`, 20 byte.
+- **[TERBUKTI S5]** Collection HID++:
+  - legacy: usage page `0xFF00`, usage `0x0001` (short) dan `0x0002` (long);
+  - modern: usage page `0xFF43`, usage `0xNN01` / `0xNN02` / `0xNN04`, `NN` = bitmap tipe report yang ada
+    (bit0 short, bit1 long, bit2 very long `0x12`, 64 byte).
+  Di Windows tiap collection = path sendiri, jadi driver membuka collection short dan long terpisah.
+- **[TERBUKTI S4]** "The length of the response is not linked to the length of the command": request short bisa dijawab
+  long. Log asli Logitech (S3) menunjukkan persis itu (`10 02 00 1E ...` dijawab `11 02 00 1E ...`). Jadi driver membaca
+  balasan dari kedua collection.
+- **[TERBUKTI S4]** Device index: receiver `0xFF`, device di receiver `0x01..0x06` (Unifying). **[TERBUKTI S1]** `0xFF`
+  juga untuk device kabel.
+- **[TERBUKTI S3]** Software ID 4 bit di byte 3 (bawah), dikembalikan apa adanya; `0` = notifikasi. Driver memakai `0x0A`.
+
+## Error
+
+- **[TERBUKTI S4]** HID++ 1.0: `10 ix 8F <subid> <addr> <err> 00`. Kode: 1 invalid subid, 8 unknown device,
+  9 resource error, dst.
+- **[TERBUKTI S3]** Log Logitech: ping ke slot kosong receiver C52B dijawab `10 01 8F 00 10 09 00`.
+- **[PEMBANDING S9]** HID++ 2.0: `11 ix FF <feature idx> <fn|sw> <err> ...`. Hanya dipakai untuk mengenali balasan error
+  (tidak mengirim apa pun).
+
+## Deteksi & ping
+
+- **[PEMBANDING S9]** PID receiver: Unifying `C52B`, `C532`; Nano `C534`; Lightspeed `C539`, `C53A` (Powerplay), `C53F`,
+  `C541`, `C543`, `C545`, `C547`, `C54D`; Bolt `C548`. Mouse kabel (mouse wireless via kabel USB): `C081` G900,
+  `C082` G403, `C086` G903, `C087` G703, `C088` G Pro, `C08A` MX Vertical, `C08D` G502 Lightspeed, `C090` G703 Hero,
+  `C091` G903 Hero, `C094` Pro X Superlight, `C095` G502 X Plus, `C098` G502 X Lightspeed, `C09A` G Pro 2 Lightspeed,
+  `C09B` Pro X Superlight 2. (Deteksi hanya mendaftar path; tidak mengirim.)
+- **[TERBUKTI S3/S6]** Ping = IRoot `getProtocolVersion(0, 0, pingData)`: `10 ix 00 1<sw> 00 00 <ping>`. Jawaban
+  `[protocolNum, targetSw, pingData]`; protocolNum ≥ 2 = HID++ 2.0. Device HID++ 1.0 menjawab error 0x8F.
+  Logitech sendiri memindai device index dengan ping (log S3: `10 00..08 00 10 00 00 AA`). Driver hanya ping 1..6
+  (receiver) atau 0xFF (kabel). Ping data diganti tiap kali (S6: "random nonzero value").
+- **[TERBUKTI S3/S6]** `getFeature(featureId)`: `10 ix 00 0<sw> <id MSB> <id LSB> 00` → `[index, type, version]`,
+  index 0 = tidak ada. Log S3: `10 02 00 0E 00 03 00` → `11 02 00 0E 03 00 ...`.
+- **[TERBUKTI S4]** Notifikasi receiver: `10 ix 41 r0 r1 r2 r3` device connection (r1 bit6 = link tidak tersambung),
+  `10 ix 40 ...` disconnection. Driver memakainya untuk status "merespon".
+
+## Fitur yang dipakai
+
+| Fitur | Fungsi | Frame | Status |
+|---|---|---|---|
+| 0x0005 nama & tipe | 0 getDeviceNameCount, 1 getDeviceName(charIndex), 2 getDeviceType | baca | [TERBUKTI S3/S6] |
+| 0x1000 baterai | 0 GetBatteryLevelStatus → `[level %, next level, status]`; event 0 sama | baca | [TERBUKTI S3] |
+| 0x2202 Extended Adjustable DPI | 1 getSensorCapabilities(0), 2 getSensorDpiRanges(0, X, reqIdx), 5 getSensorDpiParameters(0), **6 setSensorDpiParameters(0, dpiX, dpiY, lod)**; event 0 | baca + tulis | [TERBUKTI S7] |
+| 0x8060 Report Rate | 0 GetReportRateList (bit n = n+1 ms), 1 GetReportRate (ms), **2 SetReportRate(ms)** | baca + tulis | [TERBUKTI S8] |
+| 0x8061 Extended Adjustable Report Rate | 1 getActualReportRateList, 2 getReportRate(connType), **3 setReportRate(code)**; event 0 | baca + tulis | [TERBUKTI S8] |
+| 0x2201 Adjustable DPI (dipakai kalau 0x2202 tidak ada) | 1 GetSensorDPIList(0), 2 GetSensorDPI(0), **3 SetSensorDPI(0, dpi MSB, dpi LSB)** | baca + tulis | [TERBUKTI S10] |
+| 0x1004 Unified Battery (dipakai kalau 0x1000 tidak ada) | 1 GetStatus → persen | baca | [TERBUKTI S10] |
+
+Detail yang dipakai kode:
+- 0x0005 tipe: 0 keyboard, 1 remote, 2 numpad, **3 mouse**, 4 trackpad, **5 trackball**, 6 presenter, 7 receiver ...
+  Driver hanya mengambil tipe 3 dan 5.
+- 0x1000 status: 0 discharging, 1 recharging, 2 final stage, 3 complete, 4 slow, 5..7 error. Level 0 = tidak diketahui.
+- 0x2202 nilai DPI 16 bit MSB dulu, 1..57343. Rentang: nilai, lalu `111x xxxx xxxx xxxx` = step ke nilai berikutnya,
+  `0x0000` = akhir; satu nilai bisa terbelah di dua balasan (contoh resmi). Payload balasan getSensorDpiRanges:
+  `sensorIdx, direction, reqIdx, ranges(13 byte)`. setSensorDpiParameters: `sensorIdx, dpiX(2), dpiY(2), lod`;
+  dpiY wajib 0 kalau Y tidak didukung (flags bit0 dari getSensorCapabilities); hanya berlaku di **host mode**,
+  error NOT_ALLOWED (5) kalau device sedang di mode onboard profile. Driver menulis lod yang sama dengan yang dibaca.
+- 0x8060 "This function can be called only in host mode". 0x8061: code 0=125 Hz, 1=250, 2=500, 3=1 k, 4=2 k, 5=4 k,
+  6=8 k; connType 0 kabel, 1 Lightspeed; "values can be lost after power cycle" (tidak permanen).
+
+Contoh frame yang diuji di `logitech.rs` (test `frames_match_logitech_log`, `documented_layouts`, `dpi_ranges_from_doc`, `options_plus_frames`):
+
+```
+ping dev 2 (log S3)          10 02 00 10 00 00 AA
+getProtocolVersion (log S3)  10 02 00 1E 00 00 AA  ->  11 02 00 1E 02 00 AA 00..
+getFeature 0x0003 (log S3)   10 02 00 0E 00 03 00  ->  11 02 00 0E 03 00 ..
+slot kosong (log S3)         10 01 00 10 00 00 AA  ->  10 01 8F 00 10 09 00
+set DPI 1600 (layout S7)     11 FF <fi> 6A 00 06 40 00 00 <lod> 00..
+set 1 kHz 0x8061 (S8)        10 01 <fi> 3A 03 00 00
+set 1 ms 0x8060 (S8)         10 01 <fi> 2A 01 00 00
+```
+
+## Yang TIDAK dikirim (whitelist menolaknya)
+
+- getFeature untuk fitur selain 0x0005/0x1000/0x1004/0x2201/0x2202/0x8060/0x8061, jadi DFU (0x00C0..0x00D0), onboard profiles (0x8100),
+  pairing (register receiver 0xB2), reset, kalibrasi DPI, LED DPI tidak pernah bisa disentuh.
+- Register HID++ 1.0 receiver: tidak ada akses sama sekali (tidak perlu untuk v1).
+- 0x2201 GetSensorCount (fn 0), SetSensorDPI bentuk 4 byte (dengan `dpiLevel`), 0x1004 fn 0 / fn 2, dan seluruh 0x1001:
+  tidak dikirim (lihat di bawah).
+
+## Detail S10 (Options+ agent)
+
+### 0x2201 Adjustable DPI [TERBUKTI S10]
+
+Alamat di `logioptionsplus_agent.exe` (image base 0x140000000), dicocokkan dengan string log masing-masing fungsi:
+
+| Fungsi Options+ | Alamat | Nomor fungsi | Parameter | Balasan yang dibaca |
+|---|---|---|---|---|
+| GetSensorCount | 0x140BD3AC0 | 0 | – | `[0]` = jumlah sensor |
+| GetSensorDPIList(index) | 0x140BD3C10 | 1 | `[index]` | `[0]` harus = index; lalu pasangan u16 MSB dulu mulai `[1]`: `0x0000` = akhir, byte tinggi `0xE0` = step (byte rendah), selain itu nilai DPI; berhenti juga di ujung payload |
+| GetSensorDPI(index) | 0x140BD3E70 | 2 | `[index]` | `[1..3]` = DPI sekarang (MSB dulu), minimal 3 byte |
+| GetDefaultDPI(index) | 0x140BD4010 | 2 | `[index]` | `[3..5]` = DPI default |
+| SetSensorDPI(index, dpi[, dpiLevel]) | 0x140BD41E0 | 3 | versi fitur < 2: `[index, dpi MSB, dpi LSB]`; versi ≥ 2: `[index, dpi MSB, dpi LSB, dpiLevel]` | – |
+
+Driver memakai sensor 0 saja dan hanya bentuk 3 byte; whitelist menolak SetSensorDPI kalau versi 0x2201 ≥ 2 (arti
+`dpiLevel` belum diketahui). Frame: `10 ix fi 1A 00 00 00` (list), `10 ix fi 2A 00 00 00` (get),
+`10 ix fi 3A 00 06 40` (set 1600).
+
+### 0x1004 Unified Battery [TERBUKTI S10, sebagian]
+
+Kelas `devio::Feature1004UnifiedBattery`, vtable antarmuka (subobject +0xB8) 0x1433C7838:
+
+| Method | Alamat | Nomor fungsi | Balasan yang dibaca |
+|---|---|---|---|
+| (kapabilitas) | 0x140B800C0 | 0 | `[0]`, `[1]`, dan `[2]` kalau versi fitur ≥ 3 |
+| (status) | 0x140B80240 | 1 | `[0]` state of charge %, `[1]` bitmap level (bit0→0, bit1→1, bit2→2, bit3→3), `[2]` ChargingStatus, `[3]` ExternalPowerStatus, `[4]` FastCharging (versi ≥ 4), `[5]` RemovableBattery (versi ≥ 5) |
+| (tanpa parameter/balasan) | 0x140B80460 | 2 | – |
+
+Nama enum dari RTTI binder: `BatteryLevel, ChargingStatus, ExternalPowerStatus, FastChargingStatus, RemovableBatteryStatus`.
+Driver hanya memakai fn 1 dan byte `[0]` (persen, 1..100). **[DUGAAN]** arti tiap nilai ChargingStatus belum ditemukan di
+kode pemakai, jadi status "mengisi" dari 0x1004 belum dipakai.
+
+Audit 2026-12-15 (B, Logitech), tanpa byte baru:
+- "Mengisi" = mouse di kabel: `with_cable` meng-OR-kan kabel ke baterai 0x1004 dan 0x1000 (bacaan dan event 0x1000).
+- Saat di receiver, `plug_changed` juga memperhatikan PID kabel Logitech (daftar `WIRED`) yang baru masuk dan sudah punya
+  koleksi HID++: worker reconnect, kabel dicoba dulu. PID kabel yang sudah dicoba saat connect tidak dihitung lagi sampai
+  dicabut (tidak ada loop reconnect).
+- Event 0x1004 (software id 0, fungsi apa pun): layout payload-nya belum terbukti, jadi event hanya memicu GetStatus
+  (fn 1, sudah di whitelist) lagi di `pump`.
+- `rate_idx` 0 di permintaan = KEEP: polling tidak dicek, tidak ditulis, tidak dibandingkan saat read-back.
+- connect tanpa mouse: `State.error` berisi alasan (`Miss`: interface HID++ tidak ada / tidak bisa dibuka / hanya
+  keyboard / "receiver ada, mouse tidak menjawab (tidur?)"). Kalau mouse Logitech sedang tampil terhubung, connect
+  mengembalikan `Failed` (tetap terhubung, tidak merespon) supaya tidak muncul "Mouse terputus" palsu; selain itu `Absent`.
+- read_all / apply tanpa balasan sama sekali: "mouse tidak menjawab (tidur?)", bukan "butuh fitur HID++ 0x2201".
+
+### 0x1001 Battery Voltage [TERBUKTI S10, tidak dipakai]
+
+`devio::Feature1001BatteryVoltage` 0x140B7EED0: fn 0, balasan `[0..2]` = milivolt (MSB dulu), `[2]` bit7, bit4, bit3 dan
+bit0..2 disimpan sebagai field terpisah (arti belum ditemukan). Mengubah milivolt ke persen butuh tabel per mouse
+(folder Logitech S2 punya contoh "240 mAh battery - soc conversion table.txt" untuk satu jenis baterai), jadi 0x1001 tidak
+dikirim di v1.
+
+### Polling rate mouse lama
+
+Options+ hanya punya 0x8060 dan 0x8061 (string `Feature8060ReportRate`, `Feature8061ExtendedAdjustableReportRate`); keduanya
+sudah dipakai. Tidak ada fitur polling lain yang ditemukan.
+
+## Pemetaan ke model Wispmouse
+
+- DPI aktif = 1 stage (`dpi_count 1`, `active_stage 1`, `dpi[0]`), stage lain 0.
+- `rate_idx` = code 0x8061 + 1 untuk `[125, 250, 500, 1000, 2000, 4000, 8000]`; 0 = tidak diketahui. Rate yang tidak ada di
+  daftar device ditolak sebelum dikirim.
+- `Firmware.model` = nama dari 0x0005, `max_dpi` = nilai tertinggi rentang 0x2202 (atau daftar 0x2201).
+- Tombol, macro, autoclick onboard, reset: tidak ada. `verified: false` sampai dites di mouse Logitech asli.

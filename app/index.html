@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wispmouse</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body data-tab="mouse">
+    <header class="top">
+      <!-- title strip: status messages in the middle, window buttons on the right; the whole strip drags the window -->
+      <div class="titlebar">
+        <span class="brand"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 11c2-4 5 1 7-3s3-4 3-4" /><path d="M2 13.5c3-2 5 .5 8-1" opacity="0.5" /></svg>Wispmouse</span>
+        <span class="msg" id="msg"></span>
+      </div>
+      <div class="winctl">
+        <button id="wc-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></button>
+        <button id="wc-max" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" /></svg></button>
+        <button id="wc-close" title="Tutup (app tetap jalan di tray)" aria-label="Tutup"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button>
+      </div>
+      <div class="ident">
+        <span class="model" id="model">SPIRIT</span>
+        <span class="link" id="link"></span>
+      </div>
+      <div class="readouts" id="readouts">
+        <div class="readout" data-cap="battery">
+          <span class="lbl"><svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="11" height="7" rx="1.5" /><path d="M14 7v2" /></svg>Baterai</span>
+          <span class="val" id="bat-val">–</span>
+          <span class="cells" id="bat-cells"></span>
+          <span class="note" id="bat-note"></span>
+        </div>
+        <div class="readout" data-cap="settings">
+          <span class="lbl"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" /><circle cx="8" cy="8" r="1.5" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2" /></svg>DPI aktif</span>
+          <span class="val" id="dpi-val">–</span>
+          <span class="sub" id="dpi-sub"></span>
+        </div>
+        <div class="readout" data-cap="rates">
+          <span class="lbl"><svg class="ico" viewBox="0 0 16 16"><path d="M1 8h3l2-5 4 10 2-5h3" /></svg>Polling</span>
+          <span class="val" id="hz-val">–</span>
+          <span class="sub">Hz</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button data-tab="mouse" class="on">Mouse</button>
+      <button data-tab="presets">Preset &amp; aplikasi</button>
+      <button data-tab="autoclick">Autoclicker <i class="dot-on" id="ac-dot" hidden></i></button>
+      <button data-tab="macro" data-cap="macros">Macro</button>
+      <button data-tab="battery" data-cap="battery">Baterai</button>
+      <button data-tab="stats">Statistik &amp; tes</button>
+      <button data-tab="cursor">Kursor</button>
+      <button data-tab="settings">Pengaturan</button>
+      <button data-tab="devices">Perangkat didukung</button>
+    </nav>
+
+    <main id="main">
+      <div class="page" data-page="mouse">
+        <section class="panel dpi">
+          <h2><span id="dpi-title">Stage DPI</span> <small id="dpi-hint">klik nomor untuk menjadikan aktif</small></h2>
+          <ol id="stages"></ol>
+        </section>
+
+        <section class="panel side">
+          <div class="field" data-cap="rates">
+            <h2>Polling rate<small>seberapa sering mouse melapor ke PC; makin tinggi makin responsif tapi lebih boros baterai</small></h2>
+            <div class="seg" id="rate"></div>
+          </div>
+          <div class="field" data-cap="debounce">
+            <h2>Debounce<small>jeda minimal antar klik; klik yang lebih cepat dianggap pantulan switch dan diabaikan</small> <output id="deb-out"></output></h2>
+            <div id="deb-free">
+              <input type="range" id="debounce" min="0" max="20" step="1" />
+              <div class="scale"><span>0 ms · lebih responsif</span><span id="deb-max">20 ms · anti double-click</span></div>
+            </div>
+            <div class="seg" id="deb-opts"></div>
+          </div>
+          <div class="field" data-cap="scroll">
+            <h2>Arah scroll</h2>
+            <div class="seg" id="scroll"></div>
+          </div>
+          <div class="field" data-cap="extras">
+            <h2>Sensor <small>pengaturan khusus mouse ini</small></h2>
+            <div class="extras" id="extras"></div>
+          </div>
+          <div class="field" data-cap="buttons">
+            <h2>Tombol <small>arahkan kursor ke baris atau gambar</small></h2>
+            <div class="btnmap">
+              <!-- own drawing of the Spirit seen from above (not the product photo) -->
+              <svg id="mouse-svg" viewBox="0 0 132 214" role="img" aria-label="Tombol mouse Spirit dari atas">
+                <path class="body" d="M72 6C42 6 34 20 32 50L30 120C28 172 42 206 72 206C102 206 116 172 114 120L112 50C110 20 102 6 72 6Z" />
+                <path class="part locked-part" data-slot="0" d="M70 8C46 9 36 20 34 48L33 72L70 80Z" />
+                <path class="part" data-slot="1" d="M74 8C98 9 108 20 110 48L111 72L74 80Z" />
+                <rect class="part locked-part" data-slot="5" x="68" y="11" width="8" height="3" rx="1.5" />
+                <rect class="part" data-slot="2" x="66" y="20" width="12" height="27" rx="6" />
+                <line class="seam" x1="72" y1="47" x2="72" y2="80" />
+                <rect class="part" data-slot="4" x="25" y="74" width="7" height="19" rx="3" />
+                <rect class="part" data-slot="3" x="25" y="96" width="7" height="19" rx="3" />
+                <g class="tags">
+                  <g data-slot="1"><circle cx="96" cy="44" r="7" /><text x="96" y="47.5">1</text></g>
+                  <g data-slot="2"><circle cx="72" cy="60" r="7" /><text x="72" y="63.5">2</text></g>
+                  <g data-slot="4"><circle cx="11" cy="83" r="7" /><text x="11" y="86.5">3</text></g>
+                  <g data-slot="3"><circle cx="11" cy="106" r="7" /><text x="11" y="109.5">4</text></g>
+                </g>
+                <text class="cap" x="72" y="150">SPIRIT</text>
+              </svg>
+              <div>
+                <ul id="buttons"></ul>
+                <p class="locked" id="locked"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="page" data-page="presets" hidden>
+        <section class="panel">
+          <h2>Preset <small>simpan setting mouse sekarang, pasang lagi kapan saja (juga dari menu tray)</small></h2>
+          <ul class="rows" id="presets"></ul>
+          <div class="add">
+            <input type="text" id="preset-name" maxlength="32" placeholder="Nama preset, misalnya Gaming" />
+            <button id="preset-save">Simpan setting sekarang</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Profil per aplikasi <small>preset dipasang setelah aplikasi aktif 3 detik, lalu dikembalikan saat pindah</small></h2>
+          <ul class="rows" id="rules"></ul>
+          <div class="add">
+            <select id="rule-app"><option value="">Pilih aplikasi yang sedang terbuka…</option></select>
+            <button id="rule-reload" title="Muat ulang daftar aplikasi">↻</button>
+            <input type="text" id="rule-exe" placeholder="atau ketik nama exe, misalnya game.exe" />
+            <button id="rule-add">Tambah</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="battery" hidden>
+        <section class="panel">
+          <h2>Riwayat baterai <small id="est"></small><span class="seg range" id="bat-range"></span></h2>
+          <div class="chart" id="chart"></div>
+          <ul class="legend">
+            <li><i class="sw line"></i> persen baterai</li>
+            <li><i class="sw band"></i> sedang dicas</li>
+          </ul>
+          <div class="tiles" id="bat-stats"></div>
+        </section>
+        <section class="panel">
+          <h2 data-tip-from="#charge-note">Cara ngecas yang terdeteksi</h2>
+          <ul class="facts">
+            <li><b>Kabel Type-C ke laptop</b><span>langsung terdeteksi dari kabelnya</span></li>
+            <li><b>Charging dock</b><span>dari sinyal mouse saat ditaruh atau diangkat</span></li>
+            <li><b>Charger HP / power bank</b><span>sama seperti dock</span></li>
+          </ul>
+          <p class="hint tip-src" id="charge-note">
+            Dock dan charger hanya terbaca kalau dongle tetap tercolok di laptop. Perkiraan sisa waktu dihitung dari
+            pemakaian sejak terakhir dicas; sampai datanya cukup, dipakai rata-rata pemakaian 7 hari terakhir.
+          </p>
+        </section>
+      </div>
+
+      <div class="page" data-page="autoclick" hidden>
+        <section class="panel">
+          <div class="modes">
+            <button class="mode" data-ac-mode="soft">
+              <span class="mode-head"><b>Software</b><small>seperti OP Auto Clicker</small></span>
+              <span class="chips"><i>sampai 1 ms</i><i>hotkey keyboard</i><i class="warn">butuh app berjalan</i></span>
+            </button>
+            <button class="mode" data-ac-mode="onboard" data-cap="onboard">
+              <span class="mode-head"><b>Onboard</b><small>disimpan di mouse</small></span>
+              <span class="chips"><i>±500 klik/detik</i><i>tombol mouse</i><i class="good">jalan tanpa app</i></span>
+            </button>
+          </div>
+          <details class="procons smooth">
+            <summary>Kelebihan &amp; kekurangan tiap mode</summary>
+            <div class="procons-grid">
+              <ul>
+                <li class="ttl">Software</li>
+                <li class="pro">Paling fleksibel: interval sampai jam, posisi tetap, jumlah klik, double-click</li>
+                <li class="pro">Paling cepat: sampai 1 ms (±1000 klik/detik)</li>
+                <li class="pro">Tidak mengubah apa pun di mouse</li>
+                <li class="con">Hanya jalan selama Wispmouse berjalan di laptop ini</li>
+                <li class="con">Klik terdeteksi sebagai "buatan software": berisiko di game dengan anti-cheat</li>
+                <li class="con">Tidak bisa mengklik aplikasi yang berjalan sebagai admin</li>
+              </ul>
+              <ul data-cap="onboard">
+                <li class="ttl">Onboard</li>
+                <li class="pro">Jalan tanpa app, bahkan di PC lain</li>
+                <li class="pro">Klik terlihat seperti klik asli dari mouse</li>
+                <li class="pro">Dipicu tombol mouse (tahan atau toggle)</li>
+                <li class="con">Maksimal ±500 klik/detik (dibatasi polling 1000 Hz), jeda maksimal 510 ms</li>
+                <li class="con">Menimpa ke-10 slot macro di mouse (termasuk macro dari app resmi)</li>
+                <li class="con">Tombol yang dipakai kehilangan fungsi aslinya sampai dilepas</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <section class="panel ac-panel" data-ac-panel="soft">
+          <div class="ac-status"><span id="ac-state" class="badge">OFF</span><span id="ac-summary"></span></div>
+          <ul class="opts wide two">
+            <li><label for="ac-enabled">Aktifkan hotkey<small>saat mati, hotkey tidak dibaca</small></label><input type="checkbox" id="ac-enabled" /></li>
+            <li><label>Hotkey<small>keyboard, klik tengah, atau tombol samping</small></label><button id="ac-hotkey" class="keycap">F6</button></li>
+            <li><label>Mode</label><div class="seg" id="ac-hold"><button data-v="0">Toggle</button><button data-v="1">Tahan</button></div></li>
+            <li><label>Tombol klik</label><div class="seg" id="ac-button"><button data-v="0">Kiri</button><button data-v="1">Kanan</button><button data-v="2">Tengah</button></div></li>
+            <li class="span"><label>Interval<small>jarak antar klik</small></label>
+              <span class="inline time-in">
+                <input type="number" id="ac-h" min="0" max="23" /><i>jam</i>
+                <input type="number" id="ac-m" min="0" max="59" /><i>mnt</i>
+                <input type="number" id="ac-s" min="0" max="59" /><i>dtk</i>
+                <input type="number" id="ac-ms" min="0" max="999" /><i>ms</i>
+                <label class="chk"><input type="checkbox" id="ac-fast" /> Secepat mungkin (1 ms)</label>
+              </span>
+            </li>
+            <li><label>Jeda acak<small>± ms, supaya tidak terlalu rata</small></label><span class="inline"><input type="number" id="ac-jitter" min="0" max="10000" class="num-in" /><i>ms</i></span></li>
+            <li><label>Jenis klik</label><div class="seg" id="ac-double"><button data-v="0">Single</button><button data-v="1">Double</button></div></li>
+            <li class="span"><label>Ulangi</label>
+              <span class="inline"><div class="seg" id="ac-repeat-mode"><button data-v="0">Sampai dihentikan</button><button data-v="1">Sebanyak</button></div><input type="number" id="ac-repeat" min="1" class="num-in" /><i>kali</i></span>
+            </li>
+            <li class="span"><label>Posisi klik</label>
+              <span class="inline"><div class="seg" id="ac-pos-mode"><button data-v="0">Posisi kursor</button><button data-v="1">Titik tetap</button></div>
+                <input type="number" id="ac-x" class="num-in" placeholder="X" /><input type="number" id="ac-y" class="num-in" placeholder="Y" /><button id="ac-pick">Ambil posisi</button></span>
+            </li>
+          </ul>
+          <div class="ac-actions"><span class="hint">Berhenti darurat: <b>Ctrl+Alt+Esc</b>. Berhenti juga saat layar dikunci.</span><label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="ac-save" class="primary">Simpan</button></div>
+        </section>
+
+        <section class="panel ac-panel" data-ac-panel="onboard" data-cap="onboard" hidden>
+          <div class="ac-status"><span id="ob-state" class="badge">BELUM TERPASANG</span><span id="ob-summary"></span></div>
+          <ul class="opts wide">
+            <li><label for="ob-button">Tombol pemicu</label>
+              <select id="ob-button"><option value="1">Kanan</option><option value="2">Tengah</option><option value="4" selected>Samping depan</option><option value="3">Samping belakang</option></select>
+            </li>
+            <li><label>Mode</label><div class="seg" id="ob-hold"><button data-v="1">Tahan</button><button data-v="0">Toggle</button></div></li>
+            <li><label>Tombol klik</label><div class="seg" id="ob-click"><button data-v="1">Kiri</button><button data-v="2">Kanan</button><button data-v="4">Tengah</button></div></li>
+            <li><label>Kecepatan<small id="ob-cps"></small></label>
+              <span class="inline"><input type="number" id="ob-period" min="2" max="510" class="num-in" /><i>ms per klik</i>
+                <label class="chk"><input type="checkbox" id="ob-fast" /> Secepat mungkin</label></span>
+            </li>
+          </ul>
+          <p class="warn-box">Autoclicker memakai slot macro ke-10. Macro buatanmu di tab Macro tetap aman, tapi macro yang dibuat
+            di app resmi akan tertimpa (mouse tidak bisa dibaca macronya). Tombol pemicu kehilangan fungsi aslinya sampai kamu
+            menekan "Lepas dari tombol" atau memakai Urungkan.</p>
+          <div class="ac-actions"><label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="ob-remove">Lepas dari tombol</button><button id="ob-save" class="primary">Simpan ke mouse</button></div>
+        </section>
+      </div>
+
+      <div class="page" data-page="macro" hidden>
+        <aside class="mc-slots">
+          <h2>Slot macro <small>disimpan di mouse</small></h2>
+          <ul id="mc-list"></ul>
+          <p class="hint" id="mc-ac-slot"></p>
+        </aside>
+        <section class="mc-edit">
+          <div class="mc-head">
+            <input id="mc-name" type="text" maxlength="24" placeholder="Nama macro" />
+            <span class="mc-count" id="mc-count"></span>
+            <button id="mc-clear" class="danger" title="Hapus semua event di slot ini"><svg class="ico" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" /></svg>Hapus macro</button>
+          </div>
+          <div class="mc-tools">
+            <button id="mc-rec" class="rec"><i></i>Rekam</button>
+            <button id="mc-add-key">+ Tombol keyboard</button>
+            <select id="mc-add-mouse">
+              <option value="">+ Klik mouse…</option>
+              <option value="1">Klik kiri</option><option value="2">Klik kanan</option><option value="4">Klik tengah</option>
+              <option value="8">Back</option><option value="16">Forward</option>
+            </select>
+            <label class="chk" title="Kalau mati, setiap event diberi jeda tetap"><input type="checkbox" id="mc-rec-delay" checked /> Rekam jeda asli</label>
+          </div>
+          <div class="mc-pad" id="mc-pad" hidden>
+            <b>Merekam…</b> tekan tombol keyboard, atau klik di kotak ini untuk merekam klik mouse.
+            <span>Tekan <b>Stop</b> kalau sudah.</span>
+          </div>
+          <ol id="mc-events" class="mc-events"></ol>
+          <div class="mc-bind">
+            <span class="lbl">Pasang ke tombol</span>
+            <select id="mc-button"><option value="1">Kanan</option><option value="2">Tengah</option><option value="4" selected>Samping depan</option><option value="3">Samping belakang</option></select>
+            <select id="mc-mode">
+              <option value="c1">Putar sekali per tekan</option>
+              <option value="cn">Putar beberapa kali</option>
+              <option value="2">Ulang selama ditahan</option>
+              <option value="3">Toggle: tekan mulai, tekan lagi berhenti</option>
+            </select>
+            <input type="number" id="mc-times" class="num-in" min="2" max="255" value="3" title="berapa kali" />
+            <button id="mc-bind">Pasang</button>
+          </div>
+          <div class="ac-actions">
+            <span class="hint" id="mc-dirty"></span>
+            <label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="mc-revert" class="ghost">Batalkan perubahan</button>
+            <button id="mc-save" class="primary">Simpan semua ke mouse</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="stats" hidden>
+        <section class="panel">
+          <h2>Pemakaian mouse <small>hanya mouse yang didukung, tersimpan di laptop ini saja</small><span class="seg range" id="usage-range"></span></h2>
+          <div class="tiles" id="usage-tiles"></div>
+          <div class="bars" id="usage-bars"></div>
+        </section>
+        <section class="panel">
+          <h2>Tes double-click <small>klik berkali-kali di kotak, normal saja seperti biasa</small></h2>
+          <div class="tester">
+            <div class="pad" id="pad">Klik di sini<br /><small>kiri, kanan, atau tengah</small></div>
+            <div class="result">
+              <div class="tiles" id="test-tiles"></div>
+              <p class="verdict" id="verdict"></p>
+              <button id="test-reset" class="ghost-btn">Ulangi tes</button>
+              <div class="test-hist" id="test-hist"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="cursor" hidden>
+        <aside class="cs-sets">
+          <h2>Set kursor <small>dipakai di seluruh Windows</small></h2>
+          <ul id="cs-list"></ul>
+          <button id="cs-new" class="cs-new">+ Set baru</button>
+          <div class="cs-size-box">
+            <span class="lbl">Ukuran kursor <small>untuk semua kursor</small></span>
+            <div class="seg" id="cs-size"></div>
+          </div>
+        </aside>
+        <section class="cs-main">
+          <div id="cs-windows" class="cs-original">
+            <h2>Bawaan Windows</h2>
+            <p>Kursor standar Windows, seperti saat Windows baru dipasang. Pakai ini untuk kembali ke tampilan asli kapan saja.</p>
+            <button id="cs-reset" class="primary">Pakai kursor bawaan Windows</button>
+            <p class="hint">Pilih salah satu set Wispmouse di kiri, atau buat set sendiri dari file .cur, .ani, atau .png, lalu terapkan ke Windows. Tidak perlu admin atau restart.</p>
+          </div>
+          <div id="cs-editor" class="cs-editor" hidden>
+            <div class="cs-head">
+              <input id="cs-name" type="text" maxlength="32" placeholder="Nama set" />
+              <span class="cs-ro" id="cs-ro">Set bawaan · buat salinan untuk mengubahnya</span>
+            </div>
+            <h2>Kursor per peran <small>arahkan kursor ke kotak untuk mencoba · peran kosong memakai kursor Windows</small></h2>
+            <div class="cs-roles" id="cs-roles"></div>
+            <div class="cs-detail">
+              <div class="cs-zoom" id="cs-zoom" title="Klik untuk memindah titik klik"></div>
+              <div class="cs-info">
+                <b id="cs-role-name"></b>
+                <span class="hint" id="cs-file-note"></span>
+                <div class="cs-btns" id="cs-btns">
+                  <button id="cs-pick">Pilih file…</button>
+                  <button id="cs-clear" class="ghost">Kosongkan</button>
+                  <input type="file" id="cs-file" accept=".cur,.ani,.png" hidden />
+                </div>
+                <div class="cs-hot" id="cs-hot">
+                  <span class="lbl">Titik klik</span>
+                  <label>X <input type="number" id="cs-hx" class="num-in" min="0" step="1" /></label>
+                  <label>Y <input type="number" id="cs-hy" class="num-in" min="0" step="1" /></label>
+                  <small class="hint" id="cs-hot-hint">atau klik gambarnya</small>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ac-actions" id="cs-actions" hidden>
+            <span class="hint" id="cs-dirty"></span>
+            <button id="cs-copy">Buat salinan</button>
+            <button id="cs-del" class="ghost">Hapus set</button>
+            <button id="cs-revert" class="ghost">Batalkan perubahan</button>
+            <button id="cs-save">Simpan</button>
+            <button id="cs-apply" class="primary">Terapkan ke Windows</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="settings" hidden>
+        <div class="s-col">
+        <section class="panel s-app">
+          <h2>Aplikasi</h2>
+          <ul class="opts">
+            <li><label for="autostart">Jalan saat Windows mulai<small>langsung ke tray, tanpa membuka jendela</small></label><input type="checkbox" id="autostart" /></li>
+            <li><label for="tray-shows">Angka di ikon tray</label>
+              <select id="tray-shows">
+                <option value="battery">Persen baterai</option>
+                <option value="stage">Stage DPI</option>
+              </select>
+            </li>
+            <li><label>Cadangan pengaturan app<small>popup, notifikasi, preset, tema &amp; lainnya ke file JSON (setting mouse ada di tab Mouse)</small></label>
+              <span class="inline"><button id="app-export">Ekspor</button><button id="app-import">Impor</button><input type="file" id="app-import-file" accept=".json,application/json" hidden /></span>
+            </li>
+            <li><label>Tur singkat<small>4 langkah: status mouse, pengaturan, tray, dan notifikasi</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
+          </ul>
+        </section>
+        <section class="panel s-ui">
+          <h2>Tampilan &amp; suara</h2>
+          <ul class="opts">
+            <li><label for="ui-lang">Bahasa</label>
+              <select id="ui-lang"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select>
+            </li>
+            <li class="themes-row"><label>Tema <small id="ui-theme-name"></small></label><div class="themes" id="ui-themes"></div></li>
+            <li><label for="ui-sound">Suara klik<small>bunyi kecil saat menekan tombol dan switch</small></label><input type="checkbox" id="ui-sound" /></li>
+            <li><label for="ui-pack">Jenis suara</label>
+              <span class="inline"><select id="ui-pack"></select><button id="ui-pack-test" title="Putar semua suara">▶ Coba</button></span>
+            </li>
+            <li><label for="ui-slide">Suara slider<small>"tik" kecil tiap langkah saat menggeser</small></label><input type="checkbox" id="ui-slide" /></li>
+            <li><label for="ui-volume">Volume suara</label><span class="inline vol"><input type="range" id="ui-volume" min="0" max="100" step="5" /><output id="ui-volume-out"></output></span></li>
+            <li><label for="ui-motion">Animasi<small>gerakan halus dan scroll yang meluncur di jendela ini</small></label><input type="checkbox" id="ui-motion" /></li>
+          </ul>
+        </section>
+        <section class="panel s-auto">
+          <h2>Otomatis</h2>
+          <ul class="opts">
+            <li data-cap="saver"><label for="saver">Hemat baterai<small>di 20%: 1000 → 500 Hz sampai dicas (kecuali profil game)</small></label><input type="checkbox" id="saver" /></li>
+            <li><label for="stats-on">Hitung klik &amp; jarak<small>dari salinan input Windows, tanpa delay</small></label><input type="checkbox" id="stats-on" /></li>
+          </ul>
+        </section>
+        <section class="panel s-danger" id="danger-zone">
+          <h2>Danger zone <small>selalu minta konfirmasi dulu</small></h2>
+          <ul class="opts dz-list">
+            <li id="dz-mouse" data-cap="reset"><label>Reset mouse ke bawaan pabrik<small>DPI, polling, debounce, scroll &amp; tombol. Bisa dikembalikan dari Riwayat.</small></label><button class="dz-btn" data-danger="mouse">Reset</button></li>
+            <li><label>Reset pengaturan app<small>preset, macro &amp; mouse tidak disentuh</small></label><button class="dz-btn" data-danger="app">Reset</button></li>
+            <li><label>Hapus semua preset<small>termasuk aturan per aplikasi</small></label><button class="dz-btn" data-danger="presets">Hapus</button></li>
+            <li><label>Hapus statistik &amp; riwayat baterai<small>data klik, jarak &amp; grafik di PC ini</small></label><button class="dz-btn" data-danger="data">Hapus</button></li>
+          </ul>
+        </section>
+        </div>
+        <div class="s-col s-right">
+        <section class="panel s-pop">
+          <h2>Popup</h2>
+          <ul class="opts">
+            <li><label for="osd">Saat DPI atau polling berubah<small>juga saat preset dipasang</small></label><input type="checkbox" id="osd" /></li>
+            <li data-cap="battery"><label for="osd-charge">Saat mulai &amp; berhenti ngecas<small>termasuk taruh / angkat dari dock</small></label><input type="checkbox" id="osd-charge" /></li>
+            <li><label for="osd-link">Saat mouse dicolok / dicabut<small>dongle atau kabel, tanpa suara</small></label><input type="checkbox" id="osd-link" /></li>
+            <li><label for="osd-sound">Suara popup<small>bunyi beda tiap kejadian; audio selalu siap selama ini nyala</small></label><input type="checkbox" id="osd-sound" /></li>
+            <li><label for="weekly">Ringkasan mingguan<small>tiap Senin: klik &amp; jarak minggu lalu</small></label>
+              <span class="inline"><button class="try" data-preview="weekly" title="Tampilkan contoh">▶</button><input type="checkbox" id="weekly" /></span></li>
+            <li><label for="ac-indicator">Indikator autoclicker<small>"● AUTO" kecil di pojok kanan atas layar selama autoclicker software jalan</small></label><input type="checkbox" id="ac-indicator" /></li>
+            <li><label for="osd-pos">Posisi</label>
+              <span class="inline"><select id="osd-pos" data-screens><option value="top-left">Kiri atas</option><option value="top">Atas tengah</option><option value="top-right">Kanan atas</option><option value="bottom-left">Kiri bawah</option><option value="bottom">Bawah tengah</option><option value="bottom-right">Kanan bawah</option></select><button class="try" data-preview="dpi" title="Tampilkan contoh">▶</button></span>
+            </li>
+            <li><label for="osd-style">Gaya<small>mini: angkanya saja · besar: lebih mudah dilihat · detail: tambah satu baris info (stage &amp; polling, sisa baterai, …)</small></label>
+              <span class="inline"><select id="osd-style"><option value="mini">Mini</option><option value="normal">Normal</option><option value="large">Besar</option><option value="detail">Detail</option></select><button class="try" data-preview="dpi" title="Tampilkan contoh">▶</button></span>
+            </li>
+            <li><label for="osd-opacity">Opacity<small>makin kecil makin tembus pandang</small></label>
+              <span class="inline vol"><input type="range" id="osd-opacity" min="40" max="100" step="5" /><output id="osd-opacity-out">96%</output></span>
+            </li>
+            <li><label for="osd-time">Lama tampil</label>
+              <select id="osd-time"><option value="short">Singkat</option><option value="normal">Normal</option><option value="long">Lama</option></select>
+            </li>
+          </ul>
+        </section>
+        <section class="panel s-notif" data-cap="battery">
+          <h2>Notifikasi baterai</h2>
+          <ul class="opts">
+            <li><label for="notify-low">Baterai lemah<small>muncul sekali di tiap batas; batas kedua 0 = mati</small></label>
+              <span class="inline"><input type="number" id="low-hi" class="num-in pct" min="5" max="50" step="5" /><i>%</i><input type="number" id="low-lo" class="num-in pct" min="0" max="45" step="5" /><i>%</i><button class="try" data-preview="low" title="Tampilkan contoh">▶</button><input type="checkbox" id="notify-low" /></span>
+            </li>
+            <li><label for="crit-repeat">Ulangi saat kritis<small>selama di bawah batas terendah dan tidak dicas</small></label>
+              <select id="crit-repeat"><option value="0">Mati</option><option value="5">Tiap 5 menit</option><option value="10">Tiap 10 menit</option><option value="15">Tiap 15 menit</option><option value="30">Tiap 30 menit</option></select>
+            </li>
+            <li><label for="notify-full">Sudah terisi<small>sekali per pengisian; di bawah 100% untuk yang suka cabut lebih awal</small></label>
+              <span class="inline"><select id="full-at"><option value="80">80%</option><option value="85">85%</option><option value="90">90%</option><option value="95">95%</option><option value="100">100%</option></select><button class="try" data-preview="full" title="Tampilkan contoh">▶</button><input type="checkbox" id="notify-full" /></span>
+            </li>
+            <li><label for="unplug-remind">Pengingat lupa dicabut<small>sudah 100% tapi masih di dock; diangkat supaya baterai awet</small></label>
+              <span class="inline"><select id="unplug-after"><option value="1">Setelah 1 jam</option><option value="2">Setelah 2 jam</option><option value="3">Setelah 3 jam</option><option value="4">Setelah 4 jam</option><option value="6">Setelah 6 jam</option></select><button class="try" data-preview="unplug" title="Tampilkan contoh">▶</button><input type="checkbox" id="unplug-remind" /></span>
+            </li>
+            <li><label for="remind">Pengingat ngecas<small>tiap hari jika &lt; 30% dan tidak dicas</small></label>
+              <span class="inline"><input type="time" id="remind-at" /><input type="checkbox" id="remind" /></span>
+            </li>
+          </ul>
+        </section>
+        <section class="panel s-hist">
+          <h2>Riwayat perubahan setting <small>terbaru di atas; yang lebih lama otomatis terhapus</small>
+            <span class="undo-ctl"><select id="undo-keep" aria-label="Simpan berapa"><option value="10">10 terakhir</option><option value="20">20 terakhir</option><option value="30">30 terakhir</option><option value="50">50 terakhir</option></select><button id="undo-clear">Hapus semua</button></span></h2>
+          <ul class="rows" id="undo-list"></ul>
+        </section>
+        </div>
+      </div>
+      <div class="page" data-page="devices" hidden>
+        <section class="panel">
+          <h2>Perangkat didukung <small id="sd-count"></small></h2>
+          <div class="sd-filter" id="sd-filter"></div>
+          <div id="sd-list"></div>
+          <p class="sd-note">Beta = dibuat dari software resmi, belum dites di mouse asli. Mouse lain belum didukung. Driver baru bisa ditambahkan (open source).</p>
+        </section>
+      </div>
+    </main>
+    <!-- covers every tab but Settings while the mouse is unplugged / not readable (same grid cell as main) -->
+    <div class="blocker" id="blocker" hidden>
+      <svg class="plug" viewBox="0 0 120 48" aria-hidden="true">
+        <g class="plug-a"><rect x="6" y="14" width="34" height="20" rx="4" /><path d="M40 19h10M40 29h10" /></g>
+        <g class="plug-b"><path d="M70 19h8v10h-8z" /><rect x="78" y="12" width="36" height="24" rx="5" /></g>
+        <path class="spark" d="M58 14l-3 8h5l-3 8" />
+      </svg>
+      <p id="blocker-msg"></p>
+      <button id="retry">Coba lagi</button>
+      <button class="to-devices" id="to-devices" data-tab="devices" hidden>Lihat mouse yang didukung <i>→</i></button>
+    </div>
+
+    <footer class="bar">
+      <label class="chk auto-apply" title="Setiap perubahan langsung dikirim ke mouse setelah jeda singkat"><input type="checkbox" id="auto-apply" /> Terapkan otomatis</label>
+      <div class="actions">
+        <button id="to-reset" class="reset-link" data-cap="reset" aria-label="Reset ke bawaan: buka Danger zone di Pengaturan">Reset ke bawaan<span class="go">Ke Pengaturan<i>→</i></span></button>
+        <button id="import">Impor</button>
+        <button id="export">Ekspor</button>
+        <button id="undo" disabled title="Kembalikan setting sebelum perubahan terakhir">↶ Urungkan</button>
+        <button id="revert" disabled>Batal</button>
+        <button id="apply" class="primary" disabled>Terapkan</button>
+      </div>
+      <input type="file" id="import-file" accept=".json,application/json" hidden />
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

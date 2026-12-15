@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+  Generator for the built-in cursor shapes (app/src-tauri/cursors/shape-<Role>.png).
+  The shapes are Wispmouse's own drawings, the same as SHAPES in app/src/mock.ts.
+  Each one is drawn at 128 px with fill = pure red and outline = pure blue, so Rust can
+  recolour it per theme (cursor.rs: premultiplied R = fill weight, B = outline weight).
+  Regenerate:
+    msedge --headless --disable-gpu --virtual-time-budget=5000 --dump-dom tools/cursor-shapes.html > out.html
+    then save every <pre data-role> data URL as app/src-tauri/cursors/shape-<role>.png (see tools/cursor-shapes.py).
+-->
+<meta charset="utf-8" />
+<body>
+<script>
+const fillP = (d, extra = "") => `<path d="${d}" fill="{F}" stroke="{O}" stroke-width="1.6" stroke-linejoin="round"${extra}/>`;
+const lineP = (d, w = 3, extra = "") =>
+  `<path d="${d}" fill="none" stroke="{O}" stroke-width="${w + 3}" stroke-linecap="round"${extra}/><path d="${d}" fill="none" stroke="{F}" stroke-width="${w}" stroke-linecap="round"${extra}/>`;
+const ARROW = "M5 3L5 25L10.5 20.2L14.2 28.4L17.8 26.8L14.2 18.8L21.8 18.8Z";
+const WE = "M2 16L9 9V13H23V9L30 16L23 23V19H9V23Z";
+const SHAPES = {
+  Arrow: fillP(ARROW),
+  Hand: fillP("M11.5 4.5a1.8 1.8 0 0 1 3.6 0V14h.6v-2.4a1.8 1.8 0 0 1 3.6 0V14h.6v-1.4a1.8 1.8 0 0 1 3.6 0V14.6h.4a1.8 1.8 0 0 1 3.6 0V22c0 4-3 7-7 7h-2.8c-2.2 0-4.2-1.1-5.4-2.9L6.6 19.6a1.9 1.9 0 0 1 3-2.3L11.5 19.6Z"),
+  IBeam: fillP("M10.5 4H21.5V7.5H18V24.5H21.5V28H10.5V24.5H14V7.5H10.5Z"),
+  Wait: `<circle cx="16" cy="16" r="12" fill="{F}" stroke="{O}" stroke-width="1.6"/><path d="M16 8.5V16L21 19" fill="none" stroke="{O}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+  AppStarting: fillP(ARROW, ' transform="translate(-1 -1) scale(.82)"') + `<circle cx="23.5" cy="23.5" r="6.5" fill="{F}" stroke="{O}" stroke-width="1.6"/><path d="M23.5 19.5V23.5L26 25" fill="none" stroke="{O}" stroke-width="2" stroke-linecap="round"/>`,
+  Crosshair: lineP("M16 3V11.5M16 20.5V29M3 16H11.5M20.5 16H29", 2.6) + `<circle cx="16" cy="16" r="2.4" fill="{F}" stroke="{O}" stroke-width="1.4"/>`,
+  SizeAll: fillP("M16 2L21.5 7.5H18V14H24.5V10.5L30 16L24.5 21.5V18H18V24.5H21.5L16 30L10.5 24.5H14V18H7.5V21.5L2 16L7.5 10.5V14H14V7.5H10.5Z"),
+  No: lineP("M16 5.5A10.5 10.5 0 1 1 15.99 5.5Z", 3.2) + lineP("M8.6 8.6L23.4 23.4", 3.2),
+  SizeWE: fillP(WE),
+  SizeNS: fillP(WE, ' transform="rotate(90 16 16)"'),
+  SizeNWSE: fillP(WE, ' transform="rotate(45 16 16)"'),
+  SizeNESW: fillP(WE, ' transform="rotate(-45 16 16)"'),
+};
+const PX = 128;
+let left = Object.keys(SHAPES).length;
+for (const [role, body] of Object.entries(SHAPES)) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}" viewBox="0 0 32 32">${body.replaceAll("{F}", "#ff0000").replaceAll("{O}", "#0000ff")}</svg>`;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = PX;
+    c.getContext("2d").drawImage(img, 0, 0);
+    const pre = document.createElement("pre");
+    pre.dataset.role = role;
+    pre.textContent = c.toDataURL("image/png");
+    document.body.appendChild(pre);
+    if (--left === 0) document.title = "done";
+  };
+  img.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+</script>
+</body>

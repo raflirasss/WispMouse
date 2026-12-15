@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+node_modules/
+dist/
+*.pcapng
+app/src-tauri/target/
+app/src-tauri/gen/
+
+# local tooling (Claude / MCP, editor), not part of Wispmouse
+.claude/
+
+# personal test scripts and reverse-engineering helpers
+proto/
+tools/re/
+
+# device dumps and internal working reports
+docs/backup/
+docs/raw/
+docs/audit-*.md
+docs/bugcheck-audit-*.md
+docs/custom-cursor-analysis.md

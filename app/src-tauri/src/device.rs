@@ -1,0 +1,976 @@
+//! HID worker: one thread owns the device, serializes every request, listens for DPI-button
+//! notifications and polls the battery now and then. Everything mouse-specific is in driver/.
+
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::driver::{self, Caps, Connect, Ctx, Driver};
+use crate::protocol::{Battery, Button, Firmware, Frame, Settings};
+
+const RECONNECT_EVERY: Duration = Duration::from_secs(3);
+const BATTERY_EVERY: Duration = Duration::from_secs(90);
+/// While charging the level is polled more often, so "full" is noticed quickly.
+const BATTERY_EVERY_CHARGING: Duration = Duration::from_secs(30);
+const APP_CHECK_EVERY: Duration = Duration::from_secs(15);
+/// Re-probe interval while the dongle is there but the mouse does not answer.
+const PROBE_EVERY: Duration = Duration::from_secs(10);
+const SCAN_EVERY: Duration = Duration::from_secs(4);
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct State {
+    /// The config interface (dongle or cable) is present.
+    pub connected: bool,
+    /// The mouse itself answered the last request (false when asleep / out of range).
+    pub responding: bool,
+    pub mode: Option<String>,
+    /// The USB cable to the PC is plugged in (wired interface present), so the mouse is charging.
+    pub cable: bool,
+    pub firmware: Option<Firmware>,
+    pub battery: Option<Battery>,
+    pub settings: Option<Settings>,
+    pub buttons: Option<[Button; 8]>,
+    /// The mouse's official app is running: we stay off the device to avoid interleaved frames.
+    pub official_app: bool,
+    pub error: Option<String>,
+    /// What the connected (or last connected) mouse supports; None before any mouse was seen.
+    pub caps: Option<Caps>,
+    /// What this mouse takes right now when it is narrower than caps (model, cable vs dongle, read from the mouse).
+    /// Set by the driver; cleared before each connect.
+    pub limits: Option<driver::Limits>,
+    /// The mouse has no battery reading at all (wired-only model): the window hides the battery readout.
+    pub battery_none: bool,
+}
+
+impl State {
+    /// Polling rates of the mouse (empty when unknown or not adjustable).
+    pub fn rates(&self) -> &'static [u16] {
+        self.caps.as_ref().map(|c| c.rates_hz).unwrap_or(&[])
+    }
+    /// Current polling rate in Hz (`rate_idx` is a 1-based index into the mouse's rate list).
+    pub fn rate_hz(&self) -> Option<u16> {
+        let s = self.settings.as_ref()?;
+        self.rates().get(s.rate_idx.wrapping_sub(1) as usize).copied()
+    }
+    /// 1-based rate index of `hz`, if the mouse has it.
+    pub fn rate_idx_of(&self, hz: u16) -> Option<u8> {
+        self.rates().iter().position(|&r| r == hz).map(|i| i as u8 + 1)
+    }
+    /// `hz` is one of the mouse's rates and this connection takes it (`limits.rates_hz`, e.g. a cable that stays at
+    /// 1000 Hz); the same rule as `rateOk` in the window.
+    pub fn rate_ok(&self, hz: u16) -> bool {
+        self.rates().contains(&hz) && self.limits.as_ref().and_then(|l| l.rates_hz.as_ref()).is_none_or(|r| r.contains(&hz))
+    }
+    /// The mouse charges: its own flag, or the USB cable is in and it has a battery. Drivers decode the flag where
+    /// the mouse sends one; this covers those that only know the cable. Every reader (popups, tray, history, the
+    /// fast battery poll) uses this, not `battery.charging`.
+    pub fn charging(&self) -> bool {
+        self.battery.as_ref().is_some_and(|b| b.charging) || (self.cable && self.battery.is_some() && !self.battery_none)
+    }
+    /// Active stage clamped to the stage count (1-based), for indexing `dpi`.
+    pub fn stage_index(s: &Settings) -> usize {
+        s.active_stage.clamp(1, s.dpi_count.clamp(1, s.dpi.len() as u8)) as usize - 1
+    }
+    /// Name to show for the mouse: the model when known, else the driver's generic name.
+    pub fn model_name(&self) -> &str {
+        match (&self.firmware, &self.caps) {
+            (Some(f), _) => f.model.as_str(),
+            (None, Some(c)) => c.name,
+            (None, None) => "Mouse",
+        }
+    }
+    /// Switch to `caps`; the readings of another mouse are dropped, they do not belong to this one.
+    fn set_caps(&mut self, caps: &Caps) {
+        if self.caps.as_ref().map(|c| c.id) != Some(caps.id) {
+            self.firmware = None;
+            self.settings = None;
+            self.buttons = None;
+            self.battery = None;
+        }
+        self.caps = Some(caps.clone());
+    }
+}
+
+pub enum Event {
+    Changed,
+    DpiButton(u8),
+    /// A write succeeded; carries what the mouse had before it (for the undo history).
+    Wrote(Settings, [Button; 8]),
+}
+
+type Reply = mpsc::Sender<Result<State, String>>;
+
+pub enum Cmd {
+    Refresh(Reply),
+    ApplySettings(Settings, Reply),
+    ApplyButtons([Button; 8], Reply),
+    /// Settings then buttons (presets, per-app profiles). Buttons are only written when they differ.
+    ApplyAll(Settings, [Button; 8], Option<Reply>),
+    SetStage(u8),
+    /// 1-based index into the mouse's rate list (`State::rates`); the reply (battery saver) says whether it was written.
+    SetRate(u8, Option<Reply>),
+    /// Macro pool upload frames + commit (from `protocol::req_macro_upload`), sent as the Hub does: no reply awaited.
+    UploadMacro(Vec<Frame>, Reply),
+}
+
+#[derive(Clone)]
+pub struct Handle {
+    tx: mpsc::Sender<Cmd>,
+    pub state: Arc<Mutex<State>>,
+}
+
+impl Handle {
+    pub fn call(&self, make: impl FnOnce(Reply) -> Cmd) -> Result<State, String> {
+        let (tx, rx) = mpsc::channel();
+        self.tx.send(make(tx)).map_err(|_| "worker berhenti".to_string())?;
+        rx.recv_timeout(Duration::from_secs(15)).map_err(|_| "timeout menunggu device".to_string())?
+    }
+    pub fn send(&self, cmd: Cmd) {
+        let _ = self.tx.send(cmd);
+    }
+    pub fn snapshot(&self) -> State {
+        self.state.lock().unwrap().clone()
+    }
+}
+
+pub fn spawn(on_event: impl Fn(&State, Event) + Send + 'static) -> Handle {
+    let (tx, rx) = mpsc::channel();
+    let state = Arc::new(Mutex::new(State::default()));
+    let shared = state.clone();
+    std::thread::Builder::new()
+        .name("hid".into())
+        .spawn(move || {
+            Worker { rx, cx: Ctx { shared, on_event: Box::new(on_event) }, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None }.run()
+        })
+        .expect("spawn hid thread");
+    Handle { tx, state }
+}
+
+struct Worker {
+    rx: mpsc::Receiver<Cmd>,
+    cx: Ctx,
+    drivers: Vec<Box<dyn Driver>>,
+    /// Index of the driver whose mouse is open.
+    active: Option<usize>,
+    /// Caps of the drivers whose official app is running (checked every APP_CHECK_EVERY).
+    apps: Vec<&'static Caps>,
+    /// read_battery gave a reading since this mouse was opened, so it can serve as the cheap wake-up check.
+    quick: bool,
+    /// The `State.error` a connect round left while no mouse opened (a driver saying why the PID it saw is not
+    /// usable: `dell::scan_note`, Failed), with the index of the driver that set it. See `connect`.
+    scan_error: Option<(usize, String)>,
+}
+
+impl Worker {
+    fn run(mut self) {
+        let mut next_connect = Instant::now();
+        let mut next_battery = Instant::now() + self.battery_interval();
+        let mut next_app_check = Instant::now();
+        let mut next_scan = Instant::now() + SCAN_EVERY;
+        let mut next_probe = Instant::now() + PROBE_EVERY;
+        loop {
+            let now = Instant::now();
+            // plugging / unplugging the cable or dongle: reconnect so the best path and the charging flag follow
+            if now >= next_scan {
+                next_scan = now + SCAN_EVERY;
+                if let Some(d) = self.drv() {
+                    if d.plug_changed() {
+                        self.release();
+                        next_connect = now;
+                    }
+                }
+            }
+            if now >= next_app_check {
+                next_app_check = now + APP_CHECK_EVERY;
+                self.check_official_apps();
+            }
+            // mice an official app holds are skipped inside connect(); every other mouse still connects
+            if self.active.is_none() && now >= next_connect {
+                next_connect = now + RECONNECT_EVERY;
+                if self.connect() {
+                    self.with(|d, cx| d.read_all(cx));
+                    next_battery = Instant::now() + self.battery_interval();
+                }
+            }
+            match self.rx.recv_timeout(Duration::from_millis(60)) {
+                Ok(cmd) => self.handle(cmd),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+            self.with(|d, cx| d.pump(cx));
+            // mouse went quiet (asleep / out of range) or its settings are still missing: a check every 10 s notices it
+            // waking, instead of waiting up to 90 s for the battery tick. Nothing extra runs while it answers.
+            if self.active.is_some() && Instant::now() >= next_probe {
+                next_probe = Instant::now() + PROBE_EVERY;
+                let st = self.state();
+                if !st.responding && self.quick {
+                    // its battery read answers: one short try (a full read of a sleeping mouse blocks for seconds)
+                    if let Some(b) = self.with(|d, cx| d.read_battery(cx)).flatten() {
+                        self.cx.update(|s| {
+                            s.battery = Some(keep_percent(b, s.battery.as_ref()));
+                            s.responding = true;
+                        });
+                        next_battery = Instant::now(); // full tick now: re-reads settings / model if still missing
+                    }
+                } else if needs_probe(&st) {
+                    // no battery reading from this mouse (yet): a full read, which marks it responding when it answers
+                    self.with(|d, cx| d.read_all(cx));
+                    next_battery = Instant::now() + self.battery_interval();
+                }
+            }
+            if self.active.is_some() && Instant::now() >= next_battery {
+                next_battery = Instant::now() + self.battery_interval();
+                // a sleeping mouse simply does not answer; retry the full read when it wakes
+                if self.state().settings.is_none() {
+                    self.with(|d, cx| d.read_all(cx));
+                } else {
+                    match self.with(|d, cx| d.read_battery(cx)) {
+                        Some(Some(b)) => {
+                            self.quick = true;
+                            self.cx.update(|s| {
+                                s.battery = Some(keep_percent(b, s.battery.as_ref()));
+                                s.responding = true;
+                            });
+                            self.with(|d, cx| d.refresh_model(cx));
+                        }
+                        // no answer from a mouse whose battery read answered before: it went to sleep / out of range
+                        Some(None) if self.quick && silent_means_asleep(&self.state()) => {
+                            self.cx.update(|s| s.responding = false);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    fn battery_interval(&self) -> Duration {
+        if self.state().charging() { BATTERY_EVERY_CHARGING } else { BATTERY_EVERY }
+    }
+
+    fn state(&self) -> State {
+        self.cx.state()
+    }
+
+    fn drv(&mut self) -> Option<&mut Box<dyn Driver>> {
+        self.active.map(|i| &mut self.drivers[i])
+    }
+
+    /// Run `f` on the open driver. A driver that lost its device on the way is dropped, so the next
+    /// connect round looks at every driver again.
+    fn with<T>(&mut self, f: impl FnOnce(&mut Box<dyn Driver>, &Ctx) -> T) -> Option<T> {
+        let i = self.active?;
+        let r = f(&mut self.drivers[i], &self.cx);
+        if !self.drivers[i].is_open() {
+            self.active = None;
+        }
+        // mice whose buttons we can't remap get the stock layout as a stand-in, so presets, undo and the
+        // window (which pair settings with buttons) work the same; it is never written (see ApplyAll)
+        if !self.drivers[i].caps().buttons {
+            let st = self.state();
+            if st.settings.is_some() && st.buttons.is_none() {
+                self.cx.update(|s| s.buttons = Some(crate::protocol::DEFAULT_BUTTONS));
+            }
+        }
+        Some(r)
+    }
+
+    /// Ask each driver in turn; the first whose mouse opens becomes active. One HID listing per round: drivers
+    /// with none of their USB ids plugged in, or held by their official app, are skipped (counted as absent).
+    ///
+    /// Scan errors: a driver that sees its PID but cannot use it puts the reason in `State.error` (and returns Absent
+    /// or Failed). Such an error stays while that driver's USB id is plugged in (it may skip rounds, e.g. Dell's 30 s
+    /// backoff, or set it again), and goes when the id is unplugged (or its official app holds it), when a mouse opens,
+    /// or when anything else replaces it. Errors from elsewhere (a failed write) are not touched here.
+    fn connect(&mut self) -> bool {
+        self.connect_with(&crate::hid::present_ids())
+    }
+
+    fn connect_with(&mut self, present: &[(u16, u16)]) -> bool {
+        let shown = self.state().error;
+        match self.scan_error.take() {
+            Some((i, e)) if shown.as_ref() == Some(&e) => {
+                let c = self.drivers[i].caps();
+                if blocked(&self.apps, c) || !plugged(c, present) {
+                    // quietly: emitted below once the round is done (no flash if a driver sets it again)
+                    self.cx.shared.lock().unwrap().error = None;
+                } else {
+                    self.scan_error = Some((i, e));
+                }
+            }
+            _ => {} // replaced by another error meanwhile: not a scan error any more
+        }
+        let (ok, failed, setter) = self.connect_round(present);
+        if ok {
+            self.scan_error = None;
+            return true;
+        }
+        let st = self.state();
+        if let Some(i) = setter {
+            self.scan_error = st.error.clone().map(|e| (i, e));
+        }
+        // the open mouse's interface came back but would not open (e.g. after plug_changed): it does not answer
+        if failed && st.responding {
+            self.cx.update(|s| s.responding = false);
+        } else if st.error != shown {
+            self.cx.emit(Event::Changed); // the old scan error went quietly: show that
+        }
+        false
+    }
+
+    /// One pass over the drivers: (a mouse opened, a driver saw its device but could not open it, the last driver
+    /// that changed `State.error`).
+    fn connect_round(&mut self, present: &[(u16, u16)]) -> (bool, bool, Option<usize>) {
+        let mut absent = true;
+        let mut setter = None;
+        for i in 0..self.drivers.len() {
+            let c = self.drivers[i].caps();
+            if blocked(&self.apps, c) || !maybe_present(c, present) {
+                continue;
+            }
+            // limits and "no battery" belong to the mouse a driver is about to open (it sets them in connect/read)
+            let st = self.state();
+            if st.limits.is_some() || st.battery_none {
+                self.cx.update(|s| {
+                    s.limits = None;
+                    s.battery_none = false;
+                });
+            }
+            let before = self.state().error;
+            match self.drivers[i].connect(&self.cx) {
+                Connect::Ok => {
+                    self.active = Some(i);
+                    self.quick = false;
+                    self.cx.update(|s| {
+                        s.set_caps(c);
+                        s.official_app = false; // this mouse is not held by an official app
+                        // an error this driver did not touch was left by an earlier driver's scan: not about this mouse
+                        if before.is_some() && s.error == before {
+                            s.error = None;
+                        }
+                    });
+                    return (true, false, None);
+                }
+                Connect::Failed => absent = false,
+                Connect::Absent => {}
+            }
+            if self.state().error != before {
+                setter = Some(i);
+            }
+        }
+        if absent && (self.state().connected || self.state().cable) {
+            self.cx.update(|s| {
+                s.connected = false;
+                s.responding = false;
+                s.cable = false;
+            });
+        }
+        (false, !absent, setter)
+    }
+
+    fn release(&mut self) {
+        if let Some(d) = self.drv() {
+            d.release();
+        }
+        self.active = None;
+    }
+
+    /// Official apps: release the open mouse if its app (or the app of a mouse sharing its USB ids) runs, and show
+    /// "official app open" only when such a mouse is open or plugged in and no other mouse is open.
+    fn check_official_apps(&mut self) {
+        self.apps = official_apps_running();
+        let open = self.active.map(|i| self.drivers[i].caps());
+        let mut app = open.and_then(|c| self.apps.iter().copied().find(|a| overlaps(a, c)));
+        if app.is_some() {
+            self.release(); // stay off the device while its official app is open
+        }
+        if self.active.is_none() && app.is_none() && !self.apps.is_empty() {
+            let all: Vec<&Caps> = self.drivers.iter().map(|d| d.caps()).collect();
+            app = plugged_app(&self.apps, &all, &crate::hid::present_ids());
+        }
+        let st = self.state();
+        if app.is_some() == st.official_app && app.is_none_or(|a| st.caps.as_ref().map(|c| c.id) == Some(a.id)) {
+            return;
+        }
+        self.cx.update(|s| {
+            s.official_app = app.is_some();
+            if let Some(c) = app {
+                s.connected = false;
+                s.responding = false;
+                s.set_caps(c);
+            }
+        });
+    }
+
+    fn handle(&mut self, cmd: Cmd) {
+        // SetStage/SetRate record their own undo entry: their fresh read may change State before anything is written
+        let write = !matches!(cmd, Cmd::Refresh(_) | Cmd::SetStage(_) | Cmd::SetRate(..));
+        let before = self.state();
+        self.handle_cmd(cmd);
+        let after = self.state();
+        if let (true, Some(s), Some(b)) = (write, before.settings, before.buttons) {
+            if after.settings.as_ref() != Some(&s) || after.buttons != Some(b) {
+                self.cx.emit(Event::Wrote(s, b));
+            }
+        }
+    }
+
+    fn handle_cmd(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::Refresh(reply) => {
+                self.with(|d, cx| d.read_all(cx));
+                let _ = reply.send(Ok(self.state()));
+            }
+            Cmd::ApplySettings(s, reply) => {
+                let r = self.apply_settings(s).map(|_| self.state());
+                let _ = reply.send(r);
+            }
+            Cmd::ApplyButtons(b, reply) => {
+                let r = self.apply_buttons(b).map(|_| self.state());
+                let _ = reply.send(r);
+            }
+            Cmd::ApplyAll(s, b, reply) => {
+                let r = self
+                    .apply_settings(s)
+                    .and_then(|_| {
+                        let remap = self.state().caps.is_some_and(|c| c.buttons);
+                        if !remap || self.state().buttons == Some(b) { Ok(()) } else { self.apply_buttons(b) }
+                    })
+                    .map(|_| self.state());
+                if let Some(reply) = reply {
+                    let _ = reply.send(r);
+                }
+            }
+            // One field changes: start from what the mouse has now (drivers that miss the DPI button re-read it in
+            // fresh_settings), so a stage the user picked on the mouse is not written back.
+            Cmd::SetStage(stage) => {
+                let _ = self.set_one(|s| s.active_stage = stage);
+            }
+            Cmd::SetRate(idx, reply) => {
+                let r = self.set_one(|s| s.rate_idx = idx).map(|_| self.state());
+                if let Some(reply) = reply {
+                    let _ = reply.send(r);
+                }
+            }
+            Cmd::UploadMacro(frames, reply) => {
+                let r = self.guard().and_then(|_| self.with(|d, cx| d.upload_macro(cx, &frames)).unwrap_or(Err(not_connected())));
+                let _ = reply.send(r.map(|_| self.state()));
+            }
+        }
+    }
+
+    /// Change one field, starting from what the mouse has now. A re-read that is not answered drops the change
+    /// (State may be stale). The undo entry is the base it started from, and only when something was written.
+    fn set_one(&mut self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        // no re-read either while the official app holds the mouse
+        if let Err(e) = self.guard() {
+            self.cx.update(|s| s.error = Some(e.clone()));
+            return Err(e);
+        }
+        let base = match self.with(|d, cx| d.fresh_settings(cx)) {
+            Some(Ok(Some(s))) => s,
+            Some(Ok(None)) | None => match self.state().settings {
+                Some(s) => s,
+                None => return Err("Belum ada data dari mouse.".into()),
+            },
+            Some(Err(e)) => {
+                self.cx.update(|s| s.error = Some(e.clone()));
+                return Err(e);
+            }
+        };
+        let mut new = base.clone();
+        change(&mut new);
+        self.apply_settings(new)?;
+        let after = self.state();
+        if let (Some(b), true) = (after.buttons, after.settings.as_ref() != Some(&base)) {
+            self.cx.emit(Event::Wrote(base, b));
+        }
+        Ok(())
+    }
+
+    fn guard(&self) -> Result<(), String> {
+        let s = self.state();
+        if s.official_app {
+            let msg = s.caps.as_ref().map(|c| c.official_msg).unwrap_or("App resmi mouse sedang terbuka");
+            return Err(format!("{msg}. Tutup dulu supaya tidak bentrok."));
+        }
+        if self.active.is_none() {
+            return Err(not_connected());
+        }
+        Ok(())
+    }
+
+    fn apply_settings(&mut self, new: Settings) -> Result<(), String> {
+        let res = self.guard().and_then(|_| self.with(|d, cx| d.apply_settings(cx, new)).unwrap_or(Err(not_connected())));
+        if let Err(e) = &res {
+            let e = e.clone();
+            self.cx.update(|s| s.error = Some(e));
+        }
+        res
+    }
+
+    fn apply_buttons(&mut self, new: [Button; 8]) -> Result<(), String> {
+        self.guard()?;
+        self.with(|d, cx| d.apply_buttons(cx, new)).unwrap_or(Err(not_connected()))
+    }
+}
+
+fn not_connected() -> String {
+    "Mouse tidak terhubung.".into()
+}
+
+/// A reading without a level (charging over the cable, a level byte the driver cannot use) keeps the last known
+/// level: the tray number stays and "full" can still fire. A new mouse starts empty (`State::set_caps`).
+fn keep_percent(mut b: Battery, prev: Option<&Battery>) -> Battery {
+    if b.percent.is_none() {
+        b.percent = prev.and_then(|p| p.percent);
+    }
+    b
+}
+
+/// No battery reading on the tick means the mouse stopped answering, for a mouse with a battery and settings (a
+/// wired-only model, or a detected-only one, has nothing to read). The worker asks this only after the same
+/// connection gave a reading (`Worker::quick`): drivers that never read the battery on some path (cable) return None
+/// while the mouse is awake. Drivers that set `responding` themselves (spirit, logitech) are unaffected.
+fn silent_means_asleep(st: &State) -> bool {
+    st.responding && !st.battery_none && st.caps.as_ref().is_some_and(|c| c.battery && c.settings)
+}
+
+/// The probe does a full read while the mouse does not answer or its settings are still unknown
+/// (never for a detected-only mouse, which has no settings to read).
+fn needs_probe(st: &State) -> bool {
+    !st.responding || (st.settings.is_none() && st.caps.as_ref().is_none_or(|c| c.settings))
+}
+
+/// Two drivers share a USB id (Spirit, NOVA Ergo v2 and ATLAS Lite all use A8A4/A8A5:2255).
+fn overlaps(a: &Caps, b: &Caps) -> bool {
+    a.usb_ids.iter().any(|id| b.usb_ids.contains(id))
+}
+
+/// A running official app holds this driver's mouse (or one with the same USB ids): stay off it.
+fn blocked(apps: &[&Caps], c: &Caps) -> bool {
+    apps.iter().any(|a| overlaps(a, c))
+}
+
+/// Drivers whose PID list lives outside `usb_ids` (logitech.rs keeps its own receiver/cable tables and is edited
+/// separately): never skipped by the plug check. Its scan already lists HID paths only once.
+const UNFILTERED: &[&str] = &["logitech"];
+/// Drivers tried when any id of these VIDs is plugged in: Noir E1/S1 PIDs are not proven (the official configurator
+/// never checks one), so it matches by HID name on the YJX VIDs.
+const BY_VID: &[(&str, &[u16])] = &[("noir-yjx", &[0xA8A4, 0xA8A5])];
+
+/// One of the driver's USB ids is plugged in (or the driver is not filtered), so its connect() is worth a try.
+fn maybe_present(c: &Caps, present: &[(u16, u16)]) -> bool {
+    UNFILTERED.contains(&c.id)
+        || c.usb_ids.iter().any(|id| present.contains(id))
+        || BY_VID.iter().any(|(id, vids)| *id == c.id && present.iter().any(|(v, _)| vids.contains(v)))
+}
+
+/// One of the driver's own USB ids is plugged in (`maybe_present` without the always-asked drivers).
+fn plugged(c: &Caps, present: &[(u16, u16)]) -> bool {
+    c.usb_ids.iter().any(|id| present.contains(id))
+        || BY_VID.iter().any(|(id, vids)| *id == c.id && present.iter().any(|(v, _)| vids.contains(v)))
+}
+
+/// First running official app whose mouse, or a mouse sharing its USB ids, is plugged in.
+fn plugged_app(apps: &[&'static Caps], all: &[&Caps], present: &[(u16, u16)]) -> Option<&'static Caps> {
+    apps.iter().copied().find(|a| all.iter().any(|c| overlaps(a, c) && c.usb_ids.iter().any(|id| present.contains(id))))
+}
+
+/// In-process snapshot of the process list (no tasklist.exe launch every 15 s). Returns the caps of every
+/// driver whose official app is running.
+fn official_apps_running() -> Vec<&'static Caps> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    let all = driver::caps_all();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return Vec::new();
+        }
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found: Vec<&'static Caps> = Vec::new();
+        let mut ok = Process32FirstW(snap, &mut e) != 0;
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            let name = String::from_utf16_lossy(&e.szExeFile[..len]);
+            for c in all.iter().copied().filter(|c| is_official_exe(c, &name)) {
+                if !found.iter().any(|f| f.id == c.id) {
+                    found.push(c);
+                }
+            }
+            ok = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
+fn is_official_exe(c: &Caps, name: &str) -> bool {
+    c.official_exe.is_some_and(|exe| name.eq_ignore_ascii_case(exe))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A mouse that does not report its DPI button: fresh_settings gives what it has now (or fails).
+    struct Fake {
+        fresh: Result<Option<Settings>, String>,
+        applied: std::sync::Arc<Mutex<Vec<Settings>>>,
+    }
+
+    impl Driver for Fake {
+        fn caps(&self) -> &'static Caps {
+            &driver::spirit::CAPS
+        }
+        fn connect(&mut self, _cx: &Ctx) -> driver::Connect {
+            unreachable!()
+        }
+        fn is_open(&self) -> bool {
+            true
+        }
+        fn release(&mut self) {}
+        fn plug_changed(&mut self) -> bool {
+            false
+        }
+        fn read_all(&mut self, _cx: &Ctx) {}
+        fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
+            None
+        }
+        fn pump(&mut self, _cx: &Ctx) {}
+        fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {
+            if let Ok(Some(s)) = &self.fresh {
+                let s = s.clone();
+                cx.update(|st| st.settings = Some(s));
+            }
+            self.fresh.clone()
+        }
+        fn apply_settings(&mut self, cx: &Ctx, new: Settings) -> Result<(), String> {
+            self.applied.lock().unwrap().push(new.clone());
+            cx.update(|st| st.settings = Some(new));
+            Ok(())
+        }
+    }
+
+    fn worker(fresh: Result<Option<Settings>, String>) -> (Worker, std::sync::Arc<Mutex<Vec<Settings>>>, std::sync::Arc<Mutex<Vec<Event>>>) {
+        let applied = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let events = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let ev = events.clone();
+        let st = State {
+            connected: true,
+            responding: true,
+            settings: Some(crate::protocol::DEFAULT_SETTINGS),
+            buttons: Some(crate::protocol::DEFAULT_BUTTONS),
+            ..Default::default()
+        };
+        let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(st)), on_event: Box::new(move |_, e| ev.lock().unwrap().push(e)) };
+        let w = Worker {
+            rx: mpsc::channel().1,
+            cx,
+            drivers: vec![Box::new(Fake { fresh, applied: applied.clone() })],
+            active: Some(0),
+            apps: Vec::new(),
+            quick: false,
+            scan_error: None,
+        };
+        (w, applied, events)
+    }
+
+    #[test]
+    fn one_field_change_starts_from_the_mouse() {
+        let stale = crate::protocol::DEFAULT_SETTINGS;
+        let mut now = stale.clone();
+        now.active_stage = if stale.active_stage == 1 { 2 } else { 1 };
+        // the mouse is on another stage (DPI button): a rate change keeps it and the undo entry is the fresh base
+        let (mut w, applied, events) = worker(Ok(Some(now.clone())));
+        let rate = if stale.rate_idx == 1 { 2 } else { 1 };
+        w.handle(Cmd::SetRate(rate, None));
+        let got = applied.lock().unwrap().clone();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].active_stage, now.active_stage);
+        assert_eq!(got[0].rate_idx, rate);
+        let wrote: Vec<_> = events.lock().unwrap().iter().filter_map(|e| if let Event::Wrote(s, _) = e { Some(s.clone()) } else { None }).collect();
+        assert_eq!(wrote, vec![now.clone()]);
+        // picking the stage the mouse is already on writes nothing worth an undo entry
+        let (mut w, _, events) = worker(Ok(Some(now.clone())));
+        w.handle(Cmd::SetStage(now.active_stage));
+        assert!(!events.lock().unwrap().iter().any(|e| matches!(e, Event::Wrote(..))));
+        // re-read not answered: nothing is written, the error is shown
+        let (mut w, applied, events) = worker(Err("Mouse tidak menjawab".into()));
+        w.handle(Cmd::SetRate(rate, None));
+        assert!(applied.lock().unwrap().is_empty());
+        assert!(!events.lock().unwrap().iter().any(|e| matches!(e, Event::Wrote(..))));
+        assert!(w.state().error.is_some());
+        // drivers that hear their DPI button keep using State
+        let (mut w, applied, _) = worker(Ok(None));
+        w.handle(Cmd::SetRate(rate, None));
+        assert_eq!(applied.lock().unwrap()[0].active_stage, stale.active_stage);
+    }
+
+    #[test]
+    fn official_exe_name() {
+        let c = &driver::spirit::CAPS;
+        assert!(is_official_exe(c, "press play spirit gaming mouse.EXE"));
+        assert!(!is_official_exe(c, "Press Play SPIRIT Gaming Mouse"));
+    }
+
+    #[test]
+    fn rates_come_from_caps() {
+        let mut st = State { caps: Some(driver::spirit::CAPS.clone()), ..Default::default() };
+        assert_eq!(st.rate_idx_of(1000), Some(4));
+        assert_eq!(st.rate_idx_of(8000), None);
+        st.settings = Some(crate::protocol::DEFAULT_SETTINGS);
+        assert_eq!(st.rate_hz(), Some(1000));
+        st.caps = None;
+        assert_eq!(st.rate_hz(), None);
+    }
+
+    #[test]
+    fn official_app_blocks_only_mice_with_its_usb_ids() {
+        use driver::{compx, logitech, spirit, yjx};
+        let spirit_app: &[&Caps] = &[&spirit::CAPS];
+        // Spirit, NOVA Ergo v2 and ATLAS Lite share A8A4/A8A5:2255
+        assert!(blocked(spirit_app, &spirit::CAPS));
+        assert!(blocked(spirit_app, &yjx::CAPS_NOVA));
+        assert!(blocked(spirit_app, &yjx::CAPS_ATLAS));
+        assert!(!blocked(spirit_app, &logitech::CAPS));
+        assert!(!blocked(spirit_app, &compx::CAPS_AERO));
+        // SPIRITProDSed.exe holds the Spirit Pro only
+        let pro_app: &[&Caps] = &[&compx::CAPS_SPIRIT_PRO];
+        assert!(blocked(pro_app, &compx::CAPS_SPIRIT_PRO));
+        assert!(!blocked(pro_app, &compx::CAPS_AERO));
+        assert!(!blocked(pro_app, &compx::CAPS_IRIS));
+        assert!(!blocked(pro_app, &logitech::CAPS));
+        assert!(!blocked(pro_app, &spirit::CAPS));
+        assert!(!blocked(&[], &spirit::CAPS));
+    }
+
+    #[test]
+    fn official_app_shown_only_when_its_mouse_is_plugged() {
+        use driver::{compx, spirit};
+        let all = driver::caps_all();
+        let apps: &[&'static Caps] = &[&compx::CAPS_SPIRIT_PRO, &spirit::CAPS];
+        // nothing of theirs plugged in (only a Logitech receiver)
+        assert_eq!(plugged_app(apps, &all, &[(0x046D, 0xC52B)]), None);
+        assert_eq!(plugged_app(apps, &all, &[]), None);
+        // Spirit Pro dongle
+        assert_eq!(plugged_app(apps, &all, &[(0x046D, 0xC52B), (0x3554, 0xF5D5)]).map(|c| c.id), Some("spirit-pro"));
+        // a NOVA / ATLAS Lite dongle counts for the SPIRIT app (same ids)
+        assert_eq!(plugged_app(apps, &all, &[(0xA8A5, 0x2255)]).map(|c| c.id), Some("spirit"));
+        // an AERO is not held by SPIRITProDSed.exe
+        assert_eq!(plugged_app(&[&compx::CAPS_SPIRIT_PRO], &all, &[(0x3554, 0xFB35)]), None);
+    }
+
+    #[test]
+    fn plug_filter() {
+        use driver::{compx, logitech, spirit};
+        let present = [(0xA8A4, 0x2255)];
+        assert!(maybe_present(&spirit::CAPS, &present));
+        assert!(!maybe_present(&compx::CAPS_AERO, &present));
+        assert!(!maybe_present(&compx::CAPS_AERO, &[]));
+        // Logitech keeps its own PID tables: always asked
+        assert!(maybe_present(&logitech::CAPS, &[]));
+        // every unfiltered id is a real driver
+        let all = driver::caps_all();
+        assert!(UNFILTERED.iter().all(|u| all.iter().any(|c| c.id == *u)));
+        assert!(BY_VID.iter().all(|(u, _)| all.iter().any(|c| c.id == *u)));
+    }
+
+    #[test]
+    fn caps_switch_clears_readings() {
+        use driver::{compx, spirit};
+        let mut st = State {
+            caps: Some(spirit::CAPS.clone()),
+            settings: Some(crate::protocol::DEFAULT_SETTINGS),
+            buttons: Some(crate::protocol::DEFAULT_BUTTONS),
+            ..Default::default()
+        };
+        st.set_caps(&spirit::CAPS); // same mouse: kept
+        assert!(st.settings.is_some() && st.buttons.is_some());
+        st.set_caps(&compx::CAPS_SPIRIT_PRO); // official app of another mouse took over
+        assert!(st.settings.is_none() && st.buttons.is_none() && st.battery.is_none() && st.firmware.is_none());
+        assert_eq!(st.caps.as_ref().map(|c| c.id), Some("spirit-pro"));
+    }
+
+    #[test]
+    fn probe_until_answered_and_read() {
+        let mut st = State { responding: false, ..Default::default() };
+        assert!(needs_probe(&st));
+        st.responding = true;
+        assert!(needs_probe(&st)); // settings still missing
+        st.settings = Some(crate::protocol::DEFAULT_SETTINGS);
+        assert!(!needs_probe(&st));
+        st.responding = false; // asleep
+        assert!(needs_probe(&st));
+        // detected-only mouse: no settings to wait for
+        let caps = Caps { settings: false, ..driver::spirit::CAPS.clone() };
+        let st = State { responding: true, caps: Some(caps), ..Default::default() };
+        assert!(!needs_probe(&st));
+    }
+
+    fn bat(percent: Option<u8>, charging: bool) -> Option<Battery> {
+        Some(Battery { percent, charging })
+    }
+
+    #[test]
+    fn charging_from_flag_or_cable() {
+        let mut st = State { battery: bat(Some(50), false), ..Default::default() };
+        assert!(!st.charging());
+        st.battery = bat(Some(50), true); // the mouse's own flag (dock)
+        assert!(st.charging());
+        // cable in, driver left the flag false (dell, logitech, ...): charging
+        st.battery = bat(Some(50), false);
+        st.cable = true;
+        assert!(st.charging());
+        // no battery reading, or a wired-only mouse: not charging
+        st.battery = None;
+        assert!(!st.charging());
+        st.battery = bat(None, false);
+        st.battery_none = true;
+        assert!(!st.charging());
+    }
+
+    #[test]
+    fn rate_ok_follows_limits() {
+        let mut st = State { caps: Some(driver::spirit::CAPS.clone()), ..Default::default() };
+        assert!(st.rate_ok(1000) && st.rate_ok(500));
+        assert!(!st.rate_ok(8000)); // not one of its rates
+        st.limits = Some(driver::Limits { rates_hz: Some(vec![1000]), ..Default::default() }); // cable: 1000 Hz only
+        assert!(st.rate_ok(1000) && !st.rate_ok(500));
+        st.limits = Some(driver::Limits { rates_hz: Some(vec![]), ..Default::default() });
+        assert!(!st.rate_ok(1000));
+        st.caps = None;
+        st.limits = None;
+        assert!(!st.rate_ok(1000));
+    }
+
+    #[test]
+    fn reading_without_level_keeps_the_last() {
+        let prev = Battery { percent: Some(64), charging: false };
+        assert_eq!(keep_percent(Battery { percent: None, charging: true }, Some(&prev)), Battery { percent: Some(64), charging: true });
+        assert_eq!(keep_percent(Battery { percent: Some(70), charging: true }, Some(&prev)).percent, Some(70));
+        assert_eq!(keep_percent(Battery { percent: None, charging: true }, None).percent, None);
+    }
+
+    #[test]
+    fn silent_battery_tick_means_asleep() {
+        let st = State { responding: true, caps: Some(driver::spirit::CAPS.clone()), ..Default::default() };
+        assert!(silent_means_asleep(&st));
+        assert!(!silent_means_asleep(&State { battery_none: true, ..st.clone() })); // wired-only model
+        assert!(!silent_means_asleep(&State { responding: false, ..st.clone() })); // already marked
+        let detected = Caps { settings: false, ..driver::spirit::CAPS.clone() };
+        assert!(!silent_means_asleep(&State { caps: Some(detected), ..st.clone() }));
+        let no_battery = Caps { battery: false, ..driver::spirit::CAPS.clone() };
+        assert!(!silent_means_asleep(&State { caps: Some(no_battery), ..st.clone() }));
+    }
+
+    /// A driver whose connect() follows a script: (error it puts in State or None, 0 = Absent / 1 = Ok / 2 = Failed).
+    struct Scripted {
+        script: std::collections::VecDeque<(Option<&'static str>, u8)>,
+        open: bool,
+    }
+
+    impl Driver for Scripted {
+        fn caps(&self) -> &'static Caps {
+            &driver::spirit::CAPS
+        }
+        fn connect(&mut self, cx: &Ctx) -> driver::Connect {
+            let (err, r) = self.script.pop_front().unwrap_or((None, 0));
+            if let Some(e) = err {
+                cx.update(|s| s.error = Some(e.into()));
+            }
+            match r {
+                1 => {
+                    self.open = true;
+                    cx.update(|s| {
+                        s.connected = true;
+                        s.responding = true;
+                    });
+                    driver::Connect::Ok
+                }
+                2 => driver::Connect::Failed,
+                _ => driver::Connect::Absent,
+            }
+        }
+        fn is_open(&self) -> bool {
+            self.open
+        }
+        fn release(&mut self) {
+            self.open = false;
+        }
+        fn plug_changed(&mut self) -> bool {
+            false
+        }
+        fn read_all(&mut self, _cx: &Ctx) {}
+        fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
+            None
+        }
+        fn pump(&mut self, _cx: &Ctx) {}
+        fn apply_settings(&mut self, _cx: &Ctx, _new: Settings) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    fn scripted(drivers: Vec<Vec<(Option<&'static str>, u8)>>, st: State) -> Worker {
+        Worker {
+            rx: mpsc::channel().1,
+            cx: Ctx { shared: Arc::new(Mutex::new(st)), on_event: Box::new(|_, _| {}) },
+            drivers: drivers.into_iter().map(|s| Box::new(Scripted { script: s.into(), open: false }) as Box<dyn Driver>).collect(),
+            active: None,
+            apps: Vec::new(),
+            quick: false,
+            scan_error: None,
+        }
+    }
+
+    #[test]
+    fn scan_error_follows_its_pid() {
+        let here = [driver::spirit::CAPS.usb_ids[0]];
+        let note = Some("receiver ada, mouse tidak menjawab");
+        // seen, seen again, a round the driver skips (Dell's backoff): kept; then the PID is unplugged: the note goes
+        let mut w = scripted(vec![vec![(note, 0), (note, 0), (None, 0)]], State::default());
+        assert!(!w.connect_with(&here));
+        assert_eq!(w.state().error.as_deref(), note);
+        assert!(!w.connect_with(&here));
+        assert_eq!(w.state().error.as_deref(), note);
+        assert!(!w.connect_with(&here));
+        assert_eq!(w.state().error.as_deref(), note);
+        assert!(!w.connect_with(&[]));
+        assert_eq!(w.state().error, None);
+        // the mouse answers on a later round: the note does not stay over the connected mouse
+        let mut w = scripted(vec![vec![(note, 0), (None, 1)]], State::default());
+        assert!(!w.connect_with(&here));
+        assert!(w.connect_with(&here));
+        assert_eq!(w.state().error, None);
+        // one driver's note, another driver opens its mouse in the same round
+        let mut w = scripted(vec![vec![(note, 0)], vec![(None, 1)]], State::default());
+        assert!(w.connect_with(&here));
+        assert_eq!(w.state().error, None);
+        // an error from elsewhere (a failed write) is not a scan error: it stays, unplugged or not
+        let mut w = scripted(vec![vec![]], State { error: Some("tulis gagal".into()), ..Default::default() });
+        assert!(!w.connect_with(&here));
+        assert!(!w.connect_with(&[]));
+        assert_eq!(w.state().error.as_deref(), Some("tulis gagal"));
+        // a scan note replaced by another error is no longer cleared on unplug
+        let mut w = scripted(vec![vec![(note, 0)]], State::default());
+        assert!(!w.connect_with(&here));
+        w.cx.update(|s| s.error = Some("tulis gagal".into()));
+        assert!(!w.connect_with(&[]));
+        assert_eq!(w.state().error.as_deref(), Some("tulis gagal"));
+    }
+
+    #[test]
+    fn failed_reconnect_is_not_responding() {
+        let here = [driver::spirit::CAPS.usb_ids[0]];
+        let was = State { connected: true, responding: true, ..Default::default() };
+        let mut w = scripted(vec![vec![(Some("buka gagal"), 2)]], was);
+        assert!(!w.connect_with(&here));
+        let st = w.state();
+        assert!(st.connected && !st.responding);
+        assert_eq!(st.error.as_deref(), Some("buka gagal"));
+    }
+}
