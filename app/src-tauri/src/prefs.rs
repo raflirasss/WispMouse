@@ -52,6 +52,8 @@ pub struct Prefs {
     pub osd: bool,
     /// short sound with each popup (sound.rs)
     pub osd_sound: bool,
+    /// popup sound volume in percent (0..=100)
+    pub osd_volume: u8,
     /// "id" or "en", for the tray and popups (the window keeps its own copy)
     pub lang: String,
     /// Popup when the battery reaches 100 % while charging.
@@ -194,6 +196,7 @@ impl Default for Prefs {
             autostart_initialized: false,
             osd: true,
             osd_sound: true,
+            osd_volume: 100,
             lang: "en".into(),
             notify_full: true,
             notify_low: true,

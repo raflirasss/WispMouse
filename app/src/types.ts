@@ -193,6 +193,8 @@ export interface Prefs {
   autostart: boolean;
   osd: boolean;
   osd_sound: boolean;
+  /** 0..100; missing on builds whose Rust has no popup volume yet (then the slider stays hidden) */
+  osd_volume?: number;
   notify_full: boolean;
   notify_low: boolean;
   low_at: [number, number];

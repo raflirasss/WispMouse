@@ -53,7 +53,7 @@ export function ask(message: string, opt: AskOpt): Promise<boolean> {
     open = finish;
 
     document.body.append(back);
-    play("open");
+    play("open", "dialog");
     back.querySelector<HTMLButtonElement>(".modal-ok")!.focus();
   });
 }

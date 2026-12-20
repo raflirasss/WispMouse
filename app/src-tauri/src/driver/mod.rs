@@ -22,6 +22,7 @@ pub mod logitech;
 pub mod noir;
 pub mod razer;
 pub mod razer_keys;
+pub mod rexus;
 pub mod spiritpro8k;
 pub mod spiritpro8k_keys;
 pub mod steelseries;
@@ -527,6 +528,9 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         // Noir M1 Nex / M1 Lite: same app and 3554:F500/F501 ids as the Fantech groups, claimed only on their CID/MID
         Box::new(fantech::Fantech::new(&fantech::NOIR_M1NEX)),
         Box::new(fantech::Fantech::new(&fantech::NOIR_M1LITE)),
+        // Rexus Daxa Air: same 25A7:FA7B/FA7C as the Inno X1, claimed only on Rexus CID/MID (Inno releases foreign CIDs)
+        Box::new(rexus::Rexus::new(&rexus::REXUS_3370)),
+        Box::new(rexus::Rexus::new(&rexus::REXUS_3395)),
         Box::new(inno::Inno::default()),
         Box::new(vortex_x3pro::X3Pro::default()),
         Box::new(vortex_ignix2::IgnixV2::new(&vortex_ignix2::V2)),

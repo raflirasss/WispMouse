@@ -81,6 +81,7 @@ Wispmouse talks to each mouse through a small *driver* written for it. Every dri
 | **Noir** | M1 Nex, M1 Lite, and other Noir mice |
 | **Vortex Series** | Ignix V2, Ignix F7 PRO V2, Ignix Xtreme, Inno X3 Pro |
 | **Inno** | X1 |
+| **Rexus** | Daxa Air II, Air III, Air IV, Air IV Gen 2, Air Mini (wireless) |
 | **ATK / VXE** | PAW3395, PAW3950, PAW3950 Ultra and CORE26K models |
 
 **Status:** the Press Play Spirit V2 Wireless is fully tested on the real mouse. The other drivers are marked
@@ -210,6 +211,6 @@ Copyright (C) 2026 raflirasss and Wispmouse contributors. Contributions are acce
 ## Disclaimer
 
 Wispmouse is an unofficial community project and is not affiliated with Press Play, Fantech, Razer, SteelSeries,
-Logitech, Dell, Noir, Vortex Series, Inno, ATK/VXE or any chip maker. Brand and product names belong to their
+Logitech, Dell, Noir, Vortex Series, Inno, Rexus, ATK/VXE or any chip maker. Brand and product names belong to their
 owners and are used only to say which mice work. Protocols were worked out by reverse engineering for
 interoperability. Although only proven commands are sent, you use Wispmouse at your own risk.

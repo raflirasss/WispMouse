@@ -485,6 +485,11 @@ fn for_check(new: &Settings) -> Settings {
     s
 }
 
+/// A mouse this driver keeps: a known model, or one that did not answer CheckPsd yet (asleep; asked again later).
+fn ours(id: Option<(u8, u8)>) -> bool {
+    id.is_none_or(|id| model_name(id).is_some())
+}
+
 fn model_name(id: (u8, u8)) -> Option<&'static str> {
     MODELS.iter().find(|&&(c, m, _)| (c, m) == id).map(|&(_, _, n)| n)
 }
@@ -514,6 +519,8 @@ pub struct Inno {
     sim: Option<tests::Sim>,
     /// The State.error this driver set while not connected, cleared again when its ids are gone.
     absent_note: Option<String>,
+    /// The mouse answered with a CID/MID that is not an Inno X1 (Rexus mice use the same ids): let go of it.
+    foreign: bool,
 }
 
 impl Inno {
@@ -943,8 +950,14 @@ impl Driver for Inno {
             return Connect::Absent;
         }
         let mut last_err = None;
+        let mut other = false;
         for &(vid, pid) in &present {
             match self.open_pair(vid, pid) {
+                // another OemDrv mouse on the same ids (Rexus Daxa Air: CID 09): not ours, its own driver takes it
+                Some(Ok(())) if !ours(self.identify(QUICK)) => {
+                    self.release();
+                    other = true;
+                }
                 Some(Ok(())) => {
                     self.absent_note = None;
                     self.present = present;
@@ -972,6 +985,7 @@ impl Driver for Inno {
                 cx.update(|s| s.error = Some(why));
                 Connect::Failed
             }
+            None if other => Connect::Absent,
             None => {
                 // an Inno X1 id is plugged in (25A7:FA7B / FA7C, no other driver's) but has no config collection pair:
                 // say so instead of a silent "not connected"
@@ -995,7 +1009,7 @@ impl Driver for Inno {
     }
 
     fn plug_changed(&mut self) -> bool {
-        self.present != self.scan()
+        std::mem::take(&mut self.foreign) || self.present != self.scan()
     }
 
     fn read_all(&mut self, cx: &Ctx) {
@@ -1014,11 +1028,10 @@ impl Driver for Inno {
         }
         self.ident = Some(id);
         if model_name(id).is_none() {
-            cx.update(|s| {
-                s.responding = true;
-                forget(s);
-                s.error = Some(format!("{UNKNOWN_MODEL} (CID {:02X}, MID {:02X})", id.0, id.1));
-            });
+            // it was asleep when connected: now that it answers, let go so its own driver can take it
+            self.release();
+            self.foreign = true;
+            cx.update(forget);
             return;
         }
         let bat = self.battery(cx, FULL);
@@ -1315,7 +1328,8 @@ struct Seen {
 const SEEN: [Seen; 4] = [
     Seen { vid: 0x1D57, pid: 0xFA61, name: "Inno X2 / ONI R1", dongle: false },
     Seen { vid: 0x088D, pid: 0x062E, name: "ONI X1", dongle: false },
-    Seen { vid: 0x2EA8, pid: 0x2203, name: "GX770", dongle: false },
+    // Rexus Arsa / Daxa Air (wired) / Daxa Air II (wired) use this id too: nothing tells them apart without sending
+    Seen { vid: 0x2EA8, pid: 0x2203, name: "GX770 / Rexus", dongle: false },
     Seen { vid: 0x089D, pid: 0x062F, name: "ONI X1", dongle: true },
 ];
 
@@ -1326,7 +1340,7 @@ pub static CAPS_X2: Caps = Caps {
         "Inno X2 / Inno X2 V2 (terdeteksi saja, lewat kabel)",
         "ONI R1 (terdeteksi saja, lewat kabel)",
         "ONI X1 (terdeteksi saja)",
-        "GX770 (terdeteksi saja)",
+        "GX770 / Rexus (terdeteksi saja)",
     ],
     verified: false,
     settings: false,
@@ -1612,6 +1626,8 @@ mod tests {
         skip: Option<usize>,
         /// This write from now is answered but not stored.
         lose: Option<usize>,
+        /// What CheckPsd answers.
+        cid: (u8, u8),
     }
 
     impl Sim {
@@ -1625,7 +1641,7 @@ mod tests {
             img.resize(0xC00, 0xFF);
             let mut flash = vec![img; 4];
             put_pair(&mut flash[2], A_STAGE, 0);
-            Sim { flash, profile: 0, writes: vec![], skip: None, lose: None }
+            Sim { flash, profile: 0, writes: vec![], skip: None, lose: None, cid: (0x46, 0x01) }
         }
 
         pub fn answer(&mut self, f: &[u8; LEN]) -> Result<[u8; LEN], String> {
@@ -1648,7 +1664,7 @@ mod tests {
                         self.flash[self.profile][a..a + n].copy_from_slice(&f[6..6 + n]);
                     }
                 }
-                CHECK_PSD => r[10..12].copy_from_slice(&[0x46, 0x01]),
+                CHECK_PSD => (r[10], r[11]) = self.cid,
                 PROFILE_READ => r[6] = self.profile as u8,
                 PROFILE_SET => self.profile = f[6] as usize,
                 ONLINE => r[6] = 1,
@@ -1764,6 +1780,29 @@ mod tests {
         assert_eq!((cx.state().profile, cx.state().buttons), (Some(1), Some(b)));
         assert_eq!(saved(), 2, "one copy of the settings, one of the macros");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Rexus Daxa Air (CID 09) shares 25A7:FA7B/FA7C: connect leaves it alone, and one that was asleep then is let go
+    /// as soon as it answers, without its settings being read.
+    #[test]
+    fn other_oemdrv_mouse_is_released() {
+        assert!(ours(None) && ours(Some((0x46, 0x01))));
+        for id in [(0x09, 0x01), (0x09, 0x05), (0x46, 0x02), (0, 1)] {
+            assert!(!ours(Some(id)), "{id:?}");
+        }
+        let cx = cx();
+        cx.update(|s| s.settings = Some(crate::protocol::DEFAULT_SETTINGS));
+        let mut sim = Sim::new();
+        sim.cid = (0x09, 0x01);
+        let mut d = Inno { sim: Some(sim), ..Default::default() };
+        d.read_all(&cx);
+        let st = cx.state();
+        assert_eq!((st.settings, st.error), (None, None));
+        assert!(d.ident.is_none() && d.foreign);
+        assert!(d.plug_changed(), "the worker reconnects");
+        assert!(!d.foreign);
+        // nothing beyond who it is was asked
+        assert!(d.sim.unwrap().writes.is_empty());
     }
 
     #[test]
@@ -1953,6 +1992,8 @@ mod tests {
         // the shared Beken receiver and the generic Sinowealth PID are never claimed
         assert!(!CAPS_X2.usb_ids.contains(&(0x1D57, 0xFA60)) && !CAPS_X2.usb_ids.contains(&(0x258A, 0x0027)));
         assert_eq!(x2_pick(&[(0x1D57, 0xFA60)]).map(|m| m.name), None);
+        // shared with Rexus mice: a neutral name
+        assert_eq!(x2_pick(&[(0x2EA8, 0x2203)]).map(|m| m.name), Some("GX770 / Rexus"));
         assert_eq!(x2_pick(&[(0x1D57, 0xFA60), (0x1D57, 0xFA61)]).map(|m| m.name), Some("Inno X2 / ONI R1"));
         let x1 = x2_pick(&[(0x089D, 0x062F)]).unwrap();
         assert!(x1.dongle && x1.name == "ONI X1");

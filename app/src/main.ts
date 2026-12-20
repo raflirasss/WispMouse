@@ -3,7 +3,7 @@ import { invoke, listen, win } from "./api";
 import { ask } from "./dialog";
 import { BUTTON_NAMES, DEFAULT_BUTTONS, actionLabel, actionsFor, setActionCaps, buttonName, remappable, sameButton, unreadable, refused } from "./actions";
 import { renderBattery, hoursText, batteryStats, agoText, calibText, chargeBy } from "./battery";
-import { numLocale } from "./i18n";
+import { numLocale, tr } from "./i18n";
 import { initTester, rangeLabel, rangeSeg, RANGE_SECS, renderUsage, setDebounceAdvice, type Range } from "./stats";
 import { ONBOARD_SLOT, initAutoclick, renderAutoclick, renderOnboardState, setRunning, showMode } from "./autoclick";
 import { userSlots, holdMacro, initMacro, macroDirty, refreshMacroAuto, renderMacro, selectMacroSlot, setMacroDev } from "./macro";
@@ -720,6 +720,7 @@ const BRANDS: [RegExp, string][] = [
   [/^fantech/, "Fantech"],
   [/^noir/, "Noir"],
   [/^dell/, "Dell"],
+  [/^rexus/, "Rexus"],
 ];
 const brandOf = (driver: string) => BRANDS.find(([re]) => re.test(driver))?.[1] ?? "Lainnya";
 let sdBrand = ""; // "" = all
@@ -848,6 +849,21 @@ async function loadApps() {
   $("rule-app").innerHTML =
     `<option value="">Pilih aplikasi yang sedang terbuka…</option>` + apps.map((a) => `<option>${esc(a)}</option>`).join("");
 }
+
+/** Settings > Suara > Volume popup: shown only when the Rust side has a popup volume. */
+function syncOsdVolume() {
+  const r = $<HTMLInputElement>("osd-volume");
+  $("osd-vol-row").hidden = prefs?.osd_volume === undefined;
+  if (!prefs || prefs.osd_volume === undefined) return;
+  r.value = String(prefs.osd_volume);
+  r.disabled = !prefs.osd_sound;
+  paintRange(r);
+  $("osd-volume-out").textContent = prefs.osd_volume ? `${prefs.osd_volume}%` : tr("Mati");
+}
+$("osd-volume").addEventListener("input", (e) => {
+  const v = (e.target as HTMLInputElement).value;
+  $("osd-volume-out").textContent = Number(v) ? `${v}%` : tr("Mati");
+});
 
 let msgTimer = 0;
 function say(text: string, kind: "ok" | "err" | "info" = "info") {
@@ -1151,6 +1167,7 @@ async function loadPrefs() {
   $<HTMLInputElement>("autostart").checked = prefs.autostart;
   $<HTMLInputElement>("osd").checked = prefs.osd;
   $<HTMLInputElement>("osd-sound").checked = prefs.osd_sound;
+  syncOsdVolume();
   $<HTMLInputElement>("notify-full").checked = prefs.notify_full;
   $<HTMLInputElement>("notify-low").checked = prefs.notify_low;
   $<HTMLInputElement>("osd-charge").checked = prefs.osd_charge;
@@ -1319,7 +1336,9 @@ document.addEventListener("change", (e) => {
   } else if (t.id === "osd") {
     invoke<Prefs>("set_osd", { enabled: t.checked });
   } else if (t.id === "osd-sound") {
-    invoke<Prefs>("set_osd_sound", { enabled: t.checked }).then((p) => (prefs = p));
+    invoke<Prefs>("set_osd_sound", { enabled: t.checked }).then((p) => ((prefs = p), syncOsdVolume()));
+  } else if (t.id === "osd-volume") {
+    invoke<Prefs>("set_osd_volume", { volume: Number(t.value) }).then((p) => ((prefs = p), syncOsdVolume(), invoke("test_osd_sound")));
   } else if (NOTIFY_CFG.includes(t.id)) {
     saveNotifyCfg();
     syncNotifyRows();

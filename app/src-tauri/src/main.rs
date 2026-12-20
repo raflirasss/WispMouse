@@ -164,6 +164,7 @@ struct PrefsView {
     autostart: bool,
     osd: bool,
     osd_sound: bool,
+    osd_volume: u8,
     notify_full: bool,
     notify_low: bool,
     low_at: [u8; 2],
@@ -204,6 +205,7 @@ fn prefs_view(app: &AppHandle) -> PrefsView {
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         osd: p.osd,
         osd_sound: p.osd_sound,
+        osd_volume: p.osd_volume.min(100),
         notify_full: p.notify_full,
         notify_low: p.notify_low,
         low_at: p.low_at,
@@ -616,6 +618,7 @@ fn reset_app(app: AppHandle) -> PrefsView {
 fn apply_prefs_runtime(app: &AppHandle) {
     let p = app.state::<Store>().get();
     sound::set_enabled(p.osd_sound);
+    sound::set_volume(p.osd_volume);
     osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);
     indicator::set_enabled(p.ac_indicator);
     stats::set_enabled(p.stats);
@@ -849,6 +852,23 @@ fn set_osd_sound(app: AppHandle, enabled: bool) -> PrefsView {
         osd::show(osd::Msg::new(osd::Kind::Dpi, format!("{} · Stage 3", i18n::t("Contoh")), "1600 DPI").meter(osd::Meter::Stages(3, 6)));
     }
     prefs_view(&app)
+}
+
+/// Popup sound volume, 0..=100 % (the slider under the sound switch). Plays nothing; call `test_osd_sound` to hear it.
+#[tauri::command]
+fn set_osd_volume(app: AppHandle, volume: u8) -> Result<PrefsView, String> {
+    if volume > 100 {
+        return Err("volume 0–100".into());
+    }
+    app.state::<Store>().update(|p| p.osd_volume = volume);
+    sound::set_volume(volume);
+    Ok(prefs_view(&app))
+}
+
+/// Play one popup sound (no popup) at the current volume, e.g. after the volume slider is let go.
+#[tauri::command]
+fn test_osd_sound() {
+    sound::play_sample();
 }
 
 /// Notification settings (Settings > Notifications), all at once.
@@ -1107,6 +1127,8 @@ fn main() {
             set_tray_shows,
             set_osd,
             set_osd_sound,
+            set_osd_volume,
+            test_osd_sound,
             set_notify_cfg,
             reset_mouse,
             export_app_settings,
@@ -1166,6 +1188,7 @@ fn main() {
             stats::start(usage.clone(), app.state::<Store>().get().stats);
             app.manage(usage);
             i18n::set(&app.state::<Store>().get().lang);
+            sound::set_volume(app.state::<Store>().get().osd_volume);
             sound::start(app.state::<Store>().get().osd_sound); // keeps the audio awake while popup sounds are on
             {
                 let p = app.state::<Store>().get();

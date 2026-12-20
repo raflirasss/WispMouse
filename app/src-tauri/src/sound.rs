@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::f32::consts::TAU;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -29,6 +29,8 @@ use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use crate::osd::{Kind, Meter, Msg};
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
+/// Popup sound volume in percent (0..=100); the keep-awake hiss is not scaled.
+static VOLUME: AtomicU8 = AtomicU8::new(100);
 
 const RATE: u32 = 22_050;
 /// Samples per block (~23 ms) and blocks in flight (~93 ms of buffer): small delay, no gaps.
@@ -92,6 +94,18 @@ pub fn start(enabled: bool) {
 pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
     send(Cmd::Power(on));
+}
+
+/// Popup sound volume, 0..=100 % (Settings slider). Takes effect on the next block, also for sounds playing now.
+pub fn set_volume(pct: u8) {
+    VOLUME.store(pct.min(100), Ordering::Relaxed);
+}
+
+/// One sample sound (DPI stage 3), so the user hears the new volume. Nothing when popup sounds are off.
+pub fn play_sample() {
+    if ENABLED.load(Ordering::Relaxed) {
+        send(Cmd::Play(Key::Dpi(3)));
+    }
 }
 
 pub fn play_for(msg: &Msg) {
@@ -159,7 +173,7 @@ impl Out {
             if self.hdrs[i].dwFlags & WHDR_DONE == 0 {
                 continue;
             }
-            mix(voices, &mut self.bufs[i]);
+            mix(voices, &mut self.bufs[i], VOLUME.load(Ordering::Relaxed));
             let h = &mut *self.hdrs[i];
             if unsafe { waveOutWrite(self.hwo, h, std::mem::size_of::<WAVEHDR>() as u32) } != 0 {
                 return false;
@@ -196,8 +210,10 @@ struct Voice {
 
 /// Add up what is playing into one block, dropping finished sounds. Under it runs a constant, inaudible hiss
 /// (a few steps out of 32767, about -80 dB): many audio devices power themselves down after a moment of pure
-/// digital silence and then swallow the start of the next sound; this keeps them awake.
-fn mix(voices: &mut Vec<Voice>, buf: &mut [i16]) {
+/// digital silence and then swallow the start of the next sound; this keeps them awake. `vol` (0..=100 %) scales
+/// the sounds only, so the hiss stays the same at any volume.
+fn mix(voices: &mut Vec<Voice>, buf: &mut [i16], vol: u8) {
+    let vol = vol.min(100) as i32;
     static SEED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x1234_5678);
     let mut seed = SEED.load(Ordering::Relaxed);
     for (j, o) in buf.iter_mut().enumerate() {
@@ -205,12 +221,14 @@ fn mix(voices: &mut Vec<Voice>, buf: &mut [i16]) {
         seed ^= seed << 13;
         seed ^= seed >> 17;
         seed ^= seed << 5;
-        let mut sum = (seed % 7) as i32 - 3;
+        let hiss = (seed % 7) as i32 - 3;
+        let mut sum = 0i32;
         for v in voices.iter() {
             if let Some(&s) = v.pcm.get(v.pos + j) {
                 sum += s as i32;
             }
         }
+        let sum = sum * vol / 100 + hiss;
         *o = sum.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
     }
     SEED.store(seed, Ordering::Relaxed);
@@ -344,13 +362,27 @@ mod tests {
     fn mixer_plays_out_and_ticks_replace_each_other() {
         let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; 600]), pos: 0 }];
         let mut buf = vec![0i16; BLOCK];
-        mix(&mut voices, &mut buf);
+        mix(&mut voices, &mut buf, 100);
         assert!(buf.iter().all(|&s| (997..=1003).contains(&s))); // the sound plus the tiny keep-awake hiss
-        mix(&mut voices, &mut buf);
+        mix(&mut voices, &mut buf, 100);
         assert!(voices.is_empty() && buf[87] > 990 && buf[88].abs() <= 3); // 88 samples left, then only the hiss
         // "silence" is never all zeros (that is what lets devices doze off), but stays inaudible
-        mix(&mut voices, &mut buf);
+        mix(&mut voices, &mut buf, 100);
         assert!(buf.iter().any(|&s| s != 0) && buf.iter().all(|&s| s.abs() <= 3));
         assert!(Key::Dpi(2).is_tick() && !Key::Charge.is_tick());
+    }
+
+    #[test]
+    fn volume_scales_sounds_but_not_the_hiss() {
+        let mut buf = vec![0i16; BLOCK];
+        let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; BLOCK]), pos: 0 }];
+        mix(&mut voices, &mut buf, 25);
+        assert!(buf.iter().all(|&s| (247..=253).contains(&s))); // a quarter of the sound, hiss unchanged
+        let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; BLOCK]), pos: 0 }];
+        mix(&mut voices, &mut buf, 0);
+        assert!(buf.iter().any(|&s| s != 0) && buf.iter().all(|&s| s.abs() <= 3)); // muted: only the keep-awake hiss
+        let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; BLOCK]), pos: 0 }];
+        mix(&mut voices, &mut buf, 250); // out of range counts as 100 %
+        assert!(buf.iter().all(|&s| (997..=1003).contains(&s)));
     }
 }

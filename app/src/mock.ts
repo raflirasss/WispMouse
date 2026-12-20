@@ -171,6 +171,7 @@ let prefs: Prefs = {
   autostart: true,
   osd: true,
   osd_sound: true,
+  osd_volume: 100,
   notify_full: true,
   notify_low: true,
   low_at: [20, 10],
@@ -433,6 +434,8 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_tray_shows: ({ value }) => (prefs = { ...prefs, tray_shows: value }),
   set_osd: ({ enabled }) => (prefs = { ...prefs, osd: enabled }),
   set_osd_sound: ({ enabled }) => (prefs = { ...prefs, osd_sound: enabled }),
+  set_osd_volume: ({ volume }) => (prefs = { ...prefs, osd_volume: volume }),
+  test_osd_sound: () => null,
   set_lang: () => null,
   set_notify_cfg: ({ cfg }) => (prefs = { ...prefs, ...(cfg as object) }),
   reset_mouse: async () => (

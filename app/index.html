@@ -422,19 +422,30 @@
           </ul>
         </section>
         <section class="panel s-ui">
-          <h2>Tampilan &amp; suara</h2>
+          <h2>Tampilan</h2>
           <ul class="opts">
             <li><label for="ui-lang">Bahasa</label>
               <select id="ui-lang"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select>
             </li>
             <li class="themes-row"><label>Tema <small id="ui-theme-name"></small></label><div class="themes" id="ui-themes"></div></li>
-            <li><label for="ui-sound">Suara klik<small>bunyi kecil saat menekan tombol dan switch</small></label><input type="checkbox" id="ui-sound" /></li>
+            <li><label for="ui-motion">Animasi<small>gerakan halus dan scroll yang meluncur di jendela ini</small></label><input type="checkbox" id="ui-motion" /></li>
+          </ul>
+        </section>
+        <section class="panel s-sound">
+          <h2>Suara</h2>
+          <ul class="opts">
+            <li><label for="ui-sound">Suara aplikasi<small>semua bunyi di jendela ini; mati = audio tidur, tanpa CPU</small></label><input type="checkbox" id="ui-sound" /></li>
+            <li><label for="ui-volume">Volume utama</label><span class="inline vol"><input type="range" id="ui-volume" min="0" max="100" step="5" /><output id="ui-volume-out"></output></span></li>
             <li><label for="ui-pack">Jenis suara</label>
               <span class="inline"><select id="ui-pack"></select><button id="ui-pack-test" title="Putar semua suara">▶ Coba</button></span>
             </li>
-            <li><label for="ui-slide">Suara slider<small>"tik" kecil tiap langkah saat menggeser</small></label><input type="checkbox" id="ui-slide" /></li>
-            <li><label for="ui-volume">Volume suara</label><span class="inline vol"><input type="range" id="ui-volume" min="0" max="100" step="5" /><output id="ui-volume-out"></output></span></li>
-            <li><label for="ui-motion">Animasi<small>gerakan halus dan scroll yang meluncur di jendela ini</small></label><input type="checkbox" id="ui-motion" /></li>
+            <li class="mix-row"><label for="mix-click">Klik<small>tombol, tab, menu dan pilihan</small></label><span class="inline vol"><input type="range" id="mix-click" data-mix="click" min="0" max="100" step="5" /><output></output></span></li>
+            <li class="mix-row"><label for="mix-toggle">Switch<small>saat switch dinyalakan / dimatikan</small></label><span class="inline vol"><input type="range" id="mix-toggle" data-mix="toggle" min="0" max="100" step="5" /><output></output></span></li>
+            <li class="mix-row"><label for="mix-slide">Slider<small>"tik" kecil tiap langkah saat menggeser</small></label><span class="inline vol"><input type="range" id="mix-slide" data-mix="slide" min="0" max="100" step="5" /><output></output></span></li>
+            <li class="mix-row"><label for="mix-dialog">Dialog<small>saat jendela konfirmasi muncul</small></label><span class="inline vol"><input type="range" id="mix-dialog" data-mix="dialog" min="0" max="100" step="5" /><output></output></span></li>
+            <li class="mix-row"><label for="mix-notif">Notifikasi<small>pesan berhasil / gagal di jendela ini</small></label><span class="inline vol"><input type="range" id="mix-notif" data-mix="notif" min="0" max="100" step="5" /><output></output></span></li>
+            <li><label for="osd-sound">Suara popup<small>popup di layar &amp; baterai, bunyi beda tiap kejadian; tetap jalan walau jendela ditutup</small></label><input type="checkbox" id="osd-sound" /></li>
+            <li class="mix-row" id="osd-vol-row" hidden><label for="osd-volume">Volume popup<small>terpisah dari volume utama; setelah dilepas, bunyi contoh diputar</small></label><span class="inline vol"><input type="range" id="osd-volume" min="0" max="100" step="5" /><output id="osd-volume-out"></output></span></li>
           </ul>
         </section>
         <section class="panel s-auto">
@@ -461,7 +472,6 @@
             <li><label for="osd">Saat DPI atau polling berubah<small>juga saat preset dipasang</small></label><input type="checkbox" id="osd" /></li>
             <li data-cap="battery"><label for="osd-charge">Saat mulai &amp; berhenti ngecas<small>termasuk taruh / angkat dari dock</small></label><input type="checkbox" id="osd-charge" /></li>
             <li><label for="osd-link">Saat mouse dicolok / dicabut<small>dongle atau kabel, tanpa suara</small></label><input type="checkbox" id="osd-link" /></li>
-            <li><label for="osd-sound">Suara popup<small>bunyi beda tiap kejadian; audio selalu siap selama ini nyala</small></label><input type="checkbox" id="osd-sound" /></li>
             <li><label for="weekly">Ringkasan mingguan<small>tiap Senin: klik &amp; jarak minggu lalu</small></label>
               <span class="inline"><button class="try" data-preview="weekly" title="Tampilkan contoh">▶</button><input type="checkbox" id="weekly" /></span></li>
             <li><label for="ac-indicator">Indikator autoclicker<small>"● AUTO" kecil di pojok kanan atas layar selama autoclicker software jalan</small></label><input type="checkbox" id="ac-indicator" /></li>

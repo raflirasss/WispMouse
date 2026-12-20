@@ -6,14 +6,19 @@
 // queued (that made them all play at once later): only the last one plays, and only if it is still fresh. To hide
 // the wait, the audio starts waking as soon as the mouse moves over the window, before the click.
 
-import { setLang, type Lang } from "./i18n";
+import { setLang, tr, type Lang } from "./i18n";
 
 const KEY = "spirit-ui";
-type Cfg = { sound: boolean; slideSound: boolean; volume: number; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean };
+/** How loud each kind of sound is, 0..1 (0 = off), on top of the main volume. */
+export type Mix = { click: number; toggle: number; slide: number; dialog: number; notif: number };
+type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean };
 export const ui: Cfg = {
-  sound: true, slideSound: true, volume: 0.5, pack: "pop", motion: true, autoApply: false, theme: "lime", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
+  sound: true, volume: 0.5, pack: "pop", motion: true, autoApply: false, theme: "lime", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
   ...JSON.parse(localStorage.getItem(KEY) ?? "{}"),
 };
+// older saves: no mix yet, and "slider sounds off" was its own switch
+const mix: Mix = { click: 1, toggle: 1, slide: ui.slideSound === false ? 0 : 1, dialog: 1, notif: 1, ...ui.mix };
+ui.mix = mix; // saved with the rest
 // English unless a language was picked in Settings (older saves had "id" as a mere default)
 if (!ui.langSet) ui.lang = "en";
 export const saveUi = () => localStorage.setItem(KEY, JSON.stringify(ui));
@@ -39,6 +44,8 @@ let ctx: AudioContext | null = null;
 let bus: GainNode | null = null;
 
 let waking: Promise<void> | null = null;
+/** Loudness of the sound being made right now (its kind's slider). */
+let level = 1;
 
 function create(): AudioContext {
   if (!ctx) {
@@ -128,7 +135,7 @@ function tone({ f, to, ms, type = "sine", g = 0.3, at = 0.004, delay = 0, detune
   o.frequency.setValueAtTime(f, t);
   if (to) o.frequency.exponentialRampToValueAtTime(to, t + ms / 1000);
   v.gain.setValueAtTime(0.0001, t);
-  v.gain.exponentialRampToValueAtTime(g, t + at);
+  v.gain.exponentialRampToValueAtTime(Math.max(g * level, 0.0002), t + at);
   v.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
   o.connect(v).connect(bus!);
   o.start(t);
@@ -156,7 +163,7 @@ function noise({ ms, f, to, type = "bandpass", q = 1, g = 0.3, delay = 0 }: Nois
   flt.frequency.setValueAtTime(f, t);
   if (to) flt.frequency.exponentialRampToValueAtTime(to, t + ms / 1000);
   v.gain.setValueAtTime(0.0001, t);
-  v.gain.exponentialRampToValueAtTime(g, t + 0.003);
+  v.gain.exponentialRampToValueAtTime(Math.max(g * level, 0.0002), t + 0.003);
   v.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
   n.connect(flt).connect(v).connect(bus!);
   n.start(t);
@@ -257,21 +264,25 @@ const PACKS: Record<string, { name: string; play: Pack }> = {
 };
 export const SOUND_PACKS = Object.entries(PACKS).map(([id, p]) => [id, p.name] as const);
 
-let missed: { s: Sound; at: number } | null = null;
-export function play(s: Sound) {
-  if (!ui.sound || ui.volume <= 0) return;
+/** Which slider in Settings > Suara a sound follows (a dialog passes "dialog" itself). */
+const KIND: Record<Sound, keyof Mix> = { click: "click", tab: "click", open: "click", pick: "click", rec: "click", on: "toggle", off: "toggle", ok: "notif", err: "notif" };
+
+let missed: { s: Sound; k: keyof Mix; at: number } | null = null;
+export function play(s: Sound, k: keyof Mix = KIND[s]) {
+  if (!ui.sound || ui.volume <= 0 || mix[k] <= 0) return;
   try {
     if (create().state !== "running") {
       // still asleep: remember only the latest sound; play it once awake if that took less than a blink
-      missed = { s, at: performance.now() };
+      missed = { s, k, at: performance.now() };
       audio();
       wake().then(() => {
         const m = missed;
         missed = null;
-        if (m && performance.now() - m.at < 350) play(m.s);
+        if (m && performance.now() - m.at < 350) play(m.s, m.k);
       });
       return;
     }
+    level = mix[k];
     (PACKS[ui.pack] ?? PACKS.pop).play[s]();
   } catch {
     /* audio not available: stay silent */
@@ -292,7 +303,8 @@ export function paintRange(r: HTMLInputElement) {
 const TICK_WAVE: Record<string, OscillatorType> = { pop: "sine", mech: "triangle", bubble: "sine", retro: "square", glass: "sine", wood: "triangle" };
 let lastTick = 0;
 export function slideTick(r: HTMLInputElement) {
-  if (!ui.sound || !ui.slideSound || ui.volume <= 0) return;
+  if (!ui.sound || ui.volume <= 0 || mix.slide <= 0) return;
+  level = mix.slide;
   const now = performance.now();
   if (now - lastTick < 28) return;
   lastTick = now;
@@ -352,11 +364,11 @@ function applyLook() {
   document.documentElement.dataset.theme = ui.theme;
 }
 
-/** Pengaturan > Tampilan & suara. */
+/** Pengaturan > Tampilan and Suara. */
 export function initUiSettings() {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const sound = $<HTMLInputElement>("ui-sound");
-  const slide = $<HTMLInputElement>("ui-slide");
+  const mixes = [...document.querySelectorAll<HTMLInputElement>("[data-mix]")];
   const vol = $<HTMLInputElement>("ui-volume");
   const pack = $<HTMLSelectElement>("ui-pack");
   const motion = $<HTMLInputElement>("ui-motion");
@@ -371,8 +383,14 @@ export function initUiSettings() {
   const sync = () => {
     sound.checked = ui.sound;
     vol.value = String(Math.round(ui.volume * 100));
-    vol.disabled = pack.disabled = slide.disabled = !ui.sound;
-    slide.checked = ui.slideSound;
+    vol.disabled = pack.disabled = !ui.sound;
+    for (const m of mixes) {
+      const v = Math.round(mix[m.dataset.mix as keyof Mix] * 100);
+      m.value = String(v);
+      m.disabled = !ui.sound;
+      paintRange(m);
+      m.nextElementSibling!.textContent = v ? `${v}%` : tr("Mati");
+    }
     paintRange(vol);
     $("ui-volume-out").textContent = `${vol.value}%`;
     pack.value = ui.pack;
@@ -383,7 +401,19 @@ export function initUiSettings() {
     applyLook();
   };
   sound.addEventListener("change", () => ((ui.sound = sound.checked), saveUi(), sync(), audioPower()));
-  slide.addEventListener("change", () => ((ui.slideSound = slide.checked), saveUi(), sync()));
+  // each kind's slider: dragging it previews that kind at the new level
+  const sample: Record<keyof Mix, () => void> = {
+    click: () => play("click"),
+    toggle: () => play("on"),
+    slide: () => {},
+    dialog: () => play("open", "dialog"),
+    notif: () => play("ok"),
+  };
+  for (const m of mixes) {
+    const k = m.dataset.mix as keyof Mix;
+    m.addEventListener("input", () => ((mix[k] = Number(m.value) / 100), sync()));
+    m.addEventListener("change", () => (saveUi(), sample[k]()));
+  }
   vol.addEventListener("input", () => ((ui.volume = Number(vol.value) / 100), sync()));
   vol.addEventListener("change", () => (saveUi(), play("click"))); // preview at the new level
   pack.addEventListener("change", () => {
