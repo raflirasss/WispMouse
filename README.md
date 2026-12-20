@@ -1,136 +1,175 @@
 # Wispmouse
 
-Aplikasi tray Windows yang ringan untuk mouse. Tujuan akhirnya: satu app untuk **semua mouse**, didukung bertahap
-lewat driver per mouse. Driver pertama dan yang sudah lengkap: **Press Play Spirit V2 Wireless**, sebagai pengganti
-app resmi untuk setting sehari-hari: info baterai, ganti stage DPI dan polling dari tray, plus jendela pengaturan
-lengkap.
+**One light, free app for all your mice.** Wispmouse sits in the Windows tray and replaces the heavy official
+apps that come with gaming mice: battery level, DPI, polling rate, buttons, macros, lighting and more, for many
+brands, in one place.
 
-Dulu bernama *Spirit Tray*. Setting, preset, statistik, dan autostart dari versi lama dipindahkan otomatis saat
-Wispmouse pertama kali dijalankan.
+- **Free and open source.** No account, no ads, no telemetry.
+- **Light.** About 5 MB of RAM while it sits in the tray (official apps often use hundreds).
+- **Updates itself.** Install once; new versions arrive by themselves, like Discord.
 
-Dibuat dengan Rust + Tauri 2. Ikon tray, komunikasi ke mouse, dan autostart semuanya Rust murni. Jendela pengaturan
-memakai WebView2 (bawaan Windows 11) dan hanya dibuat saat dibuka, lalu dihapus dari memori saat ditutup.
+📖 **Documentation:** [wispmouse.rafliras.site](https://wispmouse.rafliras.site) *(coming soon)*
+⬇️ **Download:** [latest release](https://github.com/raflirasss/WispMouse/releases/latest)
 
-## Fitur
+> Wispmouse is unofficial and not affiliated with any mouse brand. See [Safety](#safety) and [Disclaimer](#disclaimer).
 
-- **Ikon tray** menampilkan angka baterai (atau stage DPI aktif). Warnanya kuning ≤ 40 %, merah ≤ 20 %, biru saat mengisi.
-- **Tooltip** berisi model, mode koneksi, baterai, stage, DPI, dan Hz.
-- **Menu klik kanan**: ganti stage DPI, ganti polling rate, pilih angka yang tampil di ikon, autostart, dan keluar.
-- **Klik kiri** membuka jendela pengaturan:
-  - 6 nilai DPI dan stage aktif
-  - polling rate 125/250/500/1000 Hz
-  - debounce 0–20 ms
-  - arah scroll
-  - remap tombol kanan, tengah, dan dua tombol samping
-  - ekspor/impor profil JSON
-- **Notifikasi tombol DPI**: saat tombol DPI di mouse ditekan, tray langsung ikut berubah tanpa polling.
-- **Jalan otomatis** saat Windows mulai. Dinyalakan pada run pertama, bisa dimatikan dari menu tray atau jendela
-  pengaturan. Tidak butuh admin karena memakai `HKCU\…\Run`.
-- **Hemat baterai mouse**: baterai dicek tiap 90 detik saja. Kalau mouse sleep, app menunggu tanpa error.
-- **Tidak bentrok dengan app SPIRIT resmi**: kalau app resmi sedang terbuka, Wispmouse melepas device dan menunggu.
-- **Charging terdeteksi** lewat kabel Type-C, charging dock, dan charger HP (dock/charger lewat notifikasi baterai
-  dari mouse, dongle harus tercolok). Ada popup saat mulai dicas dan saat penuh.
-- **Preset & profil per aplikasi**: preset dipasang otomatis saat aplikasi tertentu aktif.
-- **Hemat baterai otomatis**: di 20 % polling turun 1000 → 500 Hz, lalu kembali saat dicas.
-- **Pengingat ngecas** sekali sehari pada jam pilihan, kalau baterai di bawah 30 %.
-- **Riwayat setting + Urungkan**: setting sebelum tiap perubahan dicatat (30 terakhir) dan bisa dipulihkan.
-- **Statistik**: klik dan jarak gerak mouse per hari lewat Raw Input (hanya mouse Spirit, tanpa hook, tanpa delay),
-  plus statistik baterai (pemakaian per hari, jumlah cas, terakhir dicas).
-- **Tes double-click** untuk mendeteksi switch yang chattering, sebagai panduan memilih debounce.
-- **Autoclicker** dua mode: *software* (hotkey, hold/toggle, interval jam–ms sampai 1 ms, kiri/kanan/tengah,
-  single/double, N kali, posisi tetap; lewat `SendInput`, tanpa hook) dan *onboard* (macro di slot 10 mouse,
-  dipasang ke tombol mouse, hold/toggle, sampai ±500 klik/detik, jalan tanpa app).
-- **Ringan**: di tray hanya ±5 MB RAM dan ±0,1 % CPU. Lihat [Pemakaian RAM & CPU](#pemakaian-ram--cpu).
+---
 
-## Pemakaian RAM & CPU
+## How to use it (no technical knowledge needed)
 
-Diukur dengan Task Manager di Windows 11, release build 15 Desember 2026, mouse tersambung lewat dongle.
+1. **Download** `Wispmouse_x.y.z_x64-setup.exe` from the [latest release](https://github.com/raflirasss/WispMouse/releases/latest).
+2. **Run it.** Windows may show *"Windows protected your PC"* because the installer is not signed with a paid
+   certificate yet. Click **More info → Run anyway**. No administrator rights are needed.
+3. **Close your mouse's official app** (Razer Synapse, G HUB, SteelSeries GG, Fantech, Press Play Hub, …).
+   Two apps talking to the same mouse at once get in each other's way. Wispmouse waits politely while the official
+   app is open.
+4. **Find the Wispmouse icon in the tray**, at the bottom right next to the clock. If you don't see it, click the
+   small `^` arrow and drag the icon out so it always shows. The icon shows your battery level.
+5. **Left-click the icon** to open the settings window. Change what you like (DPI, polling rate, buttons, …), then
+   press **Apply**. Wispmouse writes it to the mouse and reads it back to check it really changed.
+6. **Right-click the icon** for quick switches: DPI stage, polling rate, presets, start with Windows, quit.
 
-| Kondisi | RAM | CPU | Proses |
-|---|---|---|---|
-| **Di tray (jendela ditutup)**, kondisi sehari-hari | **5,3 MB** | **0,1 %** | 1 (Wispmouse) |
-| **Jendela pengaturan terbuka** | 146,2 MB | 5,0 % (saat diukur) | 8 (Wispmouse + WebView2) |
+That's it. Wispmouse starts with Windows from now on, and when a new version is out, an **Update** button appears
+in the window (and *Restart & update* in the tray menu). One click and it's done.
 
-Kenapa di tray bisa sekecil itu:
+**Something not right?** Use **Undo** in the window to go back to your previous settings, or
+[open an issue](https://github.com/raflirasss/WispMouse/issues) and tell us your mouse model and what happened.
 
-- **Jendela pengaturan dihapus total saat ditutup.** WebView2 (mesin tampilan jendela) baru dibuat saat jendela
-  dibuka dan dimatikan lagi saat ditutup. Begitu jendela ditutup, semua proses WebView2 hilang dan RAM kembali ke ±5 MB.
-- **Bagian yang selalu jalan ditulis dengan Rust murni**: ikon tray, komunikasi ke mouse, popup, statistik, dan
-  pengingat. Tanpa runtime berat dan tanpa browser di latar.
-- **Tidak ada polling yang boros.** Baterai dicek tiap 90 detik, perubahan DPI dari mouse datang lewat notifikasi,
-  dan statistik memakai salinan input dari Windows (Raw Input), bukan hook.
+## Supported mice
 
-Dari 146 MB saat jendela terbuka, aplikasinya sendiri hanya ±5 MB. Sisanya WebView2: tampilan (±63 MB),
-GPU (±38 MB), manager (±26 MB), dan beberapa proses kecil lainnya. Itu ukuran normal WebView2 di Windows 11, dan
-semuanya dilepas lagi begitu jendela ditutup.
+Wispmouse talks to each mouse through a small *driver* written for it. Every driver is built from evidence
+(captures of the real mouse or the official software), never from guesses.
 
-## Model yang didukung
+| Brand | Models |
+|---|---|
+| **Press Play** | Spirit V2 Wireless, Spirit Pro, Spirit Pro 3950 (incl. Smokey Black), IRIS, IRIS v2, ICARUS V2, NOVA Ergo v2, ATLAS Lite, ATLAS 3315 |
+| **Fantech** | Helios II, Helios II Pro, Helios II Pro S, Aria II, Aria II Pro, Aria E, Blake S, Blake Wireless, Kanata S, Crypto Wireless |
+| **Razer** | Viper V4 HyperSpeed, Basilisk V4 Pro, and other Razer mice (basic settings) |
+| **SteelSeries** | Prime, Prime+, Aerox 3 Wireless Gen 2, and other SteelSeries mice (basic settings) |
+| **Logitech** | HID++ mice |
+| **Dell** | MS900 (incl. Secure Link receiver) |
+| **Noir** | M1 Nex, M1 Lite, and other Noir mice |
+| **Vortex Series** | Ignix V2, Ignix F7 PRO V2, Ignix Xtreme, Inno X3 Pro |
+| **Inno** | X1 |
+| **ATK / VXE** | PAW3395, PAW3950, PAW3950 Ultra and CORE26K models |
 
-| Mode | VID:PID | Status |
+**Status:** the Press Play Spirit V2 Wireless is fully tested on the real mouse. The other drivers are marked
+**beta** in the app until someone tests them on their own mouse. They only send commands proven from the official
+software, read every change back, and roll back when it doesn't match. If you own one of these mice, your test
+report helps a lot.
+
+Your mouse isn't listed? See [Add your own mouse](#add-your-own-mouse-everyone-is-welcome).
+
+## Features
+
+What a mouse can do depends on the mouse; the window only shows what yours supports.
+
+- **Tray icon** with the battery level or the active DPI stage; yellow at 40 %, red at 20 %, blue while charging.
+- **DPI** stages and the active stage, **polling rate**, **debounce**, **lift-off distance**, scroll direction,
+  sensor options (angle snapping, ripple control, motion sync, …).
+- **Button remapping**: mouse buttons, keyboard keys and shortcuts, media keys, DPI switching, macros.
+- **Macros** recorded and stored on the mouse, and an **autoclicker** (software, or onboard on supported mice).
+- **Lighting** effects, colours and brightness.
+- **Onboard profiles**, and **save permanently** on mice that keep settings only until switched off.
+- **Presets and per-app profiles**: settings that switch by themselves when a game or app is in front.
+- **Battery**: estimate of hours left, charge reminders, battery saver, charging and full-battery popups.
+- **History and Undo**: your last settings changes, ready to restore.
+- **Stats and tests**: clicks and distance per day, a double-click tester for worn switches.
+- **Custom cursors.**
+- **English and Indonesian.**
+
+## RAM and CPU
+
+Measured with Task Manager on Windows 11, mouse connected over its dongle.
+
+| State | RAM | CPU |
 |---|---|---|
-| Dongle 2.4 GHz | `A8A5:2255` | diuji di device (firmware mouse 227 / receiver 273, sensor 3315) |
-| Kabel USB | `A8A4:2255` | protokol sama, belum diuji langsung |
+| **In the tray (window closed)**, everyday use | **5.3 MB** | **0.1 %** |
+| **Settings window open** | 146 MB | ~5 % |
 
-Mouse lain dengan chip YJX yang sama mungkin ikut terdeteksi, tapi tidak didukung dan tidak diuji.
+The settings window is built only when you open it and removed completely when you close it. Everything that keeps
+running (tray icon, mouse communication, popups, stats) is plain Rust: no browser in the background, no hooks, and
+no busy polling.
 
-## Pemakaian
+## Add your own mouse (everyone is welcome)
 
-1. Jalankan `wispmouse.exe` (hasil build, lihat di bawah).
-2. Ikon muncul di tray. Kalau tersembunyi, klik panah `^` di taskbar lalu seret ikonnya keluar supaya selalu terlihat.
-3. Klik kiri untuk membuka pengaturan. Ubah setting lalu tekan **Terapkan** (atau Ctrl+Enter). App menulis ke
-   mouse, membaca balik, dan memberi tahu kalau hasilnya tidak cocok.
+Wispmouse wants to be **the universal, free mouse app for everyone**. No single person owns every mouse in the
+world, so it grows one mouse at a time, from people like you who own one. If your mouse isn't supported yet, or
+its driver is still beta, you can help, with or without coding skills:
 
-Profil yang diekspor tersimpan di folder Downloads (`wispmouse-profile-<waktu>.json`). Profil lama
-(`spirit-profile-*.json`) tetap bisa diimpor.
+- **Test a beta driver** on your mouse and report what works and what doesn't in an
+  [issue](https://github.com/raflirasss/WispMouse/issues).
+- **Request your mouse**: open an issue with the brand and model, the official app it uses, and its hardware ID
+  (Device Manager → your mouse → Properties → Details → *Hardware Ids*, the `VID_xxxx&PID_xxxx` part).
+- **Write a driver**: read [docs/driver-baru.md](docs/driver-baru.md) (how a driver is built) and the protocol notes
+  in [docs/](docs/) for examples, then open a pull request.
+- **Improve the app**: translations, UI, documentation, and bug fixes are all welcome.
 
-## Build dari source
+Some of the developer notes in `docs/` are still in Indonesian; translations are welcome too.
 
-Yang dibutuhkan: Rust (rustup, toolchain stable-msvc), Visual Studio Build Tools (C++), Node.js, dan WebView2.
+Ground rules for drivers, so nobody's mouse gets hurt:
+
+1. **Evidence first.** Every command comes from a capture of the real mouse or the official software. No guessing.
+2. **Whitelist.** A driver can only send the frames it was built for; everything else is refused.
+3. **Read back.** After every write, read the mouse again and roll back when it doesn't match.
+4. **Never** firmware updates, DFU/bootloader, pairing, factory reset, or serial/ID writes.
+5. **Beta until tested.** A new driver stays `verified: false` until someone tests it on the real mouse.
+
+## Safety
+
+- Wispmouse only sends commands proven from the official software or the real mouse, checked against a whitelist
+  right before every write.
+- Before the first write to a mouse, its current settings are backed up.
+- Every change is read back; when the mouse doesn't hold what was sent, Wispmouse restores what it had.
+- Firmware updates, DFU, pairing, factory reset and VID/PID/serial writes are **never** sent.
+- Mice that share a hardware ID with another brand are only opened when their product name proves which mouse it is.
+- Updates are signed; the app only installs an update signed with the project's key.
+
+## Build from source
+
+You need Rust (rustup, stable-msvc toolchain), Visual Studio Build Tools (C++), Node.js and WebView2.
 
 ```powershell
 cd app
 npm install
-npx tauri build
+npx tauri build --no-bundle
 ```
 
-Hasilnya `app\src-tauri\target\release\wispmouse.exe`, satu file tanpa installer.
+The result is `app\src-tauri\target\release\wispmouse.exe`, a single file. For UI development with hot reload:
+`npx tauri dev`, or `npm run dev` for a browser preview with sample mice (no mouse needed).
 
-Untuk mode pengembangan (hot reload UI): `npx tauri dev`.
-
-Unit test protokol memakai balasan asli dari mouse sebagai fixture:
+Tests (protocol frames are checked byte for byte against real captures):
 
 ```powershell
 cd app\src-tauri
 cargo test
 ```
 
-## Struktur
+### Releases (maintainers)
 
-```
-app/src-tauri/src/protocol.rs  frame, checksum, encode/decode, whitelist, validasi (murni, ada unit test)
-app/src-tauri/src/device.rs    thread HID: koneksi ulang, antrean request, notifikasi DPI, cek baterai
-app/src-tauri/src/tray.rs      ikon tray (angka digambar sendiri), tooltip, menu
-app/src-tauri/src/main.rs      command untuk UI, autostart, single instance
-app/src/                       UI jendela pengaturan (TypeScript tanpa framework)
-proto/                         prototipe Python + hidapi (riset Fase 4)
-docs/                          catatan RE dan dokumentasi protokol
+Pushing a version tag builds the signed installer on GitHub Actions and publishes it with the update manifest:
+
+```powershell
+git tag v1.0.1; git push --tags
 ```
 
-## Keamanan
+Installed copies find the new version within a few hours and offer **Restart & update**. Ordinary commits ship nothing.
 
-App ini **hanya** mengirim command yang terbukti di device selama riset (lihat `docs/notes.md`):
+## Project layout
 
-- baca: `03` firmware, `30` baterai, `0E` setting, `08` tombol
-- tulis: `0F` blok setting (read-modify-write, byte yang tidak dikenal dipertahankan), `22` DPI live,
-  `23` polling, `09` tombol
-
-Upload macro (`0D` + commit `10`, format dari Hub resmi) hanya dipakai oleh autoclicker onboard, dan hanya lolos
-whitelist kalau bentuk frame-nya persis seperti buatan Hub. Semua frame lain ditolak oleh whitelist di `protocol.rs`.
-Firmware update, DFU, pairing, factory reset, 8K mode, dan lighting **tidak pernah** dikirim.
+```
+app/src-tauri/src/driver/   one driver per mouse family (protocol, whitelist, tests)
+app/src-tauri/src/device.rs HID worker: reconnects, command queue, battery checks
+app/src-tauri/src/tray.rs   tray icon (numbers drawn in code), tooltip, menu
+app/src-tauri/src/update.rs auto update
+app/src-tauri/src/main.rs   commands for the window, autostart, single instance
+app/src/                    settings window (TypeScript, no framework)
+docs/                       protocol notes and the driver guide
+```
 
 ## Disclaimer
 
-Proyek ini tidak resmi dan tidak berafiliasi dengan Press Play atau pembuat chip. Protokolnya hasil reverse
-engineering dari software resmi. Walaupun hanya command yang sudah terbukti yang dikirim, risiko tetap ada:
-pemakaian sepenuhnya tanggung jawab pengguna. Exe hasil build tidak ditandatangani, jadi Windows SmartScreen bisa
-memunculkan peringatan saat pertama dijalankan.
+Wispmouse is an unofficial community project and is not affiliated with Press Play, Fantech, Razer, SteelSeries,
+Logitech, Dell, Noir, Vortex Series, Inno, ATK/VXE or any chip maker. Brand and product names belong to their
+owners and are used only to say which mice work. Protocols were worked out by reverse engineering for
+interoperability. Although only proven commands are sent, you use Wispmouse at your own risk.
