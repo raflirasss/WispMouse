@@ -195,6 +195,13 @@ export interface Prefs {
   osd_sound: boolean;
   /** 0..100; missing on builds whose Rust has no popup volume yet (then the slider stays hidden) */
   osd_volume?: number;
+  /** Settings > Suara > Suara aplikasi: off = popup sounds and their hiss off too (osd_sound kept). Missing on older Rust. */
+  sound_master?: boolean;
+  /** Settings > Update; missing on builds whose Rust has no update settings yet (then those rows stay hidden) */
+  auto_update?: boolean;
+  update_popup?: boolean;
+  /** 0 = never, 1, 6, 24 */
+  update_every_h?: number;
   notify_full: boolean;
   notify_low: boolean;
   low_at: [number, number];
@@ -336,4 +343,22 @@ export interface CursorState {
   active: string | null;
   /** cursor size in px for every cursor (Windows CursorBaseSize: 32..256) */
   size: number;
+}
+
+/** update.rs: where the update stands (update_info, check_update, event "update-status"). */
+export interface UpdateInfo {
+  current: string;
+  /** newest version found on GitHub (may equal current) */
+  latest: string | null;
+  /** latest is downloaded and its signature checked */
+  ready: boolean;
+  /** 0..1 while downloading */
+  progress: number | null;
+  /** latest.json notes: the changelog entry as JSON, or plain text */
+  notes: string | null;
+  date: string | null;
+  /** unix ms */
+  last_check: number | null;
+  checking: boolean;
+  error: string | null;
 }

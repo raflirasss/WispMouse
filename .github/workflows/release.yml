@@ -39,6 +39,12 @@ jobs:
       - run: npm ci
         working-directory: app
 
+      # release notes: JSON for latest.json (the app reads it), Markdown for the release page
+      - name: Changelog
+        id: log
+        shell: bash
+        run: node .github/scripts/changelog.js "${GITHUB_REF_NAME#v}"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,7 +54,27 @@ jobs:
           projectPath: app
           tagName: ${{ github.ref_name }}
           releaseName: Wispmouse ${{ github.ref_name }}
-          releaseBody: See the commits since the previous version.
+          releaseBody: ${{ steps.log.outputs.json }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+          # one fixed name for people: releases/latest/download/wispmouse_setup.exe always works.
+          # latest.json points at the same name (tauri-action renders it with this pattern).
+          assetNamePattern: wispmouse[_setup][ext]
+
+      # the release page gets readable notes; latest.json keeps the JSON tauri-action already uploaded
+      - name: Release page notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+
+      # the .sig files are for the updater only, and latest.json carries the signature text inline: keep the page simple
+      - name: Remove signature files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for a in $(gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' | grep '\.sig$'); do
+            gh release delete-asset "$GITHUB_REF_NAME" "$a" -y
+          done

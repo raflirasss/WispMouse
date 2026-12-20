@@ -59,6 +59,8 @@ pub fn t(id: &'static str) -> &'static str {
         "Setting semula" => "Back to your settings",
         "Popup info" => "Info popup",
         "Aktif" => "On",
+        "siap dipasang" => "ready to install",
+        "tersedia" => "available",
         "Contoh" => "Sample",
         "tahan" => "hold",
         "Mouse terhubung" => "Mouse connected",

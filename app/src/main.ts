@@ -17,6 +17,7 @@ import { initSmoothScroll } from "./smooth";
 import { initTooltips } from "./tooltip";
 import { initSmoothDetails } from "./details";
 import { initUpdate } from "./update";
+import { clearSetSearch, hideSetSearch, initSetSearch } from "./setsearch";
 import { initTimePickers } from "./timepick";
 import { endTour, maybeStartTour, startTour } from "./tour";
 import { HID, comboName, isModifier, modsOf, usageOf } from "./keys";
@@ -49,7 +50,8 @@ document.querySelector("header.top")!.addEventListener("mousedown", (e) => {
 $("wc-min").addEventListener("click", () => win.minimize());
 $("wc-max").addEventListener("click", () => win.toggleMaximize());
 $("wc-close").addEventListener("click", () => win.close());
-initUpdate((text, kind) => say(text, kind));
+initUpdate((text, kind) => say(text, kind), invoke<Prefs>("get_prefs"));
+initSetSearch();
 const syncMax = async () => {
   const m = await win.isMaximized();
   $("wc-max").innerHTML = m ? RESTORE_ICON : MAX_ICON;
@@ -712,7 +714,7 @@ let supported: Supported[] = [];
 /** Brand family by driver id prefix; a new driver without a match lands in "Lainnya". */
 const BRANDS: [RegExp, string][] = [
   [/^(spirit|aero|iris|nova|atlas|icarus)/, "Press Play"],
-  [/^atk/, "ATK / VXE"],
+  [/^(atk|bitmouse)/, "ATK / VXE"],
   [/^logitech/, "Logitech"],
   [/^razer/, "Razer"],
   [/^steelseries/, "SteelSeries"],
@@ -724,6 +726,36 @@ const BRANDS: [RegExp, string][] = [
 ];
 const brandOf = (driver: string) => BRANDS.find(([re]) => re.test(driver))?.[1] ?? "Lainnya";
 let sdBrand = ""; // "" = all
+let sdQuery = "";
+$<HTMLInputElement>("sd-search").addEventListener("input", (e) => ((sdQuery = (e.target as HTMLInputElement).value), renderDevices()));
+$<HTMLInputElement>("sd-search").addEventListener("keydown", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (e.key === "Escape" && t.value) e.stopPropagation(), (t.value = sdQuery = ""), renderDevices();
+});
+/** for search: case, spaces, dashes and dots don't matter ("gpro x" finds "G PRO X", "a9" finds "A-9") */
+const fold = (s: string) => s.toLowerCase().replace(/[\s\-_.·/]+/g, "");
+/** the name with every match of the search marked; matches ignore spaces/dashes like fold() */
+function marked(name: string) {
+  const q = fold(sdQuery);
+  if (!q) return esc(name);
+  // map each folded character back to its place in the name
+  const pos: number[] = [];
+  let f = "";
+  for (let i = 0; i < name.length; i++) {
+    const c = fold(name[i]);
+    if (c) (f += c), pos.push(i);
+  }
+  const hit = new Array<boolean>(name.length).fill(false);
+  for (let at = f.indexOf(q); at >= 0; at = f.indexOf(q, at + q.length))
+    for (let k = pos[at]; k <= pos[at + q.length - 1]; k++) hit[k] = true;
+  let out = "";
+  for (let i = 0; i < name.length; i++) {
+    if (hit[i] && !hit[i - 1]) out += "<mark>";
+    out += esc(name[i]);
+    if (hit[i] && !hit[i + 1]) out += "</mark>";
+  }
+  return out;
+}
 
 /** Unplugged: a link to the Supported devices page instead of the full list. */
 function renderSupported(show: boolean) {
@@ -744,25 +776,34 @@ function renderDevices() {
     if (!groups.get(b)!.some((x) => key(x.name) === key(m.name))) groups.get(b)!.push(m);
   }
   if (sdBrand && !groups.has(sdBrand)) sdBrand = "";
+  // search: by model name or brand
+  const q = fold(sdQuery);
+  if (q)
+    for (const [b, ms] of groups) {
+      const hits = fold(b).includes(q) ? ms : ms.filter((m) => fold(m.name).includes(q));
+      if (hits.length || b === sdBrand) groups.set(b, hits);
+      else groups.delete(b);
+    }
   const chip = (key: string, label: string, n: number) =>
     `<button data-sd="${esc(key)}" class="${sdBrand === key ? "on" : ""}">${esc(label)} <span>${n}</span></button>`;
   const total = [...groups.values()].reduce((n, ms) => n + ms.length, 0);
   $("sd-filter").innerHTML = chip("", "Semua", total) + [...groups].map(([b, ms]) => chip(b, b, ms.length)).join("");
-  $("sd-count").textContent = `${total} model`;
-  $("sd-list").innerHTML = [...groups]
-    .filter(([b]) => !sdBrand || b === sdBrand)
+  $("sd-count").textContent = q ? `${total} ${tr("cocok")}` : `${total} model`;
+  $("sd-list").innerHTML = ([...groups]
+    .filter(([b, ms]) => (!sdBrand || b === sdBrand) && ms.length)
     .map(([b, ms]) => `<h3>${esc(b)}</h3><ul>${ms
       .map((m) =>
         m.settings === false
-          ? `<li class="det" title="Terdeteksi saja: pengaturannya belum bisa diubah dari Wispmouse">${esc(detName(m.name))}<i>terdeteksi</i></li>`
-          : `<li title="${m.verified ? "" : "Dibuat dari software resmi, belum dites di mouse asli"}">${esc(m.name)}${m.verified ? "" : `<i>beta</i>`}</li>`,
+          ? `<li class="det" title="Terdeteksi saja: pengaturannya belum bisa diubah dari Wispmouse">${marked(detName(m.name))}<i>terdeteksi</i></li>`
+          : `<li title="${m.verified ? "" : "Dibuat dari software resmi, belum dites di mouse asli"}">${marked(m.name)}${m.verified ? "" : `<i>beta</i>`}</li>`,
       )
       .join("")}</ul>`)
-    .join("") + notYet();
+    .join("") || `<p class="sd-empty">${esc(tr("Belum ada mouse yang cocok dengan"))} “${esc(sdQuery.trim())}”${sdBrand ? ` ${esc(tr("di"))} ${esc(sdBrand)}` : ""}.</p>`) + notYet();
 }
 /** Mice with a driver that cannot open them yet: one plain line, no promise of features. */
 function notYet() {
-  const ms = supported.filter((m) => m.hidden && (!sdBrand || brandOf(m.driver) === sdBrand));
+  const q = fold(sdQuery);
+  const ms = supported.filter((m) => m.hidden && (!sdBrand || brandOf(m.driver) === sdBrand) && (!q || fold(`${brandOf(m.driver)}${m.name}`).includes(q)));
   return ms.length ? `<p class="hint sd-not-yet">${ms.map((m) => `<span>${esc(`${brandOf(m.driver)} ${m.name}`)}</span>`).join(", ")}: <span>belum didukung</span></p>` : "";
 }
 
@@ -854,12 +895,22 @@ async function loadApps() {
 function syncOsdVolume() {
   const r = $<HTMLInputElement>("osd-volume");
   $("osd-vol-row").hidden = prefs?.osd_volume === undefined;
+  // App sounds off silences the popups too: their switch and volume are greyed out
+  $<HTMLInputElement>("osd-sound").disabled = !ui.sound;
   if (!prefs || prefs.osd_volume === undefined) return;
   r.value = String(prefs.osd_volume);
-  r.disabled = !prefs.osd_sound;
+  r.disabled = !prefs.osd_sound || !ui.sound;
   paintRange(r);
   $("osd-volume-out").textContent = prefs.osd_volume ? `${prefs.osd_volume}%` : tr("Mati");
 }
+/** Settings > Suara > Suara aplikasi is the main switch: off also stops the popup sounds and their keep-alive hiss
+ * in Rust (osd_sound itself is kept, so they come back as they were). Older Rust without it: nothing to do. */
+function syncSoundMaster() {
+  syncOsdVolume();
+  if (prefs?.sound_master !== undefined && prefs.sound_master !== ui.sound)
+    invoke<Prefs>("set_sound_master", { enabled: ui.sound }).then((p) => ((prefs = p), syncOsdVolume()), () => {});
+}
+window.addEventListener("app-sound", syncSoundMaster);
 $("osd-volume").addEventListener("input", (e) => {
   const v = (e.target as HTMLInputElement).value;
   $("osd-volume-out").textContent = Number(v) ? `${v}%` : tr("Mati");
@@ -1167,7 +1218,7 @@ async function loadPrefs() {
   $<HTMLInputElement>("autostart").checked = prefs.autostart;
   $<HTMLInputElement>("osd").checked = prefs.osd;
   $<HTMLInputElement>("osd-sound").checked = prefs.osd_sound;
-  syncOsdVolume();
+  syncSoundMaster();
   $<HTMLInputElement>("notify-full").checked = prefs.notify_full;
   $<HTMLInputElement>("notify-low").checked = prefs.notify_low;
   $<HTMLInputElement>("osd-charge").checked = prefs.osd_charge;
@@ -1205,6 +1256,8 @@ function renderPrefsViews() {
 }
 
 function showTab(name: string) {
+  if (name !== "settings") hideSetSearch(), clearSetSearch(); // the search belongs to Settings: leaving it starts fresh next time
+  else $("set-search").classList.remove("out"); // back before the slide-out ended: slide in again
   document.body.dataset.tab = name;
   document.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (name === "devices" ? "settings" : name)));
   document.querySelectorAll<HTMLElement>(".page").forEach((p) => (p.hidden = p.dataset.page !== name));
@@ -1212,7 +1265,7 @@ function showTab(name: string) {
   if (name === "presets") loadApps();
   if (name === "stats") loadUsage();
   if (name === "settings") loadUndo();
-  if (name === "devices") renderDevices();
+  if (name === "devices") renderDevices(), $("sd-search").focus();
   if (name === "cursor") loadCursors();
 }
 

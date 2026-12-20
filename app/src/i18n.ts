@@ -10,6 +10,8 @@ let lang: Lang = "id";
 let observer: MutationObserver | null = null;
 const original = new WeakMap<Node, string>();
 const originalAttr = new WeakMap<Element, Record<string, string>>();
+/** The Indonesian text a translated text node had (undefined when it was never translated). */
+export const originalOf = (n: Node) => original.get(n);
 const ATTRS = ["title", "placeholder", "aria-label"];
 
 /** Translate one string (returns it unchanged if unknown or Indonesian is on). */

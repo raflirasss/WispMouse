@@ -1,7 +1,7 @@
 // Window-only preferences (sound, theme, language, motion, auto save) and the click sounds.
 // Sounds are made on the fly with Web Audio (no audio files). The audio context is only created on the first sound
 // and then stays awake while click sounds are on, so every sound is instant (costs a little CPU, no extra RAM).
-// Turning click sounds off in Settings puts it to sleep (suspend: no audio stream, no CPU).
+// Turning app sounds off in Settings closes it completely (no hiss, no audio stream, no CPU).
 // The very first wake takes a moment (up to ~1 s with Bluetooth/USB audio). Sounds asked for meanwhile are NOT
 // queued (that made them all play at once later): only the last one plays, and only if it is still fresh. To hide
 // the wait, the audio starts waking as soon as the mouse moves over the window, before the click.
@@ -11,9 +11,10 @@ import { setLang, tr, type Lang } from "./i18n";
 const KEY = "spirit-ui";
 /** How loud each kind of sound is, 0..1 (0 = off), on top of the main volume. */
 export type Mix = { click: number; toggle: number; slide: number; dialog: number; notif: number };
-type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean };
+type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode };
+export type Mode = "dark" | "light" | "system";
 export const ui: Cfg = {
-  sound: true, volume: 0.5, pack: "pop", motion: true, autoApply: false, theme: "lime", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
+  sound: true, volume: 0.5, mode: "dark", pack: "pop", motion: true, autoApply: false, theme: "lime", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
   ...JSON.parse(localStorage.getItem(KEY) ?? "{}"),
 };
 // older saves: no mix yet, and "slider sounds off" was its own switch
@@ -23,20 +24,22 @@ ui.mix = mix; // saved with the rest
 if (!ui.langSet) ui.lang = "en";
 export const saveUi = () => localStorage.setItem(KEY, JSON.stringify(ui));
 
-export const THEMES: [id: string, name: string, swatch: [string, string]][] = [
-  ["lime", "Limau", ["#121315", "#bef264"]],
-  ["ocean", "Samudra", ["#0e1319", "#38bdf8"]],
-  ["sakura", "Sakura", ["#151113", "#f9a8d4"]],
-  ["sunset", "Senja", ["#15110e", "#fb923c"]],
-  ["grape", "Anggur", ["#121019", "#c084fc"]],
-  ["mint", "Mint", ["#0e1412", "#34d399"]],
-  ["ruby", "Rubi", ["#150f11", "#fb7185"]],
-  ["gold", "Emas", ["#13120d", "#facc15"]],
-  ["neon", "Neon", ["#08080f", "#2dffc4"]],
-  ["mono", "Mono", ["#111111", "#f5f5f5"]],
-  ["paper", "Kertas", ["#f5f4ef", "#65a30d"]],
-  ["sky", "Langit", ["#f2f5fa", "#2563eb"]],
+/** Accent themes; each has a dark and a light look (Settings > Tampilan > Mode). swatch: [dark bg, dark accent, light bg, light accent] */
+export const THEMES: [id: string, name: string, swatch: [string, string, string, string]][] = [
+  ["lime", "Limau", ["#121315", "#bef264", "#f5f6f0", "#65a30d"]],
+  ["ocean", "Samudra", ["#0e1319", "#38bdf8", "#f2f6fa", "#0284c7"]],
+  ["sakura", "Sakura", ["#151113", "#f9a8d4", "#faf3f6", "#db2777"]],
+  ["sunset", "Senja", ["#15110e", "#fb923c", "#faf5f0", "#ea580c"]],
+  ["grape", "Anggur", ["#121019", "#c084fc", "#f6f3fa", "#9333ea"]],
+  ["mint", "Mint", ["#0e1412", "#34d399", "#f0f7f4", "#059669"]],
+  ["ruby", "Rubi", ["#150f11", "#fb7185", "#faf2f3", "#e11d48"]],
+  ["gold", "Emas", ["#13120d", "#facc15", "#f8f6ec", "#a16207"]],
+  ["neon", "Neon", ["#08080f", "#2dffc4", "#f3f4fb", "#0d9488"]],
+  ["mono", "Mono", ["#111111", "#f5f5f5", "#f4f4f4", "#171717"]],
 ];
+// the light themes of older versions are now a mode: Kertas = Limau light, Langit = Samudra light
+if (ui.theme === "paper" || ui.theme === "sky") (ui.mode = "light"), (ui.theme = ui.theme === "paper" ? "lime" : "ocean");
+if (!THEMES.some((t) => t[0] === ui.theme)) ui.theme = "lime";
 
 // ---------------------------------------------------------------- synth
 
@@ -116,10 +119,17 @@ window.addEventListener("pointermove", warm, { passive: true });
 window.addEventListener("keydown", warm, true);
 window.addEventListener("focus", warm);
 
-/** Click sounds switched on/off in Settings: off puts the audio to sleep, on wakes it again. */
+/**
+ * App sounds switched on/off in Settings. Off closes the audio completely: the keep-alive hiss stops and the
+ * audio device is released (nothing of ours plays until it is switched on again). On builds it again and starts
+ * the hiss, so sounds are instant again.
+ */
 function audioPower() {
-  if (!ui.sound) ctx?.suspend();
-  else warm();
+  if (!ui.sound) {
+    const a = ctx;
+    (ctx = null), (bus = null), (noiseBuf = null), (waking = null), (missed = null);
+    if (a) (a.onstatechange = null), a.close().catch(() => {});
+  } else warm();
 }
 
 interface ToneOpt { f: number; to?: number; ms: number; type?: OscillatorType; g?: number; at?: number; delay?: number; detune?: number }
@@ -359,9 +369,14 @@ export function initSounds() {
 
 // ---------------------------------------------------------------- settings controls
 
+const systemLight = matchMedia("(prefers-color-scheme: light)");
+/** The look actually shown: "system" follows Windows (light / dark app mode). */
+export const isLight = () => ui.mode === "light" || (ui.mode === "system" && systemLight.matches);
+
 function applyLook() {
   document.body.classList.toggle("no-motion", !ui.motion);
   document.documentElement.dataset.theme = ui.theme;
+  document.documentElement.dataset.mode = isLight() ? "light" : "dark";
 }
 
 /** Pengaturan > Tampilan and Suara. */
@@ -375,15 +390,21 @@ export function initUiSettings() {
   const lang = $<HTMLSelectElement>("ui-lang");
   const themes = $("ui-themes");
   pack.innerHTML = SOUND_PACKS.map(([id, name]) => `<option value="${id}">${name}</option>`).join("");
-  themes.innerHTML = THEMES.map(
-    ([id, name, [bg, ac]]) =>
-      `<button class="theme-sw" data-theme-pick="${id}" title="${name}" style="--sw-bg:${bg};--sw-ac:${ac}"><i></i><span>${name}</span></button>`,
-  ).join("");
+  const modes = $("ui-mode");
+  // swatches show the look of the current mode
+  const paintThemes = () => {
+    const light = isLight();
+    themes.innerHTML = THEMES.map(
+      ([id, name, [db, da, lb, la]]) =>
+        `<button class="theme-sw${id === ui.theme ? " on" : ""}" data-theme-pick="${id}" title="${tr(name)}" style="--sw-bg:${light ? lb : db};--sw-ac:${light ? la : da}"><i></i><span>${name}</span></button>`,
+    ).join("");
+  };
+  paintThemes();
 
   const sync = () => {
     sound.checked = ui.sound;
     vol.value = String(Math.round(ui.volume * 100));
-    vol.disabled = pack.disabled = !ui.sound;
+    vol.disabled = pack.disabled = $<HTMLButtonElement>("ui-pack-test").disabled = !ui.sound;
     for (const m of mixes) {
       const v = Math.round(mix[m.dataset.mix as keyof Mix] * 100);
       m.value = String(v);
@@ -397,10 +418,12 @@ export function initUiSettings() {
     motion.checked = ui.motion;
     lang.value = ui.lang;
     themes.querySelectorAll<HTMLElement>(".theme-sw").forEach((b) => b.classList.toggle("on", b.dataset.themePick === ui.theme));
+    modes.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === ui.mode));
     $("ui-theme-name").textContent = THEMES.find((t) => t[0] === ui.theme)?.[1] ?? "";
     applyLook();
   };
-  sound.addEventListener("change", () => ((ui.sound = sound.checked), saveUi(), sync(), audioPower()));
+  // main.ts hears "app-sound" and switches the popup sounds (Rust) along with it
+  sound.addEventListener("change", () => ((ui.sound = sound.checked), saveUi(), sync(), audioPower(), window.dispatchEvent(new Event("app-sound"))));
   // each kind's slider: dragging it previews that kind at the new level
   const sample: Record<keyof Mix, () => void> = {
     click: () => play("click"),
@@ -428,6 +451,16 @@ export function initUiSettings() {
     (["click", "tab", "open", "pick", "on", "off", "ok"] as Sound[]).forEach((s, i) => setTimeout(() => play(s), 150 + i * 330));
   });
   motion.addEventListener("change", () => ((ui.motion = motion.checked), saveUi(), sync()));
+  modes.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-mode]");
+    if (!b) return;
+    ui.mode = b.dataset.mode as Mode;
+    saveUi();
+    sync();
+    paintThemes();
+  });
+  // "Sistem": follow Windows switching between light and dark while the app is open
+  systemLight.addEventListener("change", () => ui.mode === "system" && (applyLook(), paintThemes()));
   themes.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-theme-pick]");
     if (!b) return;

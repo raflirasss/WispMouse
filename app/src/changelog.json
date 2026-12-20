@@ -1,0 +1,157 @@
+[
+  {
+    "version": "1.0.3",
+    "date": "2026-12-21",
+    "added": [
+      {
+        "id": "Mouse ATK generasi baru (ATK V HUB / BITMOUSE), 48 model termasuk A9 Plus NK, A9 Pro Max 2.0/3.0 dan A9 Ultimate 3.0: DPI sampai 8 stage, polling sampai 4000 Hz, debounce, sensor, baterai dan tombol (beta)",
+        "en": "Newer ATK mice (ATK V HUB / BITMOUSE), 48 models including the A9 Plus NK, A9 Pro Max 2.0/3.0 and A9 Ultimate 3.0: up to 8 DPI stages, polling up to 4000 Hz, debounce, sensor, battery and buttons (beta)"
+      },
+      {
+        "id": "Bagian Update di Pengaturan: cek update, update otomatis, popup update, jadwal cek otomatis dan catatan perubahan tiap versi",
+        "en": "An Update section in Settings: check for updates, auto update, an update popup, an auto-check schedule and the changelog of every version"
+      },
+      {
+        "id": "Catatan perubahan muncul sekali setelah Wispmouse ter-update",
+        "en": "The changelog shows once after Wispmouse updates"
+      },
+      {
+        "id": "Cari pengaturan: kaca pembesar di sebelah gerigi (atau Ctrl+F), bisa pakai bahasa Indonesia atau Inggris",
+        "en": "Search settings: the magnifier next to the gear (or Ctrl+F), in English or Indonesian"
+      },
+      {
+        "id": "Cari mouse di halaman Perangkat didukung",
+        "en": "Search mice on the Supported devices page"
+      },
+      {
+        "id": "Mode Gelap, Terang atau ikut Sistem, untuk semua tema",
+        "en": "Dark, Light or System mode, for every theme"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Suara aplikasi sekarang saklar utama semua suara: mati = suara popup dan desis penjaga audio ikut berhenti",
+        "en": "App sounds is now the main switch for every sound: off also stops popup sounds and the audio keep-alive hiss"
+      },
+      {
+        "id": "Update dicek tiap jam secara bawaan (bisa diubah)",
+        "en": "Updates are checked every hour by default (can be changed)"
+      },
+      {
+        "id": "Bagian Update ada di paling atas kolom kanan Pengaturan",
+        "en": "The Update section is at the top of the right column in Settings"
+      },
+      {
+        "id": "Installer di halaman rilis bernama wispmouse_setup.exe",
+        "en": "The installer on the release page is called wispmouse_setup.exe"
+      }
+    ],
+    "removed": [
+      {
+        "id": "Tema Kertas dan Langit (sekarang Limau dan Samudra di mode Terang; pilihanmu dipindah otomatis)",
+        "en": "The Kertas and Langit themes (now Lime and Ocean in Light mode; your choice moves over on its own)"
+      }
+    ],
+    "fixed": [
+      {
+        "id": "Arah scroll hanya muncul di mouse ATK baru yang punya fitur itu, dan preset tetap terpasang di mouse yang tidak punya",
+        "en": "Scroll direction only shows on newer ATK mice that have it, and presets still apply on mice that don't"
+      },
+      {
+        "id": "Teks tombol di Pengaturan tidak lagi terpotong ke dua baris di jendela sempit",
+        "en": "Button labels in Settings no longer break onto two lines in a narrow window"
+      },
+      {
+        "id": "Beberapa pesan mouse Dell kini ikut diterjemahkan ke bahasa Inggris",
+        "en": "Some Dell mouse messages are now translated into English"
+      }
+    ]
+  },
+  {
+    "version": "1.0.2",
+    "date": "2026-12-20",
+    "added": [
+      {
+        "id": "Mouse Rexus Daxa Air II, Air III, Air IV, Air IV Gen 2 dan Air Mini (wireless): DPI, polling, debounce, sensor, lampu, 4 profil, tombol dan macro (beta)",
+        "en": "Rexus Daxa Air II, Air III, Air IV, Air IV Gen 2 and Air Mini (wireless): DPI, polling, debounce, sensor, light, 4 profiles, buttons and macros (beta)"
+      },
+      {
+        "id": "Bagian Suara sendiri di Pengaturan: volume terpisah untuk klik, switch, slider, dialog dan notifikasi",
+        "en": "A Sound section of its own in Settings: separate volume for clicks, switches, sliders, dialogs and notifications"
+      },
+      {
+        "id": "Slider volume untuk suara popup",
+        "en": "A volume slider for popup sounds"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Pengaturan Tampilan dan Suara dipisah jadi dua bagian",
+        "en": "Look and Sound settings split into two sections"
+      },
+      {
+        "id": "Vortex GX770 kabel sekarang tampil sebagai \"GX770 / Rexus\" (ID USB-nya sama)",
+        "en": "The wired Vortex GX770 now shows as \"GX770 / Rexus\" (they share a USB ID)"
+      }
+    ],
+    "removed": [
+      {
+        "id": "Saklar \"Suara slider\" (diganti slider volume Slider)",
+        "en": "The \"Slider sounds\" switch (replaced by the Sliders volume)"
+      }
+    ],
+    "fixed": [
+      {
+        "id": "Daxa Air yang sedang tidur tidak lagi dikira Inno X1",
+        "en": "A sleeping Daxa Air is no longer taken for an Inno X1"
+      }
+    ]
+  },
+  {
+    "version": "1.0.1",
+    "date": "2026-12-20",
+    "added": [
+      {
+        "id": "Installer dengan ikon Wispmouse, halaman gelap, halaman lisensi GPL, bahasa Inggris dan Indonesia",
+        "en": "An installer with the Wispmouse icon, dark pages, a GPL license page, English and Indonesian"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Lisensi: GPL-3.0 atau lebih baru",
+        "en": "License: GPL-3.0 or later"
+      }
+    ],
+    "removed": [],
+    "fixed": []
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-20",
+    "added": [
+      {
+        "id": "Rilis pertama: Press Play, ATK/VXE, Fantech, Noir, Inno/VortexSeries, Logitech, Razer, SteelSeries dan Dell",
+        "en": "First release: Press Play, ATK/VXE, Fantech, Noir, Inno/VortexSeries, Logitech, Razer, SteelSeries and Dell"
+      },
+      {
+        "id": "Notifikasi baterai & ngecas, preset dan aturan per aplikasi, statistik, autoclicker, macro, kursor Windows kustom",
+        "en": "Battery & charging notifications, presets and per-app rules, stats, autoclicker, macros, custom Windows cursors"
+      },
+      {
+        "id": "Simpan permanen di mouse SteelSeries (dari tombol, bukan otomatis)",
+        "en": "Save permanently on SteelSeries mice (from a button, never on its own)"
+      },
+      {
+        "id": "Remap Back/Forward Dell MS900 di PC",
+        "en": "Dell MS900 Back/Forward remap on the PC"
+      },
+      {
+        "id": "Update otomatis dari GitHub Releases",
+        "en": "Automatic updates from GitHub Releases"
+      }
+    ],
+    "changed": [],
+    "removed": [],
+    "fixed": []
+  }
+]

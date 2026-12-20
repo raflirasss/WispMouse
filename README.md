@@ -39,7 +39,7 @@ apply it in one click. "Windows default" brings the normal cursors back at any t
 - **Updates itself.** Install once; new versions arrive by themselves, like Discord.
 
 📖 **Documentation:** [wispmouse.rafliras.site](https://wispmouse.rafliras.site) *(coming soon)*
-⬇️ **Download:** [latest release](https://github.com/raflirasss/WispMouse/releases/latest)
+⬇️ **Download:** [wispmouse_setup.exe](https://github.com/raflirasss/WispMouse/releases/latest/download/wispmouse_setup.exe) · [all releases](https://github.com/raflirasss/WispMouse/releases)
 
 > Wispmouse is unofficial and not affiliated with any mouse brand. See [Safety](#safety) and [Disclaimer](#disclaimer).
 
@@ -47,7 +47,7 @@ apply it in one click. "Windows default" brings the normal cursors back at any t
 
 ## How to use it (no technical knowledge needed)
 
-1. **Download** `Wispmouse_x.y.z_x64-setup.exe` from the [latest release](https://github.com/raflirasss/WispMouse/releases/latest).
+1. **Download** [`wispmouse_setup.exe`](https://github.com/raflirasss/WispMouse/releases/latest/download/wispmouse_setup.exe) (always the latest version).
 2. **Run it.** Windows may show *"Windows protected your PC"* because the installer is not signed with a paid
    certificate yet. Click **More info → Run anyway**. No administrator rights are needed.
 3. **Close your mouse's official app** (Razer Synapse, G HUB, SteelSeries GG, Fantech, Press Play Hub, …).

@@ -52,8 +52,19 @@ pub struct Prefs {
     pub osd: bool,
     /// short sound with each popup (sound.rs)
     pub osd_sound: bool,
+    /// Main switch for every Wispmouse sound (Settings > Sound). Off: no popup sounds and no keep-awake stream;
+    /// `osd_sound` keeps its own value for when it is switched back on.
+    pub sound_master: bool,
     /// popup sound volume in percent (0..=100)
     pub osd_volume: u8,
+    /// Download a new version in the background and install it at the next start (off: only tell, download on click).
+    pub auto_update: bool,
+    /// One popup per new version when it is ready (or found, with `auto_update` off).
+    pub update_popup: bool,
+    /// Hours between update checks: one of `update::INTERVALS_H` (0 = only "Check now").
+    pub update_every_h: u8,
+    /// The version the update popup was last shown for (once per version).
+    pub update_seen: String,
     /// "id" or "en", for the tray and popups (the window keeps its own copy)
     pub lang: String,
     /// Popup when the battery reaches 100 % while charging.
@@ -196,7 +207,12 @@ impl Default for Prefs {
             autostart_initialized: false,
             osd: true,
             osd_sound: true,
+            sound_master: true,
             osd_volume: 100,
+            auto_update: true,
+            update_popup: true,
+            update_every_h: 1,
+            update_seen: String::new(),
             lang: "en".into(),
             notify_full: true,
             notify_low: true,

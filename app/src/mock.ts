@@ -1,7 +1,7 @@
 // Dev-only stand-in for the Rust side, with data shaped like the user's mouse.
 // URL options: ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
 import { rebaseSettings } from "./rebase";
-import type { AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "./types";
+import type { UpdateInfo, AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "./types";
 import allCaps from "./mock-caps.json";
 // one row per driver (model null); variant rows hold one model's own caps, shown with ?model=<name>
 const mockCaps = (allCaps as { model?: string | null }[]).filter((x) => !x.model) as typeof allCaps;
@@ -172,6 +172,10 @@ let prefs: Prefs = {
   osd: true,
   osd_sound: true,
   osd_volume: 100,
+  sound_master: true,
+  auto_update: true,
+  update_popup: true,
+  update_every_h: 1,
   notify_full: true,
   notify_low: true,
   low_at: [20, 10],
@@ -364,11 +368,40 @@ async function importCursor(name: string, data: string): Promise<CursorImg> {
 }
 
 
+const UPD_NOTES = JSON.stringify({
+  version: "1.0.3", date: "2026-12-27",
+  added: [{ id: "Bagian Update di Pengaturan: cek update, update otomatis, popup dan catatan perubahan", en: "An Update section in Settings: check for updates, auto update, popups and the changelog" }],
+  changed: [{ id: "Update dicek otomatis sesuai jadwal tanpa buka ulang app", en: "Updates are checked on schedule without reopening the app" }],
+  removed: [],
+  fixed: [{ id: "Contoh perbaikan di preview", en: "A sample fix in the preview" }],
+});
+let upd: UpdateInfo = tryQ === "update"
+  ? { current: "1.0.2", latest: "1.0.3", ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: Date.now() - 12 * 60_000, checking: false, error: null }
+  : { current: "1.0.2", latest: "1.0.2", ready: false, progress: null, notes: null, date: null, last_check: Date.now() - 3 * 3600_000, checking: false, error: null };
+/** fake download: progress events, then ready */
+function mockDownload() {
+  let p = 0;
+  const t = setInterval(() => {
+    p = Math.min(1, p + 0.12);
+    upd = p < 1 ? { ...upd, progress: p } : { ...upd, progress: null, ready: true };
+    subs["update-status"]?.forEach((cb) => cb({ payload: structuredClone(upd) }));
+    if (p >= 1) clearInterval(t);
+  }, 250);
+}
 const handlers: Record<string, (a: any) => unknown> = {
   get_state: () => dev,
-  // ?try=update: an update is downloaded and waiting
-  update_ready: () => (tryQ === "update" ? "0.2.0" : null),
+  // ?try=update: an update is downloaded and waiting; "Cek update" otherwise finds 1.0.3 and downloads it
+  update_ready: () => (upd.ready ? upd.latest : null),
+  update_info: () => upd,
+  check_update: async () => {
+    await wait(900);
+    upd = { ...upd, checking: false, last_check: Date.now(), latest: "1.0.3", notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", error: tryQ === "offline" ? "offline" : null };
+    if (tryQ === "offline") upd = { ...upd, latest: null };
+    else if (!upd.ready) mockDownload();
+    return upd;
+  },
   update_install: async () => { await wait(800); throw new Error("mock: no installer in the preview"); },
+  set_update_prefs: ({ cfg }) => (prefs = { ...prefs, ...cfg }),
   cursor_state: () => cursors,
   cursor_import: ({ name, data }) => importCursor(name as string, data as string),
   cursor_save: async ({ set }) => {
@@ -436,6 +469,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_osd_sound: ({ enabled }) => (prefs = { ...prefs, osd_sound: enabled }),
   set_osd_volume: ({ volume }) => (prefs = { ...prefs, osd_volume: volume }),
   test_osd_sound: () => null,
+  set_sound_master: ({ enabled }) => (prefs = { ...prefs, sound_master: enabled }),
   set_lang: () => null,
   set_notify_cfg: ({ cfg }) => (prefs = { ...prefs, ...(cfg as object) }),
   reset_mouse: async () => (

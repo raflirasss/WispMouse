@@ -909,23 +909,33 @@ body.auto-apply #ac-save, .page[data-page="macro"].autosaving #mc-save, .page[da
 [data-theme="gold"] { --bg: #13120d; --panel: #191812; --line: #2b291e; --line-2: #3a3729; --accent: #facc15; --accent-ink: #2e2502; --accent-rgb: 250, 204, 21; --m-body: #2f2d22; --m-part: #3b392b; }
 [data-theme="neon"] { --bg: #08080f; --panel: #0e0e18; --line: #1c1c2e; --line-2: #2a2a42; --text: #eef0ff; --accent: #2dffc4; --accent-ink: #002b20; --accent-rgb: 45, 255, 196; --cyan: #ff6bf0; --m-body: #1a1a2c; --m-part: #25253c; }
 [data-theme="mono"] { --bg: #111111; --panel: #171717; --line: #262626; --line-2: #333333; --accent: #f5f5f5; --accent-ink: #111111; --accent-rgb: 245, 245, 245; --cyan: #a3a3a3; --amber: #d4d4d4; }
-[data-theme="paper"],
-[data-theme="sky"] {
+/* light mode (Settings > Tampilan > Mode), on <html data-mode="light">: the same accent themes on a light base.
+   Accents are a deeper shade of the dark-mode colour so they read on white; lines and the mouse picture follow --bg. */
+[data-mode="light"] {
   color-scheme: light;
-  --bg: #f5f4ef; --panel: #ffffff; --line: #e4e2da; --line-2: #d3d0c6;
+  --bg: #f5f6f0; --panel: #ffffff;
+  --line: color-mix(in srgb, var(--bg) 91%, #000); --line-2: color-mix(in srgb, var(--bg) 84%, #000);
   --text: #1c1c1a; --dim: #66655f; --faint: #a3a198;
   --accent: #65a30d; --accent-ink: #ffffff; --accent-rgb: 101, 163, 13;
   --amber: #b45309; --red: #dc2626; --cyan: #0284c7;
-  --m-body: #e9e7e0; --m-part: #ffffff; --m-line: #b9b6ac; --m-edge: #9c998f;
+  --m-body: color-mix(in srgb, var(--bg) 94%, #000); --m-part: #ffffff; --m-line: #b9b6ac; --m-edge: #9c998f;
   --sw-off: #d6d3ca; --hover: rgba(0, 0, 0, 0.05);
 }
-[data-theme="sky"] { --bg: #f2f5fa; --line: #dfe5ee; --line-2: #ccd5e2; --accent: #2563eb; --accent-rgb: 37, 99, 235; --m-body: #e3e9f2; }
+[data-mode="light"][data-theme="ocean"] { --bg: #f2f6fa; --accent: #0284c7; --accent-rgb: 2, 132, 199; --cyan: #0369a1; }
+[data-mode="light"][data-theme="sakura"] { --bg: #faf3f6; --accent: #db2777; --accent-rgb: 219, 39, 119; }
+[data-mode="light"][data-theme="sunset"] { --bg: #faf5f0; --accent: #ea580c; --accent-rgb: 234, 88, 12; }
+[data-mode="light"][data-theme="grape"] { --bg: #f6f3fa; --accent: #9333ea; --accent-rgb: 147, 51, 234; }
+[data-mode="light"][data-theme="mint"] { --bg: #f0f7f4; --accent: #059669; --accent-rgb: 5, 150, 105; }
+[data-mode="light"][data-theme="ruby"] { --bg: #faf2f3; --accent: #e11d48; --accent-rgb: 225, 29, 72; }
+[data-mode="light"][data-theme="gold"] { --bg: #f8f6ec; --accent: #a16207; --accent-rgb: 161, 98, 7; }
+[data-mode="light"][data-theme="neon"] { --bg: #f3f4fb; --accent: #0d9488; --accent-rgb: 13, 148, 136; --cyan: #c026d3; }
+[data-mode="light"][data-theme="mono"] { --bg: #f4f4f4; --accent: #171717; --accent-rgb: 23, 23, 23; --cyan: #525252; --amber: #404040; }
 html { transition: background-color 0.3s; }
 body, .panel, .bar, header, .tabs { transition: background-color 0.3s, color 0.3s, border-color 0.3s; }
 
 /* theme swatches */
 .page[data-page="settings"] .opts li.themes-row { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 0 12px; }
-.themes { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.themes { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
 /* compact swatches: just the dot, the name shows next to "Tema" (and as a tooltip) */
 .page[data-page="settings"] .themes .theme-sw { padding: 4px 0; border-color: transparent; background: none; }
 .themes .theme-sw span { display: none; }
@@ -1489,3 +1499,92 @@ h2:has(> .stage-count:not([hidden])) { display: flex; align-items: center; gap: 
 #pc-note[hidden] { display: none; }
 #save-perm[hidden] { display: none; }
 #save-perm .beta { font-style: normal; font-size: 10px; color: var(--dim); margin-left: 4px; }
+
+/* Settings > Update */
+#upd-cur { font-family: var(--mono); }
+.page[data-page="settings"] #upd-get { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.page[data-page="settings"] #upd-get:hover:not(:disabled) { box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.3); }
+.upd-get label { min-width: 0; }
+.upd-bar { display: block; height: 4px; margin-top: 7px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.upd-bar::before { content: ""; display: block; height: 100%; width: var(--p, 0%); background: var(--accent); transition: width 0.25s; }
+.upd-bar[hidden] { display: none; }
+#upd-get[hidden], .s-upd li[hidden] { display: none; }
+
+/* changelog dialog: versions on the left, what changed on the right */
+.modal.log { width: min(760px, 100%); height: min(560px, 100%); padding: 0; text-align: left; display: flex; flex-direction: column; overflow: hidden; }
+.log-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.log-head h3 { margin: 0; }
+.log-x { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--dim); cursor: pointer; }
+.log-x:hover { background: var(--hover); color: var(--text); }
+.log-body { flex: 1; min-height: 0; display: flex; }
+.log-nav { width: 168px; flex: none; overflow-y: auto; padding: 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.log-nav button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.log-nav button:hover { background: var(--hover); }
+.log-nav button.on { background: rgba(var(--accent-rgb), 0.1); box-shadow: inset 2px 0 0 var(--accent); }
+.log-nav b { font: 600 13px var(--mono); }
+.log-nav small { flex-basis: 100%; font-size: 11px; color: var(--faint); }
+.log-tag { padding: 1px 6px; border-radius: 6px; font: normal 600 10px var(--sans); background: var(--line-2); color: var(--dim); vertical-align: middle; }
+.log-tag.new { background: var(--accent); color: var(--accent-ink); }
+.log-main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 22px 22px; }
+.log-main > h3 { margin: 0; font: 600 18px var(--mono); display: flex; align-items: center; gap: 8px; }
+.log-date { margin: 2px 0 14px; font-size: 12px; color: var(--faint); }
+.log-g { margin-top: 14px; }
+.log-g h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.log-g h4 i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font: normal 700 12px var(--mono); }
+.log-g h4 small { font-weight: 400; color: var(--faint); }
+.log-g.added h4 i { color: var(--accent); background: rgba(var(--accent-rgb), 0.14); }
+.log-g.changed h4 i { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
+.log-g.removed h4 i { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.log-g.fixed h4 i { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.log-g ul { margin: 0; padding: 0 0 0 26px; }
+.log-g li { margin: 0 0 5px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.log-text, .log-none { font: 13px/1.5 var(--sans); color: var(--dim); white-space: pre-wrap; }
+@media (max-width: 640px) { .log-nav { width: 120px; } }
+.log-fresh { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; font-size: 12.5px; color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
+
+/* Supported devices: search */
+.sd-search { position: relative; display: block; max-width: 360px; margin: 4px 0 12px; }
+.sd-search svg { position: absolute; left: 11px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); fill: none; stroke: var(--faint); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.sd-search input { width: 100%; height: 34px; padding: 0 12px 0 32px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px var(--sans); outline: none; transition: border-color 0.18s, box-shadow 0.18s; }
+.sd-search input::placeholder { color: var(--faint); }
+.sd-search input:focus { border-color: rgba(var(--accent-rgb), 0.6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.sd-search input:focus + svg, .sd-search:focus-within svg { stroke: var(--accent); }
+.sd-search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); cursor: pointer; }
+#sd-list mark { background: rgba(var(--accent-rgb), 0.22); color: var(--text); border-radius: 2px; }
+.sd-empty { margin: 8px 0 0; font-size: 13px; color: var(--dim); }
+/* a button's words never break onto two lines; the label beside it wraps instead */
+.page[data-page="settings"] .opts li > button, .page[data-page="settings"] .opts .inline > button { white-space: nowrap; flex: none; }
+#ui-mode button { font-family: var(--sans); min-width: 64px; }
+
+/* Settings search next to the gear: a magnifier the size of the gear that opens on hover / focus and grows with
+   what is typed. Only while Settings is open. */
+.set-search { display: none; position: relative; margin-left: auto; height: 32px; width: 40px; border: 1px solid transparent; border-radius: 16px; color: var(--dim); cursor: text; overflow: hidden;
+  transition: width 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1), border-color 0.2s, background-color 0.2s, color 0.2s; }
+body[data-tab="settings"] .set-search { display: block; animation: ss-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+/* Settings opened: the magnifier slides out from behind the gear (right to left) */
+@keyframes ss-in { from { opacity: 0; transform: translateX(34px) scale(0.85); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+body[data-tab="settings"] .tabs .gear, .set-search.out + .gear { margin-left: 2px; }
+/* Settings closed: it slides back right into the gear and fades, then is gone (setsearch.ts removes .out) */
+.set-search.out { display: block; pointer-events: none; animation: ss-out 0.26s cubic-bezier(0.4, 0, 0.7, 0.4) forwards; }
+@keyframes ss-out { to { opacity: 0; transform: translateX(34px) scale(0.85); } }
+.set-search svg { position: absolute; left: 10px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; transition: transform 0.28s; pointer-events: none; }
+.set-search input { position: absolute; inset: 0; width: 100%; padding: 0 12px 0 34px; border: 0; background: none; color: var(--text); font: 13px var(--sans); outline: none; opacity: 0; transition: opacity 0.18s; }
+.set-search input::placeholder { color: var(--faint); }
+.set-search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); cursor: pointer; }
+.set-search:hover, .set-search:focus-within, .set-search.typed { width: var(--w, 180px); border-color: var(--line-2); background: var(--bg); color: var(--text); }
+.set-search:focus-within { border-color: rgba(var(--accent-rgb), 0.6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.set-search:focus-within svg, .set-search.typed svg { color: var(--accent); }
+.set-search:hover input, .set-search:focus-within input, .set-search.typed input { opacity: 1; transition-delay: 0.08s; }
+.set-search:not(:hover):not(:focus-within):not(.typed):hover svg { transform: translateY(-50%) scale(1.1); }
+.ss-probe { position: absolute; visibility: hidden; white-space: pre; font: 13px var(--sans); pointer-events: none; }
+/* filtering */
+.page[data-page="settings"] .ss-miss { display: none !important; }
+.ss-empty:not([hidden]) ~ .s-col { display: none; }
+.ss-empty { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 28px 24px; font-size: 13px; color: var(--dim); }
+::highlight(ss) { background-color: rgba(var(--accent-rgb), 0.28); color: var(--text); }
+@keyframes ss-flash { 0%, 40% { background: rgba(var(--accent-rgb), 0.14); } 100% { background: transparent; } }
+.page[data-page="settings"] .opts li.ss-flash { animation: ss-flash 1.2s ease-out; }
+body.no-motion .set-search { animation: none !important; }
+body.no-motion .set-search.out { display: none; }
+body.no-motion .set-search, body.no-motion .set-search svg, body.no-motion .set-search input { transition: none; }
+.page.ss-on .s-col:not(:has(section.panel:not(.ss-miss))) { border-left-color: transparent; }

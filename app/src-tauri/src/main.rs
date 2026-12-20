@@ -164,7 +164,11 @@ struct PrefsView {
     autostart: bool,
     osd: bool,
     osd_sound: bool,
+    sound_master: bool,
     osd_volume: u8,
+    auto_update: bool,
+    update_popup: bool,
+    update_every_h: u8,
     notify_full: bool,
     notify_low: bool,
     low_at: [u8; 2],
@@ -205,7 +209,11 @@ fn prefs_view(app: &AppHandle) -> PrefsView {
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         osd: p.osd,
         osd_sound: p.osd_sound,
+        sound_master: p.sound_master,
         osd_volume: p.osd_volume.min(100),
+        auto_update: p.auto_update,
+        update_popup: p.update_popup,
+        update_every_h: if update::INTERVALS_H.contains(&p.update_every_h) { p.update_every_h } else { 1 },
         notify_full: p.notify_full,
         notify_low: p.notify_low,
         low_at: p.low_at,
@@ -617,8 +625,9 @@ fn reset_app(app: AppHandle) -> PrefsView {
 /// After app settings were replaced as a whole (reset, import): put them to work right away.
 fn apply_prefs_runtime(app: &AppHandle) {
     let p = app.state::<Store>().get();
-    sound::set_enabled(p.osd_sound);
+    sound::set_enabled(p.sound_master && p.osd_sound);
     sound::set_volume(p.osd_volume);
+    update::prefs_changed(app);
     osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);
     indicator::set_enabled(p.ac_indicator);
     stats::set_enabled(p.stats);
@@ -847,11 +856,22 @@ fn set_lang(app: AppHandle, lang: String) {
 #[tauri::command]
 fn set_osd_sound(app: AppHandle, enabled: bool) -> PrefsView {
     app.state::<Store>().update(|p| p.osd_sound = enabled);
-    sound::set_enabled(enabled);
+    let master = app.state::<Store>().get().sound_master;
+    sound::set_enabled(master && enabled);
     if enabled {
         osd::show(osd::Msg::new(osd::Kind::Dpi, format!("{} · Stage 3", i18n::t("Contoh")), "1600 DPI").meter(osd::Meter::Stages(3, 6)));
     }
     prefs_view(&app)
+}
+
+/// Main switch for all Wispmouse sound. Off closes the audio stream (no popup sounds, no keep-awake hiss) and leaves
+/// `osd_sound` as it is, so switching back on restores the popup sounds as they were.
+#[tauri::command]
+fn set_sound_master(app: AppHandle, enabled: bool) -> PrefsView {
+    app.state::<Store>().update(|p| p.sound_master = enabled);
+    let p = app.state::<Store>().get();
+    sound::set_enabled(p.sound_master && p.osd_sound);
+    prefs_changed(&app)
 }
 
 /// Popup sound volume, 0..=100 % (the slider under the sound switch). Plays nothing; call `test_osd_sound` to hear it.
@@ -862,6 +882,28 @@ fn set_osd_volume(app: AppHandle, volume: u8) -> Result<PrefsView, String> {
     }
     app.state::<Store>().update(|p| p.osd_volume = volume);
     sound::set_volume(volume);
+    Ok(prefs_view(&app))
+}
+
+/// Settings > Update, all at once. A new interval takes effect right away.
+#[derive(Deserialize)]
+struct UpdatePrefs {
+    auto_update: bool,
+    update_popup: bool,
+    update_every_h: u8,
+}
+
+#[tauri::command]
+fn set_update_prefs(app: AppHandle, cfg: UpdatePrefs) -> Result<PrefsView, String> {
+    if !update::INTERVALS_H.contains(&cfg.update_every_h) {
+        return Err("interval update tidak valid".into());
+    }
+    app.state::<Store>().update(|p| {
+        p.auto_update = cfg.auto_update;
+        p.update_popup = cfg.update_popup;
+        p.update_every_h = cfg.update_every_h;
+    });
+    update::prefs_changed(&app);
     Ok(prefs_view(&app))
 }
 
@@ -1127,6 +1169,7 @@ fn main() {
             set_tray_shows,
             set_osd,
             set_osd_sound,
+            set_sound_master,
             set_osd_volume,
             test_osd_sound,
             set_notify_cfg,
@@ -1168,7 +1211,10 @@ fn main() {
             cursor::cursor_reset,
             cursor::cursor_size,
             update::update_ready,
-            update::update_install
+            update::update_install,
+            update::update_info,
+            update::check_update,
+            set_update_prefs
         ])
         .setup(move |app| {
             let dir = app.path().app_config_dir()?;
@@ -1189,7 +1235,10 @@ fn main() {
             app.manage(usage);
             i18n::set(&app.state::<Store>().get().lang);
             sound::set_volume(app.state::<Store>().get().osd_volume);
-            sound::start(app.state::<Store>().get().osd_sound); // keeps the audio awake while popup sounds are on
+            {
+                let p = app.state::<Store>().get();
+                sound::start(p.sound_master && p.osd_sound); // keeps the audio awake while popup sounds are on
+            }
             {
                 let p = app.state::<Store>().get();
                 osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);

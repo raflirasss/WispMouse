@@ -52,6 +52,8 @@
       <button data-tab="battery" data-cap="battery">Baterai</button>
       <button data-tab="stats">Statistik &amp; tes</button>
       <button data-tab="cursor">Kursor</button>
+      <!-- Settings search: only shown while Settings is open (setsearch.ts) -->
+      <label class="set-search" id="set-search" title="Cari pengaturan (Ctrl+F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg><input type="search" id="ss-input" placeholder="Cari pengaturan…" autocomplete="off" spellcheck="false" aria-label="Cari pengaturan" /><span class="ss-probe" id="ss-probe" aria-hidden="true"></span></label>
       <!-- always at the right end, whatever tabs the mouse has -->
       <button data-tab="settings" class="gear" title="Pengaturan" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.91-1.15l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.88 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" /></svg></button>
     </nav>
@@ -403,6 +405,7 @@
       </div>
 
       <div class="page" data-page="settings" hidden>
+        <p class="ss-empty" id="ss-empty" hidden></p>
         <div class="s-col">
         <section class="panel s-app">
           <h2>Aplikasi</h2>
@@ -427,6 +430,7 @@
             <li><label for="ui-lang">Bahasa</label>
               <select id="ui-lang"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select>
             </li>
+            <li><label>Mode<small>Sistem: ikut mode terang / gelap Windows</small></label><div class="seg" id="ui-mode"><button data-mode="dark">Gelap</button><button data-mode="light">Terang</button><button data-mode="system">Sistem</button></div></li>
             <li class="themes-row"><label>Tema <small id="ui-theme-name"></small></label><div class="themes" id="ui-themes"></div></li>
             <li><label for="ui-motion">Animasi<small>gerakan halus dan scroll yang meluncur di jendela ini</small></label><input type="checkbox" id="ui-motion" /></li>
           </ul>
@@ -434,7 +438,7 @@
         <section class="panel s-sound">
           <h2>Suara</h2>
           <ul class="opts">
-            <li><label for="ui-sound">Suara aplikasi<small>semua bunyi di jendela ini; mati = audio tidur, tanpa CPU</small></label><input type="checkbox" id="ui-sound" /></li>
+            <li><label for="ui-sound">Suara aplikasi<small>semua bunyi Wispmouse, termasuk popup; mati = audio ditutup total, tanpa desis</small></label><input type="checkbox" id="ui-sound" /></li>
             <li><label for="ui-volume">Volume utama</label><span class="inline vol"><input type="range" id="ui-volume" min="0" max="100" step="5" /><output id="ui-volume-out"></output></span></li>
             <li><label for="ui-pack">Jenis suara</label>
               <span class="inline"><select id="ui-pack"></select><button id="ui-pack-test" title="Putar semua suara">▶ Coba</button></span>
@@ -466,6 +470,19 @@
         </section>
         </div>
         <div class="s-col s-right">
+        <section class="panel s-upd">
+          <h2>Update <small id="upd-cur"></small></h2>
+          <ul class="opts">
+            <li><label><span id="upd-head">Sudah versi terbaru</span><small id="upd-sub"></small></label><button id="upd-check">Cek update</button></li>
+            <li id="upd-get-row" class="upd-get" hidden><label><span id="upd-get-head"></span><small id="upd-get-sub"></small><span class="upd-bar" id="upd-bar" hidden></span></label><button id="upd-get" class="primary">Restart &amp; update</button></li>
+            <li id="upd-auto-row" hidden><label for="upd-auto">Update otomatis<small>versi baru diunduh di background dan dipasang sendiri saat Wispmouse dibuka lagi; mati = hanya dicek</small></label><input type="checkbox" id="upd-auto" /></li>
+            <li id="upd-pop-row" hidden><label for="upd-pop">Popup update<small>muncul sekali tiap ada versi baru</small></label><input type="checkbox" id="upd-pop" /></li>
+            <li id="upd-every-row" hidden><label for="upd-every">Cek otomatis<small>versi baru langsung muncul di sini tanpa buka ulang app</small></label>
+              <select id="upd-every"><option value="0">Mati</option><option value="1">Tiap jam</option><option value="6">Tiap 6 jam</option><option value="24">Tiap hari</option></select>
+            </li>
+            <li><label>Catatan perubahan<small>apa yang ditambah, diubah, dihapus dan diperbaiki di tiap versi</small></label><button id="upd-log">Lihat <i>→</i></button></li>
+          </ul>
+        </section>
         <section class="panel s-pop">
           <h2>Popup</h2>
           <ul class="opts">
@@ -520,6 +537,7 @@
         <section class="panel">
           <button data-tab="settings" class="sd-back"><i>←</i> Pengaturan</button>
           <h2>Perangkat didukung <small id="sd-count"></small></h2>
+          <label class="sd-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg><input type="search" id="sd-search" placeholder="Cari mouse atau merek…" autocomplete="off" spellcheck="false" /></label>
           <div class="sd-filter" id="sd-filter"></div>
           <div id="sd-list"></div>
           <p class="sd-note">Beta = dibuat dari software resmi, belum dites di mouse asli. Mouse lain belum didukung. Driver baru bisa ditambahkan (open source).</p>

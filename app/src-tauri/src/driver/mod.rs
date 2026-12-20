@@ -7,6 +7,7 @@
 pub mod spirit;
 pub mod atlas3315;
 pub mod atlas_keys;
+pub mod bitmouse;
 pub mod compx;
 pub mod compx_brands;
 pub mod compx_keys;
@@ -522,6 +523,15 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_3950)),
         Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_26K)),
         Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_3950U)),
+        // ATK BITMOUSE (newer A9 etc.): usage page FF05 only, never a Compx (FF04) ATK mouse
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3311)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3315)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3395SE)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B26K)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3395U)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3950DM)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3950U)),
+        Box::new(bitmouse::Bitmouse::new(&bitmouse::B3955)),
         Box::new(fantech::Fantech::new(&fantech::FANTECH_3395)),
         Box::new(fantech::Fantech::new(&fantech::FANTECH_3311)),
         Box::new(fantech::Fantech::new(&fantech::FANTECH_3325)),
