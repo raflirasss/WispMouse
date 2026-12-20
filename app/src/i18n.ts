@@ -30,7 +30,7 @@ export function tr(s: string): string {
       }
     }
   }
-  if (out == null && core.includes(" · ")) {
+  if (out == null && (core.includes(" · ") || core.startsWith("Terkunci: "))) {
     // lists like "Terkunci: Kiri · Tombol DPI": translate each part
     const parts = core.split(" · ").map((p) => {
       const m = p.match(/^([^:]+): (.+)$/);

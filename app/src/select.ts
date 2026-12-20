@@ -62,7 +62,7 @@ function open(sel: HTMLSelectElement) {
   const b = buttons.get(sel)!;
   const screens = sel.hasAttribute("data-screens");
   const item = (o: HTMLOptionElement) =>
-    `<button type="button" role="option" data-v="${encodeURIComponent(o.value)}" class="${o.selected ? "on" : ""}" ${o.disabled ? "disabled" : ""}>${screens ? screen(o.value) : ""}<span>${o.innerHTML}</span></button>`;
+    `<button type="button" role="option" data-v="${encodeURIComponent(o.value)}" class="${o.selected ? "on" : ""}" ${o.disabled ? "disabled" : ""} ${o.hidden ? "hidden" : ""}>${screens ? screen(o.value) : ""}<span>${o.innerHTML}</span></button>`;
   menu.classList.toggle("screens", screens);
   menu.innerHTML = [...sel.children]
     .map((c) =>

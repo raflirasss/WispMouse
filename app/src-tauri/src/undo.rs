@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{Button, Settings};
+use crate::protocol::{Button, Light, Settings};
 
 /// Default number of entries kept; Settings can choose 10, 20, 30 or 50 (older ones are dropped).
 pub const KEEP: usize = 30;
@@ -22,6 +22,17 @@ pub struct Snap {
     /// Caps id of the mouse it was read from ("" = the old Spirit-only app).
     #[serde(default)]
     pub driver: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<Light>,
+    /// Onboard profile it was read from (None = the mouse has none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<u8>,
+    /// As `prefs::Preset::own_buttons`.
+    #[serde(default)]
+    pub own_buttons: bool,
+    /// As `prefs::Preset::rate_hz`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_hz: Option<u16>,
 }
 
 pub struct Undo {
@@ -32,13 +43,19 @@ pub struct Undo {
 
 impl Undo {
     pub fn load(path: PathBuf) -> Self {
-        let v = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut v: Vec<Snap> = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        for s in &mut v {
+            s.buttons = crate::driver::loaded_buttons(&s.driver, s.own_buttons, s.buttons);
+            s.settings.debounce_ms = crate::driver::loaded_debounce(&s.driver, s.own_buttons, s.settings.debounce_ms);
+            (s.settings.rate_idx, s.rate_hz) = crate::driver::loaded_rate(&s.driver, s.settings.rate_idx, s.rate_hz);
+        }
         Undo { path, inner: Mutex::new(v), keep: AtomicUsize::new(KEEP) }
     }
 
-    pub fn push(&self, settings: Settings, buttons: [Button; 8], driver: &str) {
+    pub fn push(&self, settings: Settings, buttons: [Button; 8], light: Option<Light>, profile: Option<u8>, driver: &str) {
         let mut v = self.inner.lock().unwrap();
-        let s = Snap { t: crate::history::now(), settings, buttons, driver: driver.into() };
+        let rate_hz = crate::driver::rate_hz_of(driver, settings.rate_idx);
+        let s = Snap { t: crate::history::now(), settings, buttons, driver: driver.into(), light, profile, own_buttons: true, rate_hz };
         if push_into(&mut v, s, self.keep.load(Ordering::Relaxed)) {
             crate::prefs::save(&self.path, &*v);
         }
@@ -73,7 +90,7 @@ impl Undo {
 
 /// Newest first; skips an entry equal to the newest one. Returns whether it was added.
 fn push_into(v: &mut Vec<Snap>, s: Snap, keep: usize) -> bool {
-    if v.first().is_some_and(|f| f.settings == s.settings && f.buttons == s.buttons && f.driver == s.driver) {
+    if v.first().is_some_and(|f| f.settings == s.settings && f.buttons == s.buttons && f.driver == s.driver && f.light == s.light && f.profile == s.profile) {
         return false;
     }
     v.insert(0, s);
@@ -88,9 +105,13 @@ mod tests {
     fn snap(t: u64, stage: u8) -> Snap {
         Snap {
             t,
-            settings: Settings { rate_idx: 4, dpi_count: 6, active_stage: stage, dpi: [400, 800, 1600, 3200, 6400, 12000], scroll_reversed: false, debounce_ms: 8, extras: Default::default() },
+            settings: Settings { rate_idx: 4, dpi_count: 6, active_stage: stage, dpi: crate::protocol::stages([400, 800, 1600, 3200, 6400, 12000]), scroll_reversed: false, debounce_ms: 8, extras: Default::default() },
             buttons: [[0x20, 1, 0, 0]; 8],
             driver: "spirit".into(),
+            light: None,
+            profile: None,
+            own_buttons: true,
+            rate_hz: None,
         }
     }
 
@@ -126,7 +147,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let u = Undo::load(dir.join("h.json"));
         for i in 0..25u8 {
-            u.push(snap(0, i % 6 + 1).settings, [[0x20, i, 0, 0]; 8], "spirit");
+            u.push(snap(0, i % 6 + 1).settings, [[0x20, i, 0, 0]; 8], None, None, "spirit");
         }
         assert_eq!(u.list().len(), 25);
         u.set_keep(10);

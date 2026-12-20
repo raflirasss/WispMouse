@@ -1,8 +1,9 @@
-# Protokol mouse Razer (driver `driver/razer.rs`)
+# Protokol mouse Razer (driver `driver/razer.rs` + `driver/razer_keys.rs`)
 
-Status: **beta, belum dites di mouse asli** (`verified: false`). Tanggal analisis 2026-12-15; perbaikan audit
-(model terbukti vs terdeteksi saja, cek per perubahan, batas 1000 Hz) 2026-12-15. PC pengembang tidak punya
-mouse Razer; tidak ada byte yang dikirim ke perangkat mana pun.
+Status: **beta, belum dites di mouse asli** (`verified: false`). Analisis pertama 2026-12-15; fitur lengkap per model
+(stage DPI, 2000/4000 Hz, sleep, hemat daya, LOD, tombol, dan untuk Basilisk profil, lampu, macro, roda) 2026-12-16.
+PC pengembang tidak punya mouse Razer; tidak ada byte yang dikirim ke perangkat mana pun. Yang sudah diuji hanya
+terhadap mouse tiruan di memori (`tests::Sim`).
 
 Label bukti:
 - **TERBUKTI**: dibaca dari kode software resmi Razer (analisis statis, tidak dijalankan).
@@ -94,32 +95,105 @@ Cara Synapse Web memakainya:
   (tidak ada bacaan). Hanya 255 yang berarti "tidak ada bacaan"; level mentah 0..2 = 0 % (baterai habis), driver
   menampilkannya sebagai 0 %.
 - DPI dan high-speed polling memakai `currentProfile.id` = slot profil onboard aktif. Profil 1 selalu ada (`resetDevice`
-  menyisakan hanya profil 1). Driver memakai profil 1 (openrazer juga: `VARSTORE = 0x01`).
+  menyisakan hanya profil 1). Driver memakai profil 1 di mouse satu slot (openrazer juga: `VARSTORE = 0x01`) dan profil yang sedang aktif di Basilisk.
 - Keenam mouse V4 di Synapse Web punya `supportedFeature.highSpeedPollingRate: true` dan `pollingRate: false`, jadi
   mereka memakai `00 C0 / 00 40`. Mouse lama memakai `00 85 / 00 05` (PEMBANDING: openrazer `set_polling_rate` dan
   `set_polling_rate2` sama dengan dua command ini). Karena tidak ada mouse terbukti yang memakai `00 85 / 00 05`, driver
   tidak mengirim command polling klasik sama sekali.
-- Daftar Hz high-speed **per model** tidak tercatat saat analisis. Driver membatasi ke 125 / 250 / 500 / 1000 Hz
-  (kode 64 / 32 / 16 / 8) sampai daftar itu dibaca ulang dari konfigurator; 2000 / 4000 Hz belum ditawarkan, 8000 Hz
-  tidak pernah.
+- Daftar Hz **per model** (dibaca 2026-12-16): keenam konfigurator menawarkan 125, 500, 1000, 2000, 4000 dan 8000 Hz,
+  baik lewat kabel (`POLLING_RATE`) maupun dongle (`POLLING_RATE_WIRELESS` / `HYPER_POLLING_RATE`; semua model punya
+  `isDongleHyperpollingDevice: true`). 250 Hz tidak ada di daftar. Driver menawarkan 125..4000 Hz; 8000 Hz tidak pernah.
 - **Synapse desktop sedang memakai mouse**: `checkDriverMode()` membaca Get Device Mode; mode 3 (Driver_Mode) →
   Synapse Web menampilkan "device in use". Driver memakai cek yang sama dan menolak menulis saat mode 3.
 
-## Yang dikirim driver (`allowed()` / `allowed_for()`)
+## Command fitur (TERBUKTI, 2026-12-16)
 
-Hanya ke model **terbukti** (`razer::PROVEN`, lihat Daftar PID). Mouse lain (`razer::OTHER`) tidak dikirimi apa pun.
+`p` = id profil onboard aktif (selalu 1 di mouse satu slot). Ukuran `n+..` = `packetSizeSet`, menggantikan byte 5.
 
-Pendaftaran di `driver/mod.rs` (`all()`): `Razer::new(&PROVEN)` tepat setelah Logitech, `Razer::new(&OTHER)` paling
-akhir dari semua driver (terdeteksi saja: tersambung tanpa mengirim apa pun, jadi tidak boleh menutupi mouse yang bisa
-diatur driver lain).
+| Fungsi | Baca | Tulis | Data |
+|---|---|---|---|
+| Stage DPI | `50 04 86` `[p]` | `7n+3 04 06` | `[p, aktif (1..n), n, n × (id, X, Y, Z)]`, 16-bit BE, Z = 0, n maks 5. Synapse menulis `04 05` (DPI aktif) dulu, lalu tabel. Mengubah jumlah stage = tabel baru dengan id 0..n-1 |
+| Sleep | `02 07 83` | `02 07 03` | detik 16-bit BE; slider 1..15 menit |
+| Hemat daya (low power) | `01 07 81` | `01 07 01` | baca `floor(v*100/255)`, tulis `ceil(persen*255/100)`; 5..100 % per 5. Synapse menandainya tidak aktif di atas 1000 Hz |
+| Smart tracking | `03 0B 83` `[0,4]` | `03 0B 03` | `[0, 4, 1]` = nyala |
+| Lift-off | `04 0B 8B` `[0,4]` | `04 0B 0B` | `[0, 4, mode, jarak]`; mode 1 simetris, jarak 0..2 = rendah/sedang/tinggi; mode 4 asimetris (tabel `0A 0B 85/05`) |
+| Koreksi sudut | `03 0B 94` `[p]` | `03 0B 14` | `[p, nyala, sudut]`, -44..44, negatif = +256 |
+| Lampu dongle | `03 07 95` | `03 07 15` | 3 × (0 mati, 1 baterai, 2 sinyal, 3 polling, 4 stage DPI) |
+| Redup otomatis | `03 07 93` `[p]` | `03 07 13` | `[p, nyala, 0 = 50 % / 1 = 25 %]` |
+| Tombol | `0A 02 8C` `[p, id, layer]` | `0A 02 0C` | `[p, id, layer, fungsi, ukuran, d0..d4]`; layer 0 normal, 1 HyperShift |
+| Profil | `50 05 81` daftar `[n, id..]`, `01 05 84` aktif | `01 05 04` `[id]` | id bisa tidak berurutan; profil ke-n di Wispmouse = urutan di daftar |
+| Bagian lampu | `50 0F 80` | – | rekaman 5 byte, byte 0 = id bagian |
+| Efek lampu | `50 0F 82` `[p, 0]` | `6+3n 0F 02` | `[p, bagian, efek, flags, rate, n, n × RGB]`, ditulis ke setiap bagian |
+| Kecerahan | `03 0F 84` `[p, 0]` | `03 0F 04` | `[p, bagian, v]`; baca `ceil(v*100/255)`, tulis `floor(persen*255/100)`; mati = 0 |
+| Mode roda | `02 02 B0` `[p]` | `02 02 30` | 0 bergerigi, 1 bebas, 2 bergerigi halus |
+| Akselerasi roda | `02 02 96` `[p]` | `02 02 16` | 0/1 |
+| Smart-Reel | `50 02 97` `[p]` | `50 02 17` | 0/1 |
+| Macro: jumlah, daftar id, memori | `02 06 80`, `2n+4 06 8B` `[offset]`, `0E 06 8E` | – | memori: `[id maks 2, total 4, bebas 4, bisa didaur 4]` |
+| Macro: ukuran / alokasi / hapus | `06 06 88` `[id]` | `06 06 08` `[id, ukuran 4]`, `02 06 03` `[id]` | |
+| Macro: data | `n+7 06 89` `[id, offset 4, n]` | `n+7 06 09` | maks 72 byte per potong |
+| Macro: nama | `n+6 06 8C` `[id, offset 2]` | `n+6 06 0C` `[id, offset 2, 250, data]` | maks 64 byte per potong |
 
-- Baca: firmware, device mode, polling high-speed profil 1, DPI profil 1, baterai id 0, charging id 0.
-  Argumen lain harus 0.
-- Tulis: DPI profil 1 dengan X = Y, 100..max DPI model itu (`allowed_for`, maks 50000), Z = 0; polling high-speed
-  profil 1 kode 8/16/32/64 (1000/500/250/125 Hz). **Tidak pernah kode 1 = 8000 Hz**, juga belum 2 / 4 (4000 / 2000 Hz).
-- Header wajib: status 0, transaction id 0..30, byte 2..4 = 0, CRC benar, byte 89 = 0.
-- Tidak pernah: polling klasik (`00 85 / 00 05`), Set Device Mode (`00 04`), serial (`00 02`), reset (`00 0B`),
-  DPI stage (`04 06`), profil onboard, macro, lighting, pairing, firmware/DFU.
+**Fungsi tombol**: 0 mati; 1 tombol mouse `[id]` (1 kiri, 2 kanan, 3 tengah, 4 back, 5 forward, 9/10 scroll atas/bawah,
+104/105 scroll kiri/kanan); 2 keyboard `[modifier, HID]` (modifier saja = `[bit, 0]`); 3 macro N kali `[id 2, kali]`;
+4 macro selama ditahan; 5 macro toggle; 6 DPI (`[1]` naik, `[2]` turun, `[6]` ganti stage, `[7]` ganti mundur,
+`[5, X, Y]` clutch); 7 profil (`[4]` / `[5]` berikutnya / sebelumnya); 10 media `[usage BE]`; 11 klik dua kali `[1]`;
+12 HyperShift; 13/14 turbo; 18 mode roda `[1]`.
+
+**Efek** (Basilisk): statis `1,0,0,1,RGB`; breathing `2,0,0,n` (n = 0 acak, 1 atau 2 warna); spectrum `3,0,0,0`;
+gelombang `4,arah 1/2,33,0`; reaktif `5,0,durasi 1..3,1,RGB`.
+
+**Macro**: `01 key` tekan, `02 key` lepas, `08 mask` tombol mouse yang sedang ditahan, `11 ms` / `12 hi lo` jeda. Blok nama
+250 byte: GUID 16, jumlah item u32 LE, nama 100, ekstra 16, nol. Urutan: alokasi, nama, data. Memori per macro =
+`ceil((data + 256) / 256) * 256`. Catatan: penulis Synapse Web punya bug di klik tengah (bit 4 dipasang lalu dihapus
+lagi); pembacanya memakai bit 4 = tengah, dan itu yang dipakai driver.
+
+**Batas panel Synapse (chunk 4017 / 4369 / 1775, dibaca 2026-12-16)**: macro di tombol hanya "sekali" atau 1..99 kali. "Selama
+ditahan" (fungsi 4) dan "toggle" (fungsi 5) ada di encoder bersama, tapi panel mouse ini tidak menawarkannya, jadi driver
+tidak menulisnya (tampil "Kustom"). "Ganti mode roda" tidak ditawarkan di slot scroll atas/bawah. Aksi DPI di scroll tidak
+dibatasi.
+
+## Fitur per model
+
+| | DeathAdder V4 Pro / Carbon / HyperSpeed, Viper V4 Pro | Viper V4 HyperSpeed | Basilisk V4 Pro |
+|---|---|---|---|
+| `Model` / caps id | `PROVEN` / `razer` | `VIPER_HS` / `razer-viper-hs` | `BASILISK` / `razer-basilisk` |
+| Stage DPI 1..5, maks | 50000 | 33000 | 50000 |
+| 125..4000 Hz, sleep, hemat daya, LOD | ya | ya | ya |
+| Tombol kanan, tengah, 2 samping, scroll atas/bawah | ya | ya | ya + paddle jempol (slot 5) |
+| Lampu dongle | ya (hanya lewat dongle) | – | – |
+| Koreksi sudut | – | ya | – |
+| Profil onboard, lampu, macro, roda, redup otomatis | – | – | ya |
+
+## Fitur resmi yang sengaja tidak dibuat
+
+- 8000 Hz, pairing, firmware, reset / "defrag" macro, buat / hapus / ganti nama profil: dilarang.
+- Lift-off asimetris dan tabelnya, layer HyperShift, turbo: tidak ada padanannya di jendela. Nilai seperti itu tampil "?" /
+  "Kustom" dan tidak ditulis ulang.
+- Dynamic Sensitivity (kurva akselerasi, Viper V4 HyperSpeed): kurva, bukan satu nilai.
+- Ambang Smart-Reel dan tingkat akselerasi roda: rentang nilainya tidak ditemukan di kode.
+- Basilisk: tombol DPI atas/bawah, tombol profil, dan tilt roda (id 11, 12, 14, 52, 53) tidak bisa diatur, karena
+  kontrak tombol Wispmouse hanya 8 slot. Isinya ikut dicadangkan.
+- Koreksi sudut di model selain Viper V4 HyperSpeed: command-nya ada, tapi konfigurator model itu tidak menawarkannya.
+- Macro "selama ditahan" dan "toggle": ada di encoder, tidak ditawarkan panel Basilisk.
+- DPI clutch hanya 400 / 800 / 1600; nilai lain tampil "Kustom".
+
+## Yang dikirim driver (`allowed()`)
+
+Hanya ke model **terbukti**. Mouse lain (`razer::OTHER`) tidak dikirimi apa pun. Pendaftaran di `driver/mod.rs`: `PROVEN`,
+`VIPER_HS`, `BASILISK` tepat setelah Logitech, `OTHER` paling akhir.
+
+- Setiap frame dicek per model, tepat sebelum dikirim: command hanya ada kalau model itu punya fiturnya, nilai hanya yang
+  ditawarkan Synapse, profil hanya yang aktif, id profil dan bagian lampu hanya yang disebut mouse.
+- Header wajib: status 0, transaction id 0..30, byte 2..4 = 0, CRC benar, byte 89 = 0, argumen sisa 0.
+- Tombol kiri dan layer HyperShift tidak pernah ditulis. Macro hanya id `0x5700..0x5707` dengan GUID Wispmouse; macro
+  buatan Synapse tidak pernah dihapus atau ditimpa.
+- `undo`: satu frame yang persis sama dengan yang baru dibaca boleh dikirim kembali saat perubahan gagal di tengah (nilai
+  lama bisa di luar daftar kita). Tidak berlaku untuk polling, jadi 8000 Hz tidak pernah ditulis.
+- Tidak pernah: polling klasik (`00 85 / 00 05`), Set Device Mode (`00 04`), serial (`00 02`), reset (`00 0B`), profil
+  `05 02 / 05 03 / 05 0B`, pairing, firmware/DFU.
+
+Tombol dan lampu: isi asli profil itu (semua tombol, efek, kecerahan) disimpan ke `mouse-backup/` sebelum tulisan pertama;
+tanpa file cadangan tidak ada yang ditulis. Macro tidak butuh cadangan, karena hanya slot milik Wispmouse yang ditulis.
 
 Urutan driver (model terbukti):
 1. `pids_of(0x1532)` ∩ PID model; kabel dulu, baru dongle.
@@ -131,45 +205,38 @@ Urutan driver (model terbukti):
 3. Get Firmware sebagai tanda hidup (dongle dengan mouse tidur tetap dianggap terhubung, worker mem-probe).
    PID terbukti yang tidak punya koleksi 91 byte (mis. dongle HyperSpeed B005 / B007 yang didaftar Windows berbeda):
    `Absent` dengan `State.error` "mouse Razer terdeteksi, tapi interface 91 byte tidak ditemukan" (tidak lagi diam).
-4. Baca (Get DPI tanpa balasan sama sekali = "mouse tidak menjawab (tidur?)", bukan "04 85 tidak dijawab"): device mode, DPI, polling high-speed, baterai (kalau status 5, mouse dianggap tanpa baterai dan tidak ditanya
+4. Baca (firmware dan stage DPI tanpa balasan sama sekali = "mouse tidak menjawab (tidur?)"): device mode, profil aktif, stage DPI, polling, setting lain, tombol, lampu, baterai (kalau status 5, mouse dianggap tanpa baterai dan tidak ditanya
    lagi). Device mode yang tidak terjawab = "tidak diketahui": pesan "Synapse memegang mouse" yang sudah tampil tidak
    dihapus.
 5. Tulis (`apply_settings`), semua di dalam satu apply:
-   - baca DPI dan polling dulu. Polling yang tidak terjawab (selain status 5) = apply ditolak, **tidak ada yang
-     ditulis**, termasuk DPI. Status 5 = mouse tanpa polling high-speed: DPI boleh, polling tidak.
-   - permintaan selalu target penuh (Apply di jendela, preset, undo, profil per-app dan restore-nya, reset) dan
-     ditulis apa adanya: yang ditulis hanya nilai yang berbeda dari bacaan mouse **di apply yang sama**. Tidak ada
-     lagi perbandingan dengan snapshot State lama (itu membuat preset / undo / restore hanya tertulis sebagian, dan
-     refresh di latar bisa membuat snapshot lebih baru dari permintaan). Nilai yang sama dengan bacaan itu (mis.
-     polling 8000 Hz / tidak diketahui, DPI off-step dari Synapse) tidak dicek dan tidak ditulis.
-   - perubahan satu field dari tray (stage / polling) dan battery saver: worker memulai dari `fresh_settings()`, yang
-     untuk model terbukti membaca DPI dan polling high-speed lagi (bacaan yang sudah di whitelist), memasukkannya ke
-     State kalau beda (DPI beda = event tombol DPI), lalu hanya field itu yang diganti. Bacaan yang tidak terjawab =
-     `None` dan worker memakai State. Model terdeteksi saja: `None`, tidak ada yang dikirim.
-   - yang diubah dicek: DPI 100..max model kelipatan 50; indeks polling 1..4; scroll / debounce / extras ditolak.
-   - `rate_idx` 0 di permintaan = KEEP (jendela menampilkan polling tidak diketahui sebagai 0): polling dibiarkan, jadi
-     perubahan DPI saja tidak ditolak.
-   - kalau ada yang ditulis: Get Device Mode harus terjawab dan bukan 3 (driver mode); tidak terjawab = tolak.
-   - tulis DPI dan/atau polling, lalu baca ulang dan bandingkan yang ditulis.
+   - Basilisk: profil aktif dibaca dulu. Kalau tombol profil di mouse sudah menggantinya, apply ditolak dan semuanya dibaca ulang.
+   - baca stage, polling, dan semua setting. Satu saja tidak terjawab (selain status 5) = apply ditolak, **tidak ada yang
+     ditulis**. Status 5 = fitur itu tidak ada di firmware mouse ini: tidak ditampilkan dan tidak ditulis.
+   - permintaan selalu target penuh dan ditulis apa adanya: hanya nilai yang berbeda dari bacaan **di apply yang sama**.
+     Nilai yang sama (mis. 8000 Hz, DPI off-step, X ≠ Y dari Synapse) tidak dicek dan tidak diubah.
+   - `rate_idx` 0 = KEEP; extra yang tidak ada di permintaan dibiarkan. Lampu dongle diabaikan saat memakai kabel.
+   - semua frame dicek ke whitelist sebelum yang pertama dikirim; Get Device Mode harus terjawab dan bukan 3.
+   - tulis, baca ulang, bandingkan. Gagal di tengah atau tidak cocok = nilai lama dikembalikan.
+   - perubahan satu field dari tray dan battery saver dimulai dari `fresh_settings()` (bacaan baru).
 6. Pindah dari dongle ke kabel hanya kalau kabel **mouse yang sama** (nama model sama) masuk dan tidak sedang
    ditandai gagal (langkah 2: sampai dicabut, atau 45 detik kalau koleksinya belum ada).
 
 ## Model data
 
-- 1 DPI aktif (seperti Logitech), `rates_hz = [125, 250, 500, 1000]` (lihat batas Hz di atas). Mouse yang sedang
-  2000 / 4000 / 8000 Hz tampil "tidak diketahui" (rate_idx 0); DPI tetap bisa diubah, dan memilih salah satu dari
-  125..1000 Hz menulis rate itu.
-- Batas DPI per model dari DeviceInfo Synapse Web: 50000, Viper V4 HyperSpeed 33000. `CAPS.dpi_max` = 33000 (angka
-  terendah, hanya dipakai sebelum model diketahui). `dpi_step` 50 (langkah slider Synapse Web untuk 4 dari 6 model).
-- `buttons / macros / onboard_autoclick / reset: false`, `extras: []`.
-- Model terdeteksi saja (`razer-other`): `settings: false`, `battery: false`, tanpa polling; hanya nama dan kabel /
-  dongle yang tampil.
+- Koreksi sudut memakai key `angle_fix`, bukan `angle` (slider bersama mouse lain, tanpa pilihan "Mati").
+- `button_labels` diisi; slot 5 kosong kecuali di Basilisk (paddle).
+
+- 1..5 stage DPI (jumlahnya bisa diubah), `rates_hz = [125, 500, 1000, 2000, 4000]`. Mouse di 250 / 8000 Hz tampil "tidak
+  diketahui" (rate_idx 0) dan setting lain tetap bisa diubah.
+- `dpi_step` 50 (langkah slider Synapse Web untuk 4 dari 6 model); batas atas per model dari DeviceInfo.
+- Extra yang nilainya tidak ada di pilihan (mis. sleep 90 detik) tidak dimasukkan ke `Settings.extras` (tampil "?").
+- Model terdeteksi saja (`razer-other`): hanya nama dan kabel / dongle yang tampil.
 
 ## Daftar PID
 
-125 PID dalam dua model, tanpa tumpang tindih (`usb_ids` tiap Caps = PID-nya sendiri):
+125 PID dalam empat model, tanpa tumpang tindih (`usb_ids` tiap Caps = PID-nya sendiri):
 
-- **Terbukti** (`razer::PROVEN`, Caps id `razer`, 10 PID): konfigurator Synapse Web dibaca untuk mouse ini.
+- **Terbukti** (`razer::PROVEN`, `VIPER_HS`, `BASILISK`, 10 PID): konfigurator Synapse Web dibaca untuk mouse ini.
   DeathAdder V4 Pro 0x00BE / 0x00BF, Basilisk V4 Pro 0x00E2 / 0x00E3, Viper V4 Pro 0x00E5 / 0x00E6, DeathAdder V4 Pro
   Carbon Fiber 0x00EF / 0x00F0, Viper V4 HyperSpeed 0xB005, DeathAdder V4 HyperSpeed 0xB007. PID dongle Synapse Web
   cocok dengan openrazer (DeathAdder V4 Pro, Viper V4 Pro).
@@ -181,12 +248,12 @@ Dikeluarkan dari keduanya: 0x00B3 HyperPolling dongle (cmdSteer 0xE0), 0x0095 Or
 ## Belum terbukti / sengaja tidak dipakai
 
 - Event perangkat (tombol DPI, baterai) datang di koleksi lain sebagai input report 5 (`hardwareEventReportID`);
-  parser-nya belum dianalisis. Sementara DPI dibaca ulang tiap battery tick (`refresh_model`) dan sebelum perubahan
+  parser-nya belum dianalisis. Sementara stage DPI (dan profil Basilisk) dibaca ulang tiap battery tick (`refresh_model`) dan sebelum perubahan
   satu field (`fresh_settings`); mouse tanpa baterai
   (status 5) membaca ulang DPI di `read_battery` sendiri, paling sering tiap 25 detik, karena worker hanya memanggil
   `refresh_model` setelah ada bacaan baterai.
-- DPI stage (`04 86 / 04 06`, 80 byte) terbukti formatnya, tapi tidak dipakai di v1.
 - Mouse lama (sebelum ~2015) memakai command DPI 1 byte (`04 01`, openrazer) dan transaction id lain (0x3F / 0x1F).
   Mouse itu sekarang terdeteksi saja, jadi tidak ada yang dikirim; perlu bukti dari software resmi per model dulu.
-- Daftar Hz high-speed per model (untuk membuka 2000 / 4000 Hz): perlu dibaca ulang dari keenam konfigurator.
 - Nama exe Synapse 4 desktop tidak ada di installer (bootstrapper); deteksi lewat driver mode sebagai gantinya.
+- Perlu dicek di mouse asli: arah skala `speed` efek reaktif (dianggap durasi 1 = paling cepat), jumlah profil yang disebut
+  Basilisk (caps menyediakan 5 posisi; konfigurator menyebut 4 slot), dan jeda setelah ganti profil.

@@ -55,7 +55,7 @@ pub fn refresh(app: &AppHandle, st: &State) {
         preset_fits(&prefs.presets, st),
         st.responding,
         app.autolaunch().is_enabled().unwrap_or(false)
-    );
+    ) + &format!("|{:?}", crate::update::ready_version());
     let mut last = MENU_KEY.lock().unwrap();
     if *last != key {
         if let Ok(m) = menu(app, st) {
@@ -91,6 +91,9 @@ fn on_menu(app: &AppHandle, e: MenuEvent) {
                 let al = app.autolaunch();
                 let _ = if al.is_enabled().unwrap_or(false) { al.disable() } else { al.enable() };
                 refresh(app, &dev.snapshot());
+            }
+            "update" => {
+                let _ = crate::update::install(app);
             }
             "quit" => app.exit(0),
             _ => {}
@@ -131,7 +134,7 @@ fn preset_fits(presets: &[crate::prefs::Preset], st: &State) -> Vec<bool> {
         .iter()
         .map(|p| {
             let (mut s, mut b) = (p.settings.clone(), p.buttons);
-            can && crate::watch::fit_to_mouse(&p.driver, st, &mut s, &mut b).is_ok()
+            can && crate::watch::fit_to_mouse(&p.driver, p.rate_hz, p.own_buttons, st, &mut s, &mut b, &mut p.light.clone()).is_ok()
         })
         .collect()
 }
@@ -262,12 +265,19 @@ fn menu(app: &AppHandle, st: &State) -> tauri::Result<Menu<tauri::Wry>> {
     )?;
     let open = MenuItem::with_id(app, "open", t("Buka pengaturan…"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", t("Keluar"), true, None::<&str>)?;
-    let sep = || PredefinedMenuItem::separator(app);
+    let (sep, sep2, sep3) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
 
-    Menu::with_items(
-        app,
-        &[&header, &battery, &sep()?, &presets, &stages, &rates, &sep()?, &open, &show, &autostart, &sep()?, &quit],
-    )
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> =
+        vec![&header, &battery, &sep, &presets, &stages, &rates, &sep2, &open, &show, &autostart, &sep3];
+    let update = match crate::update::ready_version() {
+        Some(v) => Some(MenuItem::with_id(app, "update", format!("{} (v{v})", t("Restart & update")), true, None::<&str>)?),
+        None => None,
+    };
+    if let Some(u) = &update {
+        items.push(u);
+    }
+    items.push(&quit);
+    Menu::with_items(app, &items)
 }
 
 // ---------------------------------------------------------------- icon drawing
@@ -454,7 +464,7 @@ mod tests {
 
     #[test]
     fn presets_only_for_a_mouse_that_takes_them() {
-        let p = |driver: &str, s: crate::protocol::Settings| crate::prefs::Preset { name: "p".into(), settings: s, buttons: crate::protocol::DEFAULT_BUTTONS, driver: driver.into() };
+        let p = |driver: &str, s: crate::protocol::Settings| crate::prefs::Preset { name: "p".into(), settings: s, buttons: crate::protocol::DEFAULT_BUTTONS, driver: driver.into(), light: None, own_buttons: true, rate_hz: None };
         let ok = p("spirit", crate::protocol::DEFAULT_SETTINGS);
         let three = p("spirit", crate::protocol::Settings { dpi_count: 3, ..crate::protocol::DEFAULT_SETTINGS });
         assert_eq!(preset_fits(&[ok.clone(), three], &mouse()), vec![true, false]);

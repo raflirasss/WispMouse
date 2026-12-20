@@ -1,19 +1,27 @@
-// "Macro" tab: edit / record the 9 user macros, upload them to the mouse (Rust save_macros) and bind one to a button.
+// "Macro" tab: edit / record the user macros (how many: caps.macro_slots), upload them to the mouse (Rust save_macros) and bind one to a button.
 // The mouse can't be read back, so what was last saved lives in prefs.macros.
+import { invokeAsking } from "./consent";
 import type { DevState, Macro, MacroEvent, Prefs } from "./types";
 import { HID, KEY_NAME } from "./keys";
 import { ONBOARD_SLOT } from "./autoclick";
 import { ask } from "./dialog";
+import { buttonName, remappable } from "./actions";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-export const USER_SLOTS = 9;
-const MAX_EVENTS = 200;
+/** Slots and events per macro of this mouse (Spirit: 9 and 200). */
+export const userSlots = (d: DevState | null) => d?.caps?.macro_slots || 9;
+const maxEvents = () => dev?.caps?.macro_max_events || 200;
+const minEvents = () => dev?.caps?.macro_min_events || 1;
+const maxDelay = () => dev?.caps?.macro_max_delay || 255;
+/** Saving replaces every macro on the mouse; otherwise only the filled slots are written. */
+const wholePool = () => dev?.caps?.macro_whole_pool ?? dev?.caps?.onboard_autoclick !== false;
+const maxCount = () => dev?.caps?.macro_max_count || 255;
 const DEFAULT_DELAY = 10;
 
 const MOUSE_NAME: Record<number, string> = { 1: "Klik kiri", 2: "Klik kanan", 4: "Klik tengah", 8: "Back", 16: "Forward" };
 // PointerEvent.button -> mouse code
 const POINTER: Record<number, number> = { 0: 1, 1: 4, 2: 2, 3: 8, 4: 16 };
-const BTN = ["", "Kanan", "Tengah", "Samping belakang", "Samping depan"];
+const btn = (i: number) => buttonName(dev?.caps ?? null, i);
 
 export const eventName = (e: MacroEvent) => (e.kind === "mouse" ? MOUSE_NAME[e.code] : KEY_NAME[e.code]) ?? `#${e.code}`;
 
@@ -28,6 +36,7 @@ interface Deps {
 }
 let autoT = 0;
 
+let stored: (Macro | null)[] = []; // as in prefs
 let saved: (Macro | null)[] = [];
 let draft: (Macro | null)[] = [];
 let sel = 0;
@@ -35,10 +44,14 @@ let dev: DevState | null = null;
 let onboardOn = false;
 let recording = false;
 let lastAt = 0;
+let pressed: MacroEvent[] = []; // pressed and not released yet, while recording
 let pickingKey = false;
 
+/** A slot some button can play: on a mouse where each button has its own slot, not those of the fixed buttons. */
+const usable = (i: number) => !dev?.caps?.macro_slot_is_button || remappable(dev.caps, dev.limits).includes(i);
+const firstSlot = () => Math.max(0, saved.findIndex((_, i) => usable(i)));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-const norm = (list: (Macro | null)[]) => Array.from({ length: USER_SLOTS }, (_, i) => list[i] ?? null);
+const norm = (list: (Macro | null)[]) => Array.from({ length: userSlots(dev) }, (_, i) => list[i] ?? null);
 // a slot with only a name typed in (no events yet) still counts as empty
 const dirtyAt = (i: number) => JSON.stringify(draft[i]?.events.length ? draft[i] : null) !== JSON.stringify(saved[i]);
 const anyDirty = () => draft.some((_, i) => dirtyAt(i));
@@ -52,20 +65,40 @@ function cur(): Macro {
 
 function push(...evs: MacroEvent[]) {
   const m = cur();
-  const room = MAX_EVENTS - m.events.length;
+  const room = maxEvents() - m.events.length;
   m.events.push(...evs.slice(0, Math.max(0, room)));
-  if (evs.length > room) stopRec(`Maksimal ${MAX_EVENTS} event per macro.`);
+  if (evs.length > room) stopRec(`Maksimal ${maxEvents()} event per macro.`);
 }
 
-/** Recorded event: the gap since the previous one becomes that one's delay (max 255 ms per event). */
+/** Recorded event: the gap since the previous one becomes that one's delay (up to the mouse's limit per event). */
 function record(e: MacroEvent) {
   const now = performance.now();
   const m = cur();
   const prev = m.events[m.events.length - 1];
-  if (prev && lastAt) prev.delay = $<HTMLInputElement>("mc-rec-delay").checked ? Math.min(255, Math.round(now - lastAt)) : DEFAULT_DELAY;
+  if (prev && lastAt) prev.delay = $<HTMLInputElement>("mc-rec-delay").checked ? Math.min(maxDelay(), Math.round(now - lastAt)) : DEFAULT_DELAY;
   lastAt = now;
   push(e);
   render();
+}
+
+/** A recorded press or release, kept within what the mouse can hold at once: the oldest key is let go first. */
+function recordKey(e: MacroEvent) {
+  const same = (h: MacroEvent) => h.kind === e.kind && h.code === e.code;
+  if (!e.down) {
+    if (!pressed.some(same)) return; // already let go below
+    pressed = pressed.filter((h) => !same(h));
+    return record(e);
+  }
+  const max = dev?.caps?.macro_max_held || 99;
+  while (pressed.length >= max) record({ ...pressed.shift()!, down: false });
+  pressed.push(e);
+  record(e);
+}
+/** More keys held at once than the mouse can play (after moving events around). */
+function tooManyHeld(m: Macro) {
+  const max = dev?.caps?.macro_max_held || 0;
+  let n = 0;
+  return max > 0 && m.events.some((e) => (n += e.down ? 1 : -1) > max);
 }
 
 function stopRec(note?: string) {
@@ -106,6 +139,7 @@ export function initMacro(d: Deps) {
   $("mc-rec").addEventListener("click", () => {
     if (recording) return stopRec();
     recording = true;
+    pressed = [];
     lastAt = 0;
     render();
   });
@@ -128,24 +162,24 @@ export function initMacro(d: Deps) {
       render();
       return;
     }
-    if (!e.repeat && usage) record({ kind: "key", code: usage, down: true, delay: DEFAULT_DELAY });
+    if (!e.repeat && usage) recordKey({ kind: "key", code: usage, down: true, delay: DEFAULT_DELAY });
   }, true);
   window.addEventListener("keyup", (e) => {
     if (!recording) return;
     if (!onMacroTab()) return cancelCapture();
     e.preventDefault();
     const usage = HID[e.code];
-    if (usage) record({ kind: "key", code: usage, down: false, delay: DEFAULT_DELAY });
+    if (usage) recordKey({ kind: "key", code: usage, down: false, delay: DEFAULT_DELAY });
   }, true);
   const pad = $("mc-pad");
   pad.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     const c = POINTER[e.button];
-    if (c) record({ kind: "mouse", code: c, down: true, delay: DEFAULT_DELAY });
+    if (c) recordKey({ kind: "mouse", code: c, down: true, delay: DEFAULT_DELAY });
   });
   pad.addEventListener("pointerup", (e) => {
     const c = POINTER[e.button];
-    if (c) record({ kind: "mouse", code: c, down: false, delay: DEFAULT_DELAY });
+    if (c) recordKey({ kind: "mouse", code: c, down: false, delay: DEFAULT_DELAY });
   });
   pad.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -174,7 +208,7 @@ export function initMacro(d: Deps) {
   $("mc-events").addEventListener("input", (e) => {
     const t = e.target as HTMLInputElement;
     const ev = draft[sel]?.events[Number(t.dataset.delay)];
-    if (ev) ev.delay = Math.max(0, Math.min(255, Math.round(Number(t.value) || 0)));
+    if (ev) ev.delay = Math.max(0, Math.min(maxDelay(), Math.round(Number(t.value) || 0)));
     renderList();
     renderDirty();
   });
@@ -195,6 +229,7 @@ export function initMacro(d: Deps) {
   });
   $("mc-save").addEventListener("click", () => save(false));
   $<HTMLSelectElement>("mc-mode").addEventListener("change", renderBind);
+  $<HTMLSelectElement>("mc-button").addEventListener("change", renderBind);
   $("mc-bind").addEventListener("click", bind);
 }
 
@@ -207,7 +242,7 @@ async function removeSlot(i: number) {
   draft[i] = null;
   sel = i;
   render();
-  if (!deps.auto() || !saved.some(Boolean)) deps.say("Macro dihapus. Tekan Simpan semua ke mouse supaya hilang juga dari mouse.", "info");
+  if (!deps.auto() || !saved.some(Boolean)) deps.say(wholePool() ? "Macro dihapus. Tekan Simpan semua ke mouse supaya hilang juga dari mouse." : "Macro dihapus. Tekan Simpan semua ke mouse supaya tombolnya dilepas.", "info");
 }
 
 async function save(auto: boolean) {
@@ -215,8 +250,18 @@ async function save(auto: boolean) {
   stopRec();
   const macros = draft.map((m, i) => (m && m.events.length ? { ...m, name: m.name.trim() || `Macro ${i + 1}` } : null));
   const n = macros.filter(Boolean).length;
+  const long = macros.find((m) => m && m.events.length > maxEvents());
+  if (long) return deps.say(`Macro "${long.name}" terlalu panjang: maksimal ${maxEvents()} event.`, "err");
+  const short = macros.find((m) => m && m.events.length < minEvents());
+  if (short) return deps.say(`Macro "${short.name}" terlalu pendek: minimal ${minEvents()} event.`, "err");
+  const stuck = macros.find((m) => m && tooManyHeld(m));
+  if (stuck) return deps.say(`Macro "${stuck.name}": mouse ini menekan maksimal ${dev?.caps?.macro_max_held} tombol sekaligus. Lepas tombol sebelumnya dulu.`, "err");
   const lost = saved.flatMap((m, i) => (m && !macros[i] && boundTo(i).length ? [i] : []));
-  const msg = `Simpan ${n} macro ke mouse? Macro dari app resmi akan tertimpa (mouse tidak bisa dibaca, jadi tidak bisa di-backup).` +
+  const msg = (dev?.caps?.macro_readable
+    ? `Simpan ${n} macro ke mouse? Macro lama di slot yang sama akan diganti.`
+    : !wholePool()
+    ? `Simpan ${n} macro ke mouse? Macro lama di slot yang sama akan tertimpa. Slot kosong tidak diubah.`
+    : `Simpan ${n} macro ke mouse? Macro dari app resmi akan tertimpa (mouse tidak bisa dibaca, jadi tidak bisa di-backup).`) +
     (lost.length ? `\n\nTombol yang memakai slot yang dikosongkan kembali ke fungsi aslinya.` : "");
   // writing macros overwrites the official app's ones: always ask first, auto save included
   if (!(await ask(msg, { title: "Simpan ke mouse", ok: "Simpan" }))) {
@@ -224,7 +269,7 @@ async function save(auto: boolean) {
     return;
   }
   const sent = JSON.stringify(draft);
-  const st = await deps.run("Menyimpan macro ke mouse…", () => deps.invoke<DevState>("save_macros", { macros }));
+  const st = await deps.run("Menyimpan macro ke mouse…", () => deps.invoke<DevState>("save_macros", { macros, confirmed: true }));
   if (st) {
     const editedMeanwhile = JSON.stringify(draft) !== sent;
     const keep = clone(draft);
@@ -240,11 +285,11 @@ async function bind() {
   const button = Number($<HTMLSelectElement>("mc-button").value);
   const v = $<HTMLSelectElement>("mc-mode").value;
   const mode = v.startsWith("c") ? 0 : Number(v);
-  const count = v === "cn" ? Math.max(2, Math.min(255, Math.round(Number($<HTMLInputElement>("mc-times").value) || 2))) : 1;
-  const st = await deps.run("Memasang macro…", () => deps.invoke<DevState>("bind_macro", { button, slot: sel, mode, count }));
+  const count = v === "cn" ? Math.max(2, Math.min(maxCount(), Math.round(Number($<HTMLInputElement>("mc-times").value) || 2))) : 1;
+  const st = await deps.run("Memasang macro…", () => invokeAsking<DevState>("bind_macro", { button, slot: sel, mode, count }));
   if (st) {
     deps.onDev(st);
-    deps.say(`"${saved[sel]!.name}" terpasang di tombol ${BTN[button]}. Kembalikan lewat tab Mouse atau Urungkan.`, "ok");
+    deps.say(`"${saved[sel]!.name}" terpasang di tombol ${btn(button)}. Kembalikan lewat tab Mouse atau Urungkan.`, "ok");
   }
 }
 
@@ -252,12 +297,17 @@ async function bind() {
 export function renderMacro(p: Prefs, d: DevState | null) {
   dev = d;
   onboardOn = !!p.onboard;
-  const next = norm(p.macros ?? []);
-  if (JSON.stringify(next) !== JSON.stringify(saved)) {
-    saved = next;
-    draft = clone(saved);
-  }
+  stored = p.macros ?? [];
+  load();
   render();
+}
+/** Take over the stored macros, fitted to this mouse's slots (unsaved edits stay unless the saved copy changed). */
+function load() {
+  const next = norm(stored);
+  if (JSON.stringify(next) === JSON.stringify(saved)) return;
+  saved = next;
+  draft = clone(saved);
+  if (sel >= saved.length) sel = firstSlot();
 }
 
 /** Open a slot in the editor (from the button menu). */
@@ -268,13 +318,30 @@ export function selectMacroSlot(i: number) {
   $<HTMLInputElement>("mc-name").focus();
 }
 
+/** Macro edits not saved to the mouse yet (asked about before a profile switch). */
+export const macroDirty = () => anyDirty();
+let held = false;
+/** A profile switch is being confirmed: no auto save meanwhile. `drop` = it went through, forget the unsaved edits. */
+export function holdMacro(on: boolean, drop = false) {
+  if (on) cancelCapture();
+  held = on;
+  if (drop) draft = clone(saved);
+  render();
+}
+
 /** The auto-save switch changed. */
 export const refreshMacroAuto = () => deps && renderDirty();
 
 export function setMacroDev(d: DevState | null) {
   const was = online();
   dev = d;
+  if (saved.length !== userSlots(dev) || (!usable(sel) && !draft[sel])) {
+    load();
+    if (!usable(sel) && !draft[sel]) sel = firstSlot();
+    render();
+  }
   renderList();
+  if (deps) renderBind(), renderNote();
   if (deps && was !== online()) {
     renderDirty();
     renderBind();
@@ -286,20 +353,36 @@ function render() {
   renderEditor();
   renderDirty();
   renderBind();
+  renderNote();
 }
 
 function renderList() {
   $("mc-list").innerHTML = draft
     .map((m, i) => {
-      const on = boundTo(i).map((b) => BTN[b]).join(", ");
-      const sub = m ? `${m.events.length} event${on ? ` · <b>${on}</b>` : ""}` : "kosong";
+      if (!m && !usable(i)) return "";
+      const on = boundTo(i).map(btn).join(", ");
+      const sub = m ? `${m.events.length} event${on ? ` · <b>${on}</b>` : ""}` : dev?.caps?.macro_slot_is_button ? `<span>kosong</span> · <span>${esc(btn(i))}</span>` : "kosong";
       return `<li data-slot="${i}" class="${i === sel ? "on" : ""} ${m ? "" : "empty"}">
         <i class="tag">${i + 1}</i><span class="mc-li"><span>${esc(m?.name || `Slot ${i + 1}`)}${dirtyAt(i) ? ' <em title="belum disimpan">•</em>' : ""}</span><small>${sub}</small></span>
         ${m ? `<button class="mc-del" data-del-slot="${i}" title="Hapus macro"><svg class="ico" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4" /></svg></button>` : ""}</li>`;
     })
     .join("");
-  const ac = boundTo(ONBOARD_SLOT);
-  $("mc-ac-slot").textContent = `Slot 10 dipakai autoclicker onboard${onboardOn ? (ac.length ? ` (tombol ${BTN[ac[0]]})` : "") : " (sedang kosong)"}.`;
+  $("mc-ac-slot").hidden = !!dev?.caps && !dev.caps.onboard_autoclick;
+  const ac = $("mc-ac-slot").hidden ? [] : boundTo(ONBOARD_SLOT);
+  $("mc-ac-slot").textContent = `Slot 10 dipakai autoclicker onboard${onboardOn ? (ac.length ? ` (tombol ${btn(ac[0])})` : "") : " (sedang kosong)"}.`;
+}
+
+/** Macros that go into the mouse only once they are on a button, and share a small memory there. */
+function renderNote() {
+  const b = dev?.caps?.macro_budget;
+  const own = !!dev?.caps?.macro_slot_is_button;
+  $("mc-note").hidden = !b && !own && !dev?.caps?.macro_needs_button;
+  if (!b) {
+    $("mc-note").textContent = own ? "Di mouse ini tiap tombol punya slot macro sendiri." : "Di mouse ini macro baru masuk ke mouse setelah dipasang ke tombol.";
+    return;
+  }
+  const on = saved.flatMap((m, i) => boundTo(i).map(() => b[1] + (m?.events.length ?? 0) * b[2]));
+  $("mc-note").innerHTML = `<span>Di mouse ini macro baru masuk ke mouse setelah dipasang ke tombol. Semua macro di tombol berbagi memori kecil.</span> <b>${Math.min(100, Math.round((on.reduce((a, c) => a + c, 0) / b[0]) * 100))}% terpakai</b>`;
 }
 
 function renderEditor() {
@@ -309,17 +392,19 @@ function renderEditor() {
   name.placeholder = `Macro ${sel + 1}`;
   const ev = m?.events ?? [];
   $<HTMLButtonElement>("mc-clear").disabled = !m || recording;
-  $("mc-count").textContent = `${ev.length}/${MAX_EVENTS} event · ${totalMs(ev)} ms`;
+  $("mc-count").textContent = `${ev.length}/${maxEvents()} event · ${totalMs(ev)} ms`;
   const rec = $("mc-rec");
   rec.classList.toggle("on", recording);
   rec.lastChild!.textContent = recording ? "Stop" : "Rekam";
-  $("mc-pad").hidden = !recording;
+  const keysOnly = !!dev?.caps?.macro_keys_only;
+  $("mc-pad").hidden = !recording || keysOnly;
+  $("mc-add-mouse").parentElement!.classList.toggle("keys-only", keysOnly);
   $("mc-events").innerHTML = ev.length
     ? ev
         .map(
           (e, i) => `<li><span class="ev-kind ${e.kind}">${e.kind === "key" ? "Key" : "Mouse"}</span>
             <span class="ev-name">${esc(eventName(e))}</span><span class="ev-dir ${e.down ? "down" : "up"}">${e.down ? "↓ tekan" : "↑ lepas"}</span>
-            <span class="ev-delay">jeda <input type="number" min="0" max="255" value="${e.delay}" data-delay="${i}" class="num-in" /> ms</span>
+            <span class="ev-delay">jeda <input type="number" min="0" max="${maxDelay()}" value="${e.delay}" data-delay="${i}" class="num-in" /> ms</span>
             <button class="ghost" data-act="up" data-i="${i}" title="Naikkan" ${i ? "" : "disabled"}>↑</button>
             <button class="ghost" data-act="del" data-i="${i}" title="Hapus">✕</button></li>`,
         )
@@ -340,7 +425,7 @@ function renderDirty() {
   clearTimeout(autoT);
   if (d && !online()) {
     $("mc-dirty").textContent = "Mouse tidak terhubung. Perubahan disimpan ke mouse setelah tersambung lagi.";
-  } else if (autoOn && d && !recording) {
+  } else if (autoOn && d && !recording && !held) {
     $("mc-dirty").textContent = "Menyimpan otomatis sebentar lagi…";
     autoT = window.setTimeout(() => save(true), 1200);
   } else if (deps.auto() && !saved.some(Boolean) && d) {
@@ -349,10 +434,33 @@ function renderDirty() {
 }
 
 function renderBind() {
+  // the buttons this mouse lets us change; rebuilt only when they differ, so a choice stays
+  const pick = $<HTMLSelectElement>("mc-button");
+  const all = remappable(dev?.caps ?? null, dev?.limits);
+  const slots = dev?.caps?.macro_slot_is_button && all.includes(sel) ? [sel] : all;
+  const html = slots.map((i) => `<option value="${i}">${esc(btn(i))}</option>`).join("");
+  if (pick.dataset.for !== html) {
+    const v = pick.dataset.for ? Number(pick.value) : 4;
+    pick.innerHTML = html;
+    pick.dataset.for = html;
+    pick.value = String(slots.includes(v) ? v : slots[0]);
+  }
+  const mode = $<HTMLSelectElement>("mc-mode");
+  const modes = dev?.caps?.macro_modes?.length ? dev.caps.macro_modes : [0, 2, 3];
+  // the play mode belongs to the macro here: another button on it has chosen already
+  const twin = dev?.caps?.macro_one_mode ? dev.buttons?.find((b, i) => b[0] === 0x70 && b[1] === sel && i !== Number(pick.value)) : undefined;
+  mode.title = twin ? "Cara main ikut tombol lain yang memakai macro ini" : "";
+  for (const o of mode.options) o.hidden = o.disabled = !modes.includes(o.value.startsWith("c") ? 0 : Number(o.value)) || (o.value === "cn" && maxCount() < 2) || (o.value === "2" && !!dev?.caps?.wheel_no_hold && Number(pick.value) >= 6) || (!!twin && (o.value.startsWith("c") ? 0 : Number(o.value)) !== twin[3]);
+  if (mode.selectedOptions[0]?.disabled) mode.value = [...mode.options].find((o) => !o.disabled)?.value ?? "c1";
+  $<HTMLInputElement>("mc-times").max = String(maxCount());
   $<HTMLInputElement>("mc-times").hidden = $<HTMLSelectElement>("mc-mode").value !== "cn";
   const ok = !!saved[sel] && !dirtyAt(sel) && !recording && online();
-  $<HTMLButtonElement>("mc-bind").disabled = !ok;
-  $("mc-bind").title = ok ? "" : online() ? "Simpan macro ini ke mouse dulu" : "Mouse tidak terhubung";
+  // a mouse that keeps only a few macros on buttons: another one needs a free place
+  const max = dev?.caps?.macro_max_buttons || 0;
+  const taken = (dev?.buttons ?? []).filter((b, i) => b[0] === 0x70 && i !== Number(pick.value)).length;
+  const full = max > 0 && taken >= max;
+  $<HTMLButtonElement>("mc-bind").disabled = !ok || full || !usable(sel);
+  $("mc-bind").title = !usable(sel) ? "Tidak ada tombol untuk slot ini. Pakai slot lain." : full ? `Maksimal ${max} tombol macro di mouse ini. Lepas satu dulu di tab Mouse.` : ok ? "" : online() ? "Simpan macro ini ke mouse dulu" : "Mouse tidak terhubung";
 }
 
 const totalMs = (ev: MacroEvent[]) => ev.reduce((s, e) => s + e.delay, 0);

@@ -50,7 +50,7 @@ function buckets(u: Usage, range: Range, back = 0): { label: string; tick: boole
 export function renderUsage(tiles: HTMLElement, chart: HTMLElement, u: Usage, enabled: boolean, range: Range) {
   if (!enabled && !u.days.length && !u.hours.length) {
     tiles.innerHTML = "";
-    chart.innerHTML = `<p class="empty">Penghitung mati. Nyalakan "Hitung klik &amp; jarak" di tab Pengaturan.</p>`;
+    chart.innerHTML = `<p class="empty">Penghitung mati. Nyalakan "Hitung klik &amp; jarak" di Pengaturan.</p>`;
     return;
   }
   const b = buckets(u, range);

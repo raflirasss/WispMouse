@@ -248,9 +248,9 @@ export function renderAutoclick(p: Prefs, dev: DevState | null, running: boolean
   renderOnboardState(p, dev);
 }
 
-const BTN = ["", "Kanan", "Tengah", "Samping belakang", "Samping depan"];
+const BTN = ["", "Kanan", "Tengah", "Samping belakang", "Samping depan", "Tombol DPI", "Scroll atas", "Scroll bawah"];
 export function renderOnboardState(p: Prefs, dev: DevState | null) {
-  const at = dev?.buttons?.findIndex((b) => b[0] === 0x70 && b[1] === ONBOARD_SLOT) ?? -1;
+  const at = dev?.caps?.onboard_autoclick === false ? -1 : dev?.buttons?.findIndex((b) => b[0] === 0x70 && b[1] === ONBOARD_SLOT) ?? -1;
   const on = at > 0;
   onboardInstalled = on;
   $("ob-state").textContent = on ? "TERPASANG" : "BELUM TERPASANG";

@@ -33,12 +33,14 @@ Hub command enum (all codes from the bundle):
 |---|---|---|
 | 03 | GetWirelessMouseOnline | sends. Reply [6] == 1 = online. The hub asks it for **every** mouse connection, cable too |
 | 04 | GetBatteryLevel | sends. [6] percent, [7] 1 = charging, [8..9] mV big-endian |
-| 08 | GetEEPROM | sends, addr + len ≤ 190, len 1..10 |
+| 08 | GetEEPROM | sends, len 1..10, inside 0–189, the shortcuts (0x100–0x1BF) or the macros (0x300–0x14FF) |
 | 07 | SetEEPROM | sends, only the hub's blocks below |
+| 01 | DownLoadData | sends: 4 bytes of our choice + 4 zeros. The reply's [12] is the connection type (see Polling) |
+| 0E / 0F | get / set config profile | sends. [6] = profile, 0-based; set has len 1 and one of 0..3 |
 | 10 | GetMouseCIDMID | sends. [6] CID, [7] MID, [12..15] unique id. Identifies the model |
 | 12 | GetMouseVersion | sends. [6].[7] shown as hex, [8] bit 0 = turn-around/13K feature |
-| 0A | ReportMouseStatus | receives. [6] bit 0 DPI, bit 1 polling, bit 2 profile, bit 6 battery |
-| 01 DownLoadData (random 4-byte challenge, reply holds connection type), 02 DownLoadDriverStatus, 05/06/13 pairing, 09 RestoreFactory, 0D EnterUSBUpgradeMode, 0E/0F config profile, 14/15 4K-RGB mode, 16/17 far-distance mode, 18/19 dongle light, 1D dongle version, 5A/5B upgrade reports | | **never** |
+| 0A | ReportMouseStatus | receives. [6] bit 0 DPI, bit 1 polling, bit 2 profile, bit 3 DPI light, bit 6 battery |
+| 02 DownLoadDriverStatus, 05/06/13 pairing, 09 RestoreFactory, 0D EnterUSBUpgradeMode, 14/15 4K-RGB mode, 16/17 far-distance mode, 18/19 dongle light, 1D dongle version, 5A/5B upgrade reports | | **never** |
 
 ## Model identification
 
@@ -54,15 +56,19 @@ Each value is stored as `[v, 0x55 - v]`. Addresses from the hub enum `Address`:
 
 | Addr | Field (hub name) | Values (hub UI) | Wispmouse |
 |---|---|---|---|
-| 0 | reportRate | 1/2/4/8 = 1000/500/250/125 Hz; 16/32/64 = 2K/4K/8K | 125–1000 only |
+| 0 | reportRate | 1/2/4/8 = 1000/500/250/125 Hz; 16/32/64 = 2K/4K/8K | 125–4000 (by connection), 8K never |
 | 2 | maxDpi (= stage count) | 1..8 | read only |
 | 4 | currentDpi (active stage, 0-based) | | yes |
 | 6 | bhop (×10 ms) | | kept as read |
 | 8 | buttonOperationMode (bit 7 DPI toggle, bits 0–1 fast trigger) | | kept as read |
 | 10 | silentHeight (LOD) | see LOD below | yes |
-| 12 + 4n | dpi1..dpi8: `[x, y, flags, ck]` | see DPI below | stages 1–6 |
-| 44.. | DPI colours, RGB, lamps (44–95) | | never |
-| 96.. | buttons (96–159), decoration light 160, shortcuts 256+, macros 768+ | | never |
+| 12 + 4n | dpi1..dpi8: `[x, y, flags, ck]` | see DPI below | yes, all 8 |
+| 44 + 4n | dpi1Color..dpi8Color: `[r, g, b, ck]` | | yes |
+| 76, 78, 80, 82 | DPI light: effect, brightness, speed, enable | see DPI light below | yes |
+| 84–95 | other lamps | | never |
+| 96 + 4i | buttons, 4 bytes each | see Buttons below | 2nd to 6th, never the left button |
+| 160 | decoration light | | never |
+| 256 + 32i, 768 + 384n | shortcuts, macros | see below | yes |
 | 169 | stabilizationTime (debounce, ms) | 0, 1, 2, 4, 8, 15, 20 (no 0 on `noZeroKeyDebounce` mice) | yes |
 | 171 | motionSync | 0/1 | yes |
 | 173 | closeLedTime (sleep, seconds / 10) | 30 s, 1, 2, 3, 5, 20, 25, 30 min | yes |
@@ -82,17 +88,21 @@ Each value is stored as `[v, 0x55 - v]`. Addresses from the hub enum `Address`:
 |---|---|---|
 | 0, len 10 | `MouseReportRateDpi` | rate, count, stage, bhop, button mode |
 | 10, len 2 | `SilentHeight` | LOD |
-| 12 / 20 / 28 (/ 36), len 8 | `MouseDpiValues` | two DPI stages per write |
+| 12 / 20 / 28 / 36, len 8 | `MouseDpiValues` | two DPI stages per write |
+| 44 / 52 / 60 / 68, len 8 | DPI colours | two stage colours per write |
+| 76, len 8 | DPI light | effect, brightness, speed, enable |
+| 96 + 4i, len 4 | `setKey` | one button |
+| 256 + 32i (+ 10), len 10 | `setShortcutAction` | a key combination or media key |
+| 768 + 384n + 10k, len 10 | `setMacro` | one macro, in order |
 | 169, len 10 | `MouseFunction` | debounce, motion sync, sleep, linear correction, ripple |
 | 181, len 6 | `MousePerformance` | sensor sleep enable, sensor sleep time, sensor mode |
 
 Wispmouse reads the image first, changes only its own fields and writes the whole block back, so bytes it does not
 manage (bhop, button mode, the other stage of a DPI pair, sensor sleep) go back exactly as read. The whitelist also
-checks block contents: valid `[v, ck]` pairs in every managed and kept field, polling code 1/2/4/8 only, stage
+checks block contents: valid `[v, ck]` pairs in every managed and kept field, polling code 1/2/4/8/16/32 only, stage
 count 1..8 and stage below the count, debounce one of 0/1/2/4/8/15/20, sleep one of the hub's codes
-(3, 6, 12, 18, 30, 120, 150, 180), sensor mode 0/1, LOD 1..11, both DPI records with valid check bytes. The 4th DPI
-pair (stages 7–8) is never written. `Group::patch` runs every block through the same whitelist first, so a stored
-value it would refuse gives a clear error instead of a frame error.
+(3, 6, 12, 18, 30, 120, 150, 180), sensor mode 0/1, LOD 1..11, both DPI records with valid check
+bytes. `Group::patch` runs every block through the same whitelist first, so a stored value it would refuse gives a clear error instead of a frame error.
 
 ### Reading safely
 
@@ -104,11 +114,11 @@ value it would refuse gives a clear error instead of a frame error.
 - **Close the ATK HUB web page while Wispmouse runs.** It is a browser tab (WebHID), so it cannot be found by process
   name like an official exe, and both see every input report of the FF04 collection.
 - One-field changes (tray stage / polling, battery saver) start from a fresh image read (`fresh_settings`), never
-  from State. Status event bit 0 re-reads the stage; bits 1 (polling) and 2 (profile) re-read the whole image. A
-  re-read that is not answered is tried again (short tries, every 10 s) until State is current.
+  from State. Status event bit 0 re-reads the stage; bits 1 (polling) and 3 (light) re-read the image, bit 2
+  (profile) everything. A re-read that is not answered is tried again (short tries, every 10 s) until State is current.
 - `apply_settings` never writes on top of a State known to be stale. Before its reads (after the CID/MID check) and
   again after them (a status event that arrives during a read keeps its bits), it checks: a re-read pending, or
-  status bit 0/1/2 not handled yet. Then it reads the image into State (event `Changed`), clears those flags only
+  status bit 0–3 not handled yet. Then it reads the image into State (event `Changed`), clears those flags only
   after State holds the new image, and refuses with "Setting di mouse baru berubah; cek lagi lalu terapkan." (the
   user checks and applies again). A failed re-read leaves the flags pending. Every read State is set from (full
   read, `fresh_settings`, read-back) clears the status bits that came before it, so a tray stage / polling change
@@ -125,14 +135,10 @@ keeps the stored value exactly as read; 1..n is always an explicit pick, compare
 what is shown) and written when it differs. `check_settings` wants 1..n, so apply_settings checks a copy in which a
 0 field gets a stand-in value (only for the check).
 
-- Polling 2000/4000/8000 Hz (codes 16/32/64, set by the hub), or an unreadable polling pair: `rate_idx` 0, never
-  written back. Picking 125–1000 Hz writes it (1000 Hz on a 4K mouse writes code 1). Block 0 (polling + stage) is
-  refused while it keeps such a code ("polling di mouse di atas 1000 Hz (diatur dari ATK HUB): pilih 125–1000 Hz
-  dulu"), so a stage change (window or tray) on a 4K mouse needs a 125–1000 Hz pick first. DPI (blocks 12/20/28),
-  LOD (10), the function block (169) and the sensor block (181) never touch block 0, so they still work.
-- Stage 7 or 8 (count 7–8, Wispmouse shows 6), or an unreadable stage pair: `active_stage` 0 (also in State after
-  the DPI button, without a stage popup). Picking a stage 1..6 moves the mouse there; a polling, DPI or other change
-  keeps stage 7/8 as read.
+- Polling 8000 Hz (code 64, set by the hub), or an unreadable polling pair: `rate_idx` 0, never written back. Picking
+  another rate writes it. Block 0 (polling + stage) is refused while it keeps that code, so a stage change on a mouse
+  at 8000 Hz needs another polling pick first. The other blocks never touch block 0, so they still work.
+- A stored stage that is not below the count, or an unreadable pair: `active_stage` 0, kept unless a stage is picked.
 - A DPI record that does not decode: that `dpi[n]` is 0, kept unless a DPI is typed for it (no 800 stand-in). An
   unreadable debounce still shows 4 ms (0 ms is a real value, so there is no KEEP for it); it is only written when
   another value is picked.
@@ -169,6 +175,47 @@ Test vectors in the driver were computed with a line-by-line copy of the hub's J
   3950DM also 3 = 0.7 mm.
 - PAW3950 Ultra / 3955 MASTER (`SilenceHeightUltimate`): 1..11 = 0.7..1.7 mm in 0.1 mm steps.
 
+### Polling by connection
+
+The hub decides which rates to offer from the connection type in the reply to cmd 01, not from the model.
+
+| Type | Connection | Hub offers above 1000 Hz | Wispmouse maximum |
+|---|---|---|---|
+| 0 / 2 | 1K receiver / cable | – | 1000 |
+| 4 | 2K receiver | 2000 | 2000 |
+| 1 | 4K receiver | 2000, 4000 | 4000 |
+| 3 / 5 | 8K cable / receiver | 2000, 4000, 8000 | 4000 |
+| 6 / 7 | 2K / 4K cable | – | 1000 |
+
+No answer or an unknown type counts as 1000. A rate the connection does not take is refused. A 2000 or 4000 Hz that a
+faster receiver left in the mouse is shown and kept as read.
+
+### DPI light
+
+Effect 1 steady, 2 breathing. Brightness 16 / 128 / 255 and speed 1 / 3 / 5 for the hub's three levels. Off = enable 0
+with the effect bytes `00 00`. The hub shows no DPI light (`dpiRgb: false`) for 24 of the 98 mice: `NO_LIGHT`.
+
+### Buttons, shortcuts, macros
+
+Same places and event bytes as on the Spirit Pro (`spiritpro-keys.md`). The differences:
+
+- Six buttons (left, right, middle, back, forward, bottom). 19 mice have no bottom button: `NO_BOTTOM_BUTTON`.
+- Record `[class, p1, p2, ck]`: 1 mouse key, 2 DPI, 3 tilt, 4 fire key, 5 shortcut, 6 macro (`slot, repeat`), 9 profile
+  (`A1`–`A4` pick one, `FF` next), 11 wheel. Disabled is `01 00 00`. The hub does not offer class 7 (polling) or
+  8 (light) here, so neither do we.
+- A combination is released in the order it was pressed. At most three keys.
+- The shortcut or macro is written first, the button record last.
+- 12 macros of 2–70 events, at least 1 ms each. The block starts with `08`, eight `02` and 22 `FF`, where the Spirit Pro
+  has a name. The hub's last 10-byte frame of a 70-event macro runs 6 bytes into the next slot; ours stops at the end.
+- No session frame goes around these writes.
+
+Before the first light, button or macro write the mouse's memory is saved to a file. Button and macro writes are read
+back and put back when one fails. A write without a reply is read back first: it counts as done when the bytes are there. Every write first checks the mouse and its profile.
+
+### Profiles
+
+Four (0E reads, 0F selects). The hub waits 500 ms and reads everything again, and so does Wispmouse.
+
 ## Driver groups in Wispmouse
 
 | Group (`caps.id`) | Sensors | Mice |
@@ -184,11 +231,11 @@ from the hub's filter list.
 
 ## Left out on purpose
 
-- 2000/4000/8000 Hz: the hub offers 2K/4K/8K only after cmd 01 (DownLoadData, a challenge whose reply gives the
-  connection type). We do not send cmd 01, so only 125–1000 Hz. 8000 Hz never.
+- 8000 Hz, never. Changing the number of DPI stages.
 - Sensor modes 2/3 (20K/13K "max"): the hub gates them on server-side upgrade data and firmware version.
-- Buttons, macros, shortcuts, RGB, DPI colours, bhop, fast trigger, sensor angle, center point, wheel debounce,
-  far-distance mode, pairing, factory reset, firmware upgrade.
+- Sensor angle (189): the hub shows it only from certain firmware versions per mouse.
+- Bhop, fast trigger, center point, wheel debounce, turn-around, decoration and receiver lights, far-distance mode,
+  pairing, factory reset, firmware upgrade.
 - Table-encoded sensors (PAW3311, PAW3395SE, PAW3315), PAW3955 MASTER, and the BITMOUSE (FF05) family.
 - `official_exe`: the ATK HUB desktop client's process name is not proven. The web hub needs no exe, so it is `None`.
 
@@ -219,4 +266,6 @@ a G mouse.
 2. Online (03), CID/MID (10), version (12), battery (04) and a full image read (0..189) answer as described. Note
    whether flash read replies carry the request's addr and len in bytes 3..5 (then set `REPLY_ECHOES_ADDR`).
 3. The CID/MID found is in the table and its sensor matches the mouse.
-4. Only then try one write (one DPI pair), confirm it by reading back, and set `verified: true` for that group.
+4. The connection type (cmd 01, [12]) matches the receiver or cable, and 0E gives the active profile.
+5. Only then try one write (one DPI pair) and read it back. Then a light change, one button, one shortcut and one macro.
+   After those set `verified: true` for that group.

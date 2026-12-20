@@ -15,6 +15,7 @@ mod protocol;
 mod stats;
 mod tray;
 mod undo;
+mod update;
 mod watch;
 mod winutil;
 
@@ -27,7 +28,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use device::{Cmd, Handle};
 use history::{History, Sample};
 use prefs::{AppRule, Preset, Store, TrayShows};
-use protocol::{Button, Settings};
+use protocol::{Button, Light, Settings};
 
 /// Passed by the autostart entry: start silently in the tray.
 const BACKGROUND_ARG: &str = "--background";
@@ -70,16 +71,51 @@ async fn refresh(dev: Dev<'_>) -> Result<device::State, String> {
     blocking(move || h.call(Cmd::Refresh)).await
 }
 
+/// "Simpan permanen di mouse" (caps `save_permanent`): only from that button.
 #[tauri::command]
-async fn apply_settings(dev: Dev<'_>, settings: Settings) -> Result<device::State, String> {
+async fn save_to_mouse(dev: Dev<'_>) -> Result<device::State, String> {
     let h = dev.inner().clone();
-    blocking(move || h.call(move |r| Cmd::ApplySettings(settings, r))).await
+    blocking(move || h.call(Cmd::SaveToMouse)).await
 }
 
+/// `base`: the settings the window's edit started from, so that only the edited fields are written.
 #[tauri::command]
-async fn apply_buttons(dev: Dev<'_>, buttons: [Button; 8]) -> Result<device::State, String> {
+async fn apply_settings(dev: Dev<'_>, settings: Settings, base: Option<Settings>, profile: Option<u8>) -> Result<device::State, String> {
     let h = dev.inner().clone();
-    blocking(move || h.call(move |r| Cmd::ApplyButtons(buttons, r))).await
+    blocking(move || h.call_on(profile, device::CALL, move |r| Cmd::ApplySettings(settings, base, r))).await
+}
+
+/// `base`: as in `apply_settings`.
+#[tauri::command]
+async fn apply_buttons(app: AppHandle, mut buttons: [Button; 8], base: Option<[Button; 8]>, profile: Option<u8>, confirmed: Option<bool>) -> Result<device::State, String> {
+    blocking(move || {
+        ready_macros(&app, profile, &mut buttons, Consent::asked(confirmed))?;
+        app.state::<Handle>().call_on(profile, device::CALL, move |r| Cmd::ApplyButtons(buttons, base, r))
+    })
+    .await
+}
+
+/// DPI light of the mouse; a null field stays as it is.
+#[tauri::command]
+async fn apply_light(dev: Dev<'_>, light: Light, base: Option<Light>, profile: Option<u8>) -> Result<device::State, String> {
+    let h = dev.inner().clone();
+    blocking(move || h.call_on(profile, device::CALL, move |r| Cmd::ApplyLight(light, base, r))).await
+}
+
+/// Switch the mouse to onboard profile 1..n; everything is read again. `confirmed`: the user agreed, on a mouse where
+/// switching may write over the other profile's settings.
+#[tauri::command]
+async fn set_profile(dev: Dev<'_>, profile: u8, confirmed: Option<bool>) -> Result<device::State, String> {
+    let h = dev.inner().clone();
+    let st = h.snapshot();
+    if !profile_switch_ok(st.caps.as_ref(), st.profile, profile, confirmed == Some(true)) {
+        return Err("Pindah profil di mouse ini mungkin menimpa setting profil tujuan. Setujui dulu.".into());
+    }
+    blocking(move || h.call(move |r| Cmd::SetProfile(profile, r))).await
+}
+
+fn profile_switch_ok(c: Option<&driver::Caps>, now: Option<u8>, to: u8, confirmed: bool) -> bool {
+    confirmed || now == Some(to) || !c.is_some_and(|c| c.onboard.profile_may_overwrite)
 }
 
 #[derive(Serialize)]
@@ -87,22 +123,33 @@ struct Profile<'a> {
     format: &'a str,
     version: u8,
     model: Option<String>,
+    /// Caps id: buttons and light only fit the same mouse model.
+    driver: String,
     settings: Settings,
+    /// `settings.rate_idx` in Hz: the index alone depends on the driver's rate list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rate_hz: Option<u16>,
     buttons: [Button; 8],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    light: Option<Light>,
 }
 
 #[tauri::command]
 fn export_profile(app: AppHandle, dev: Dev) -> Result<String, String> {
     let st = dev.snapshot();
+    let driver = watch::driver_id(&st);
     let (Some(settings), Some(buttons)) = (st.settings, st.buttons) else {
         return Err("Belum ada data dari mouse untuk diekspor.".into());
     };
     let profile = Profile {
         format: "wispmouse-profile",
-        version: 1,
+        version: 2, // 1 could hold a stand-in button table of a mouse whose buttons were not read
         model: st.firmware.map(|f| f.model),
+        rate_hz: driver::rate_hz_of(&driver, settings.rate_idx),
+        driver,
         settings,
         buttons,
+        light: st.light,
     };
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
     let path = dir.join(format!("wispmouse-profile-{}.json", history::now()));
@@ -111,7 +158,7 @@ fn export_profile(app: AppHandle, dev: Dev) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct PrefsView {
     tray_shows: TrayShows,
     autostart: bool,
@@ -143,10 +190,15 @@ struct PrefsView {
     autoclick_running: bool,
     onboard: Option<prefs::Onboard>,
     macros: Vec<Option<prefs::Macro>>,
+    /// slots of the connected mouse that may be overwritten without asking (`Onboard::macro_readable`)
+    macro_slots_ok: Vec<u8>,
 }
 
 fn prefs_view(app: &AppHandle) -> PrefsView {
     let p = app.state::<Store>().get();
+    // the window only knows the macros of the mouse it shows
+    let macros = app.try_state::<Handle>().map_or_else(|| p.macros.clone(), |d| p.macros_of(&watch::driver_id(&d.snapshot())).to_vec());
+    let macro_slots_ok = p.slots_ok(&app.try_state::<Handle>().map_or_else(String::new, |d| watch::driver_id(&d.snapshot())));
     PrefsView {
         tray_shows: p.tray_shows,
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -177,7 +229,8 @@ fn prefs_view(app: &AppHandle) -> PrefsView {
         autoclick: p.autoclick,
         autoclick_running: autoclick::RUNNING.load(std::sync::atomic::Ordering::Relaxed),
         onboard: p.onboard,
-        macros: p.macros,
+        macros,
+        macro_slots_ok,
     }
 }
 
@@ -221,30 +274,32 @@ fn need(dev: &Handle, has: fn(&driver::Caps) -> bool) -> Result<(), String> {
 
 /// Macro slot used by the onboard autoclicker (the last of the 10).
 const ONBOARD_SLOT: u8 = 9;
-const DEFAULT_ACTIONS: [Button; 5] = [[0x20, 1, 0, 0], [0x20, 2, 0, 0], [0x20, 4, 0, 0], [0x20, 8, 0, 0], [0x20, 16, 0, 0]];
+const DEFAULT_ACTIONS: [Button; 8] = protocol::DEFAULT_BUTTONS;
+/// Saving macros: small pieces, each read back (and the first time a copy of what the mouse had).
+const MACRO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// Uploads every slot at once (the mouse only takes the whole pool): user macros in slots 1..9,
-/// the onboard autoclicker in slot 10. Saving one never wipes the other.
-fn upload_pool(dev: &Handle, macros: &[Option<prefs::Macro>], onboard: Option<&prefs::Onboard>) -> Result<(), String> {
-    let mut slots = vec![Vec::new(); protocol::MACRO_SLOTS];
-    for (i, m) in macros.iter().enumerate().take(ONBOARD_SLOT as usize) {
-        if let Some(m) = m {
-            slots[i] = m.events.clone();
-        }
+/// Every slot to send: the user macros, and the onboard autoclicker in slot 10 (Spirit: the mouse only takes the whole
+/// pool, so saving one never wipes the other). Only a mouse with that autoclicker gives up slot 10 for it.
+fn pool_slots(c: &driver::Caps, macros: &[Option<prefs::Macro>], onboard: Option<&prefs::Onboard>) -> Vec<Option<prefs::Macro>> {
+    let user = if c.onboard_autoclick { ONBOARD_SLOT } else { c.onboard.macro_slots };
+    let mut slots: Vec<_> = macros.iter().take(user as usize).cloned().collect();
+    if let Some(o) = onboard.filter(|_| c.onboard_autoclick) {
+        slots.resize(ONBOARD_SLOT as usize, None);
+        slots.push(Some(prefs::Macro { name: "Autoclicker".into(), events: protocol::autoclick_macro(o.click, o.period_ms) }));
     }
-    if let Some(o) = onboard {
-        slots[ONBOARD_SLOT as usize] = protocol::autoclick_macro(o.click, o.period_ms);
-    }
-    let (pool, used) = protocol::build_macro_pool(&slots)?;
-    let frames = protocol::req_macro_upload(&pool, used);
-    dev.call(move |r| Cmd::UploadMacro(frames, r))?;
+    slots
+}
+
+fn upload_pool(dev: &Handle, c: &driver::Caps, profile: Option<u8>, macros: &[Option<prefs::Macro>], onboard: Option<&prefs::Onboard>) -> Result<(), String> {
+    let slots = pool_slots(c, macros, onboard);
+    dev.call_on(profile, MACRO_TIMEOUT, move |r| Cmd::UploadMacro(slots, vec![], r))?;
     Ok(())
 }
 
 /// Buttons bound to a macro slot that is now empty go back to their default action.
-fn unbind_empty(buttons: &mut [Button; 8], filled: impl Fn(u8) -> bool) -> bool {
+fn unbind_empty(buttons: &mut [Button; 8], slots: &[usize], filled: impl Fn(u8) -> bool) -> bool {
     let mut changed = false;
-    for i in protocol::REMAPPABLE {
+    for &i in slots {
         if buttons[i][0] == 0x70 && !filled(buttons[i][1]) {
             buttons[i] = DEFAULT_ACTIONS[i];
             changed = true;
@@ -253,60 +308,205 @@ fn unbind_empty(buttons: &mut [Button; 8], filled: impl Fn(u8) -> bool) -> bool 
     changed
 }
 
-/// unbind_empty against the macros saved now, for button tables stored earlier (history, presets,
-/// per-app restore) that may point at a slot emptied since.
-fn unbind_unsaved(app: &AppHandle, buttons: &mut [Button; 8]) {
-    let p = app.state::<Store>().get();
-    unbind_empty(buttons, |s| s == ONBOARD_SLOT && p.onboard.is_some() || p.macros.get(s as usize).is_some_and(|m| m.is_some()));
+/// Who answers for overwriting macros of a mouse that cannot show what it holds (`Onboard::macro_readable`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Consent {
+    /// The window, which has not asked yet: refused, so that it can.
+    Ask,
+    /// The user said yes: remembered for those slots.
+    Given,
+    /// Preset, history, app rule: nobody to ask, so such a button stays as the mouse has it.
+    Auto,
 }
 
-/// Saves the 9 user macro slots to the mouse. Buttons bound to a slot that was emptied get their default back.
-#[tauri::command]
-async fn save_macros(app: AppHandle, macros: Vec<Option<prefs::Macro>>) -> Result<device::State, String> {
-    if macros.len() > ONBOARD_SLOT as usize {
-        return Err("maksimal 9 macro".into());
+impl Consent {
+    fn asked(confirmed: Option<bool>) -> Self {
+        if confirmed == Some(true) { Consent::Given } else { Consent::Ask }
+    }
+}
+
+/// Slots among `slots` whose old macro would be lost without the user having agreed. Where one save replaces the whole
+/// macro memory, that is every slot.
+fn unapproved(c: &driver::Caps, ok: &[u8], slots: &[u8]) -> Vec<u8> {
+    if c.onboard.macro_readable || slots.is_empty() {
+        return vec![];
+    }
+    let all: Vec<u8> = (0..c.onboard.macro_slots).collect();
+    let touched = if c.onboard.macro_whole_pool { &all } else { slots };
+    touched.iter().copied().filter(|s| !ok.contains(s)).collect()
+}
+
+/// Macro slots `new` plays on a button where `cur` does not.
+fn newly_played(new: &[Button; 8], cur: &[Button; 8]) -> Vec<u8> {
+    new.iter().zip(cur).filter(|(n, c)| n != c && n[0] == 0x70).map(|(n, _)| n[1]).collect()
+}
+
+/// Applies `how` to a button table that plays macros: the slots to remember as approved, and whether buttons were left
+/// as the mouse has them (`Consent::Auto`).
+fn consent(c: &driver::Caps, ok: &[u8], new: &mut [Button; 8], cur: &[Button; 8], how: Consent) -> Result<(Vec<u8>, bool), String> {
+    let missing = unapproved(c, ok, &newly_played(new, cur));
+    match how {
+        _ if missing.is_empty() => Ok((vec![], false)),
+        Consent::Given => Ok((missing, false)),
+        Consent::Ask => Err(overwrite_msg(&missing)),
+        Consent::Auto => {
+            for (n, cur) in new.iter_mut().zip(cur) {
+                if *n != *cur && n[0] == 0x70 && missing.contains(&n[1]) {
+                    *n = *cur;
+                }
+            }
+            Ok((vec![], true))
+        }
+    }
+}
+
+fn overwrite_msg(slots: &[u8]) -> String {
+    let list: Vec<String> = slots.iter().map(|s| (s + 1).to_string()).collect();
+    format!("Macro lama di slot {} tidak bisa dibaca atau dikembalikan. Setujui dulu untuk menimpanya.", list.join(", "))
+}
+
+/// Before a button table is written: consent for the macros it plays, then those macros into the mouse. True = some
+/// macro buttons were left as they are because nobody agreed to overwrite their slot.
+fn ready_macros(app: &AppHandle, profile: Option<u8>, buttons: &mut [Button; 8], how: Consent) -> Result<bool, String> {
+    let st = app.state::<Handle>().snapshot();
+    let (Some(c), Some(cur)) = (st.caps.filter(|c| c.macros), st.buttons) else { return Ok(false) };
+    let ok = app.state::<Store>().get().slots_ok(c.id);
+    let (approved, left) = consent(&c, &ok, buttons, &cur, how)?;
+    if !approved.is_empty() {
+        app.state::<Store>().update(|p| p.approve_slots(c.id, &approved));
+    }
+    send_macros(app, profile, buttons)?;
+    Ok(left)
+}
+
+/// A button newly bound to a saved macro: put that macro in the mouse first (only written when the slot holds something
+/// else). Not known is whether onboard profiles share the macro memory, so a slot is never trusted from memory.
+fn send_macros(app: &AppHandle, profile: Option<u8>, buttons: &[Button; 8]) -> Result<(), String> {
+    let dev = app.state::<Handle>().inner().clone();
+    let st = dev.snapshot();
+    let (Some(c), Some(cur)) = (st.caps.as_ref().filter(|c| c.macros && !c.onboard.macro_whole_pool), st.buttons) else { return Ok(()) };
+    let p = app.state::<Store>().get();
+    let slots = slots_to_send(p.macros_of(c.id), buttons, &cur);
+    if slots.iter().any(|m| m.is_some()) {
+        // a slot an unchanged button plays too is only replaced by saving the macros
+        let keep = buttons.iter().zip(&cur).filter(|(n, c)| n == c && n[0] == 0x70).map(|(n, _)| n[1]).collect();
+        dev.call_on(profile, MACRO_TIMEOUT, move |r| Cmd::UploadMacro(slots, keep, r))?;
+    }
+    Ok(())
+}
+
+/// The saved macros that `new` plays on a button where `cur` does not.
+fn slots_to_send(saved: &[Option<prefs::Macro>], new: &[Button; 8], cur: &[Button; 8]) -> Vec<Option<prefs::Macro>> {
+    let used = |s: usize| new.iter().zip(cur).any(|(n, c)| n != c && n[0] == 0x70 && n[1] as usize == s);
+    saved.iter().enumerate().map(|(s, m)| m.clone().filter(|_| used(s))).collect()
+}
+
+/// unbind_empty against the macros saved now, for button tables stored earlier (history, presets,
+/// per-app restore) that may point at a slot emptied since. Not for a mouse that keeps a slot until it is written
+/// again: there the saved macros it plays are sent first, and the driver refuses a slot without a macro.
+/// True = see `ready_macros`.
+fn unbind_unsaved(app: &AppHandle, profile: Option<u8>, buttons: &mut [Button; 8]) -> Result<bool, String> {
+    let st = app.state::<Handle>().snapshot();
+    let left = ready_macros(app, profile, buttons, Consent::Auto)?;
+    if let Some(c) = st.caps.as_ref().filter(|c| c.onboard.macro_whole_pool) {
+        let p = app.state::<Store>().get();
+        unbind_empty(buttons, &st.remappable(), |s| pool_has(c, p.macros_of(c.id), p.onboard.is_some(), s));
+    }
+    Ok(left)
+}
+
+/// Slot `s` holds a macro this app put there (slot 10 also the onboard autoclicker, on a mouse that has one).
+fn pool_has(c: &driver::Caps, saved: &[Option<prefs::Macro>], autoclicker: bool, s: u8) -> bool {
+    s == ONBOARD_SLOT && c.onboard_autoclick && autoclicker || saved.get(s as usize).is_some_and(|m| m.is_some())
+}
+
+/// The saved macros fit the mouse (slots, events, delays).
+fn check_macros(c: &driver::Onboard, macros: &[Option<prefs::Macro>]) -> Result<(), String> {
+    if macros.iter().skip(c.macro_slots as usize).any(|m| m.is_some()) {
+        return Err(format!("maksimal {} macro", c.macro_slots));
     }
     for m in macros.iter().flatten() {
-        if m.events.is_empty() || m.events.len() > protocol::MACRO_MAX_EVENTS {
-            return Err(format!("macro \"{}\" harus berisi 1–{} event", m.name, protocol::MACRO_MAX_EVENTS));
+        if !(c.macro_min_events as usize..=c.macro_max_events as usize).contains(&m.events.len()) {
+            return Err(format!("macro \"{}\" harus berisi {}–{} event", m.name, c.macro_min_events, c.macro_max_events));
+        }
+        if c.macro_keys_only && m.events.iter().any(|e| e.kind != protocol::MacroKind::Key) {
+            return Err(format!("macro \"{}\": mouse ini hanya bisa memutar tombol keyboard", m.name));
         }
         if !m.events.iter().all(protocol::macro_event_ok) {
             return Err(format!("macro \"{}\" berisi tombol yang tidak dikenal", m.name));
         }
+        if m.events.iter().any(|e| e.delay > c.macro_max_delay) {
+            return Err(format!("jeda di macro \"{}\" maksimal {} ms", m.name, c.macro_max_delay));
+        }
     }
+    Ok(())
+}
+
+/// Slots saving `macros` writes: the filled ones, or any (so all) where the whole memory is replaced.
+fn saved_slots(c: &driver::Caps, macros: &[Option<prefs::Macro>]) -> Vec<u8> {
+    (0..c.onboard.macro_slots).filter(|&s| c.onboard.macro_whole_pool || macros.get(s as usize).is_some_and(|m| m.is_some())).collect()
+}
+
+/// Saves the user macro slots to the mouse. `confirmed`: the user agreed to lose the old macros of a mouse that cannot
+/// show them. Buttons bound to a slot that was emptied get their default back.
+#[tauri::command]
+async fn save_macros(app: AppHandle, macros: Vec<Option<prefs::Macro>>, confirmed: Option<bool>) -> Result<device::State, String> {
     blocking(move || {
         let dev = app.state::<Handle>().inner().clone();
         need(&dev, |c| c.macros)?;
-        let Some(mut buttons) = dev.snapshot().buttons else { return Err("Belum ada data tombol dari mouse.".into()) };
-        let onboard = app.state::<Store>().get().onboard;
-        upload_pool(&dev, &macros, onboard.as_ref())?;
-        app.state::<Store>().update(|p| p.macros = macros.clone());
-        let filled = |s: u8| s == ONBOARD_SLOT && onboard.is_some() || macros.get(s as usize).is_some_and(|m| m.is_some());
-        if unbind_empty(&mut buttons, filled) {
-            return dev.call(move |r| Cmd::ApplyButtons(buttons, r));
+        let st = dev.snapshot();
+        let profile = st.profile;
+        let (Some(mut buttons), Some(c)) = (st.buttons, st.caps) else {
+            return Err("Belum ada data tombol dari mouse.".into());
+        };
+        check_macros(&c.onboard, &macros)?;
+        let old = app.state::<Store>().get();
+        let onboard = old.onboard.clone().filter(|_| c.onboard_autoclick);
+        let missing = unapproved(&c, &old.slots_ok(c.id), &saved_slots(&c, &macros));
+        if !missing.is_empty() {
+            if confirmed != Some(true) {
+                return Err(overwrite_msg(&missing));
+            }
+            app.state::<Store>().update(|p| p.approve_slots(c.id, &missing));
+        }
+        upload_pool(&dev, &c, profile, &macros, onboard.as_ref())?;
+        app.state::<Store>().update(|p| p.set_macros(c.id, macros.clone()));
+        let has = |v: &[Option<prefs::Macro>], s: u8| v.get(s as usize).is_some_and(|m| m.is_some());
+        // a slot this app never saved may hold a macro of the official app: its button stays, unless the pool was replaced
+        let filled = |s: u8| {
+            pool_has(&c, &macros, onboard.is_some(), s) || (!c.onboard.macro_whole_pool && !has(old.macros_of(c.id), s))
+        };
+        if unbind_empty(&mut buttons, c.onboard.remappable, filled) {
+            return dev.call_on(profile, device::CALL, move |r| Cmd::ApplyButtons(buttons, None, r));
         }
         Ok(dev.snapshot())
     })
     .await
 }
 
-/// Binds saved macro `slot` (0..8) to `button`: mode 0 = play `count` times, 2 = repeat while held, 3 = toggle.
+/// Binds saved macro `slot` to `button`: mode 0 = play `count` times, 2 = repeat while held, 3 = until pressed again,
+/// 4 = until any button (`Onboard::macro_modes`).
 #[tauri::command]
-async fn bind_macro(app: AppHandle, button: usize, slot: u8, mode: u8, count: u8) -> Result<device::State, String> {
-    let saved = app.state::<Store>().get().macros.get(slot as usize).is_some_and(|m| m.is_some());
-    if !saved || slot >= ONBOARD_SLOT {
-        return Err("Simpan macro ke mouse dulu sebelum dipasang.".into());
-    }
-    let action = protocol::macro_binding(slot, mode, count);
-    if !protocol::REMAPPABLE.contains(&button) || !protocol::action_allowed(&action) {
-        return Err("pengaturan tombol macro tidak valid".into());
-    }
+async fn bind_macro(app: AppHandle, button: usize, slot: u8, mode: u8, count: u8, confirmed: Option<bool>) -> Result<device::State, String> {
     blocking(move || {
         let dev = app.state::<Handle>().inner().clone();
         need(&dev, |c| c.macros)?;
-        let Some(mut buttons) = dev.snapshot().buttons else { return Err("Belum ada data tombol dari mouse.".into()) };
+        let st = dev.snapshot();
+        let profile = st.profile;
+        let slots = st.remappable();
+        let Some(c) = st.caps else { return Err("Mouse tidak terhubung.".into()) };
+        let saved = app.state::<Store>().get().macros_of(c.id).get(slot as usize).is_some_and(|m| m.is_some());
+        if !saved || slot >= c.onboard.macro_slots {
+            return Err("Simpan macro ke mouse dulu sebelum dipasang.".into());
+        }
+        let action = protocol::macro_binding(slot, mode, count);
+        if !slots.contains(&button) || !c.onboard.macro_modes.contains(&mode) || action[2] > c.onboard.macro_max_count {
+            return Err("pengaturan tombol macro tidak valid".into());
+        }
+        let Some(mut buttons) = st.buttons else { return Err("Belum ada data tombol dari mouse.".into()) };
         buttons[button] = action;
-        dev.call(move |r| Cmd::ApplyButtons(buttons, r))
+        ready_macros(&app, profile, &mut buttons, Consent::asked(confirmed))?;
+        dev.call_on(profile, device::CALL, move |r| Cmd::ApplyButtons(buttons, None, r))
     })
     .await
 }
@@ -321,9 +521,10 @@ async fn onboard_autoclick(app: AppHandle, button: usize, click: u8, period_ms: 
     blocking(move || {
         let dev = app.state::<Handle>().inner().clone();
         need(&dev, |c| c.onboard_autoclick)?;
-        let Some(mut buttons) = dev.snapshot().buttons else { return Err("Belum ada data tombol dari mouse.".into()) };
+        let st = dev.snapshot();
+        let (Some(mut buttons), Some(c)) = (st.buttons, st.caps) else { return Err("Belum ada data tombol dari mouse.".into()) };
         let cfg = prefs::Onboard { button, click, period_ms, hold };
-        upload_pool(&dev, &app.state::<Store>().get().macros, Some(&cfg))?;
+        upload_pool(&dev, &c, None, &app.state::<Store>().get().macros, Some(&cfg))?;
         // only one button carries the autoclicker: any other binding to slot 10 goes back to its default
         for i in protocol::REMAPPABLE {
             if buttons[i][0] == 0x70 && buttons[i][1] == ONBOARD_SLOT {
@@ -332,7 +533,7 @@ async fn onboard_autoclick(app: AppHandle, button: usize, click: u8, period_ms: 
         }
         let mode = if hold { protocol::MACRO_MODE_HOLD } else { protocol::MACRO_MODE_TOGGLE };
         buttons[button] = protocol::macro_binding(ONBOARD_SLOT, mode, 1);
-        let st = dev.call(move |r| Cmd::ApplyButtons(buttons, r))?;
+        let st = dev.call(move |r| Cmd::ApplyButtons(buttons, None, r))?;
         app.state::<Store>().update(|p| p.onboard = Some(cfg));
         Ok(st)
     })
@@ -351,7 +552,7 @@ async fn onboard_remove(app: AppHandle) -> Result<device::State, String> {
                 buttons[i] = DEFAULT_ACTIONS[i];
             }
         }
-        let st = dev.call(move |r| Cmd::ApplyButtons(buttons, r))?;
+        let st = dev.call(move |r| Cmd::ApplyButtons(buttons, None, r))?;
         app.state::<Store>().update(|p| p.onboard = None);
         Ok(st)
     })
@@ -374,7 +575,7 @@ async fn reset_mouse(app: AppHandle) -> Result<device::State, String> {
         }
         // one command, so one history entry: the worker records what the mouse had before it (Event::Wrote). Two
         // commands also stored the in-between state (factory settings with the old buttons).
-        let st = dev.call(move |r| Cmd::ApplyAll(protocol::DEFAULT_SETTINGS, protocol::DEFAULT_BUTTONS, Some(r)))?;
+        let st = dev.call(move |r| Cmd::ApplyAll(protocol::DEFAULT_SETTINGS, protocol::DEFAULT_BUTTONS, None, Some(r)))?;
         app.state::<Store>().update(|p| p.onboard = None);
         Ok(st)
     })
@@ -392,10 +593,16 @@ fn reset_app(app: AppHandle) -> PrefsView {
             presets: keep.presets,
             rules: keep.rules,
             macros: keep.macros,
+            macros_by: keep.macros_by,
+            macro_slots_ok: keep.macro_slots_ok,
             onboard: keep.onboard,
             saver_restore: keep.saver_restore,
             rule_restore: keep.rule_restore,
             rule_restore_driver: keep.rule_restore_driver,
+            rule_restore_light: keep.rule_restore_light,
+            rule_restore_profile: keep.rule_restore_profile,
+            rule_restore_own: keep.rule_restore_own,
+            rule_restore_hz: keep.rule_restore_hz,
             autostart_initialized: keep.autostart_initialized,
             lang: keep.lang, // the window resets the language itself
             ..d
@@ -418,8 +625,21 @@ fn apply_prefs_runtime(app: &AppHandle) {
 }
 
 /// Prefs that describe this PC / this mouse, not the user's taste: never exported or imported.
-const LOCAL_PREFS: [&str; 7] =
-    ["macros", "onboard", "saver_restore", "rule_restore", "rule_restore_driver", "autostart_initialized", "weekly_shown"];
+const LOCAL_PREFS: [&str; 13] = [
+    "macros",
+    "macros_by",
+    "macro_slots_ok",
+    "onboard",
+    "saver_restore",
+    "rule_restore",
+    "rule_restore_driver",
+    "rule_restore_light",
+    "rule_restore_profile",
+    "rule_restore_own",
+    "rule_restore_hz",
+    "autostart_initialized",
+    "weekly_shown",
+];
 
 /// Settings > App > back up: app settings (popups, notifications, presets, app rules, autoclicker, ...) plus the
 /// window's own look & sound settings, to a JSON file in Downloads. Not the mouse (that is "Export" on the Mouse tab).
@@ -455,7 +675,8 @@ fn import_app_settings(app: AppHandle, json: String) -> Result<serde_json::Value
             o.insert(k.clone(), v.clone());
         }
     }
-    let new: prefs::Prefs = serde_json::from_value(merged).map_err(|_| "Isi file pengaturan app tidak valid.".to_string())?;
+    let mut new: prefs::Prefs = serde_json::from_value(merged).map_err(|_| "Isi file pengaturan app tidak valid.".to_string())?;
+    new.update_loaded();
     new.autoclick.validate()?;
     let [hi, lo] = new.low_at;
     let ok = (5..=50).contains(&hi)
@@ -551,9 +772,16 @@ async fn undo_restore(app: AppHandle, index: usize) -> Result<device::State, Str
         let mut snap = app.state::<undo::Undo>().get(index).ok_or("Riwayat tidak ditemukan.")?;
         let dev = app.state::<Handle>().inner().clone();
         // an entry from another mouse model: this mouse keeps its own extras and buttons
-        watch::fit_to_mouse(&snap.driver, &dev.snapshot(), &mut snap.settings, &mut snap.buttons)?;
-        unbind_unsaved(&app, &mut snap.buttons);
-        dev.call(move |r| Cmd::ApplyAll(snap.settings, snap.buttons, Some(r)))
+        let st = dev.snapshot();
+        watch::fit_to_mouse(&snap.driver, snap.rate_hz, snap.own_buttons, &st, &mut snap.settings, &mut snap.buttons, &mut snap.light)?;
+        // each onboard profile has its own values: never put one profile's back into another
+        if let (Some(p), true) = (snap.profile, watch::driver_id(&st) == snap.driver && st.profile != snap.profile) {
+            return Err(format!("Riwayat ini dari profil {p}. Pindah ke profil {p} dulu."));
+        }
+        if unbind_unsaved(&app, st.profile, &mut snap.buttons)? {
+            watch::popup(&app, watch::macros_left());
+        }
+        dev.call_on(st.profile, device::CALL, move |r| Cmd::ApplyAll(snap.settings, snap.buttons, snap.light, Some(r)))
     })
     .await
 }
@@ -733,11 +961,14 @@ fn save_preset(app: AppHandle, name: String) -> Result<PrefsView, String> {
     }
     let st = app.state::<Handle>().snapshot();
     let driver = watch::driver_id(&st);
+    let light = st.light;
     let (Some(settings), Some(buttons)) = (st.settings, st.buttons) else {
         return Err("Belum ada data dari mouse.".into());
     };
     app.state::<Store>().update(|p| {
-        let preset = Preset { name: name.clone(), settings, buttons, driver };
+        let buttons = driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), buttons);
+        let rate_hz = driver::rate_hz_of(&driver, settings.rate_idx);
+        let preset = Preset { name: name.clone(), settings, buttons, driver, light, own_buttons: true, rate_hz };
         match p.presets.iter_mut().find(|x| x.name == name) {
             Some(x) => *x = preset,
             None => p.presets.push(preset),
@@ -854,14 +1085,20 @@ fn migrate_from_spirit_tray() -> bool {
 }
 
 fn main() {
+    // `--dell-guard <pid> <marker>`: the Dell button guard (no window, tray, single instance or prefs), then quits
+    if driver::dell::guard_main() {
+        return;
+    }
     let had_old_autostart = migrate_from_spirit_tray();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_settings(app)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_ARG])))
         .invoke_handler(tauri::generate_handler![
             get_state,
             supported_mice,
             refresh,
+            save_to_mouse,
             apply_settings,
             apply_buttons,
             export_profile,
@@ -897,6 +1134,8 @@ fn main() {
             pick_position,
             onboard_autoclick,
             onboard_remove,
+            apply_light,
+            set_profile,
             save_macros,
             bind_macro,
             cursor::cursor_state,
@@ -905,10 +1144,13 @@ fn main() {
             cursor::cursor_delete,
             cursor::cursor_apply,
             cursor::cursor_reset,
-            cursor::cursor_size
+            cursor::cursor_size,
+            update::update_ready,
+            update::update_install
         ])
         .setup(move |app| {
             let dir = app.path().app_config_dir()?;
+            let _ = driver::CONFIG_DIR.set(dir.clone());
             let store = Store::load(dir.join("prefs.json"));
             if !store.get().autostart_initialized || had_old_autostart {
                 // first run, or the old "Spirit Tray" started with Windows: the new name does now
@@ -954,6 +1196,7 @@ fn main() {
             let observer = Mutex::new(watch::Observer::default());
             // diagnostics: SPIRIT_TRAY_LOG=<file> appends every state change as one JSON line
             let log = std::env::var_os("SPIRIT_TRAY_LOG");
+            let shown = Mutex::new(String::new());
             let dev = device::spawn(move |st, ev| {
                 if let Some(path) = &log {
                     use std::io::Write;
@@ -964,8 +1207,8 @@ fn main() {
                 if let (true, Some(b)) = (st.connected && st.responding, &st.battery) {
                     h.state::<History>().record(b.percent, st.charging(), &watch::driver_id(st));
                 }
-                if let device::Event::Wrote(s, b) = &ev {
-                    h.state::<undo::Undo>().push(s.clone(), *b, &watch::driver_id(st));
+                if let device::Event::Wrote(s, b, l, p) = &ev {
+                    h.state::<undo::Undo>().push(s.clone(), driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), *b), l.clone(), *p, &watch::driver_id(st));
                 }
                 if let Some(dpi) = st.settings.as_ref().and_then(stats::known_dpi) {
                     stats::DPI.store(dpi, std::sync::atomic::Ordering::Relaxed);
@@ -973,17 +1216,26 @@ fn main() {
                 let mut o = observer.lock().unwrap();
                 let p = h.state::<Store>().get();
                 (o.low, o.full_at) = (p.low_at, p.full_at);
+                if matches!(ev, device::Event::Reread) {
+                    o.skip_settings(st);
+                }
                 if let Some(msg) = o.on_state(st) {
                     watch::popup(&h, msg);
                 }
                 watch::saver(&h, st);
                 tray::refresh(&h, st);
                 let _ = h.emit("state", st);
+                // another mouse: the window's macro list is that mouse's own
+                let id = watch::driver_id(st);
+                if std::mem::replace(&mut *shown.lock().unwrap(), id.clone()) != id {
+                    let _ = h.emit("prefs", prefs_view(&h));
+                }
                 if let device::Event::DpiButton(stage) = ev {
                     let _ = h.emit("dpi-button", stage);
                 }
             });
             app.manage(dev);
+            update::start(app.handle().clone());
             watch::start_app_rules(app.handle().clone());
             watch::start_reminder(app.handle().clone());
 
@@ -1001,4 +1253,118 @@ fn main() {
         RunEvent::Exit => app.state::<Arc<stats::Stats>>().save(),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod macro_tests {
+    use super::*;
+    use driver::{Caps, Onboard};
+
+    const PLAY: fn(u8) -> Button = |slot| [0x70, slot, 1, 0];
+
+    fn caps(readable: bool, whole: bool) -> Caps {
+        let o = driver::spirit::CAPS.onboard.clone();
+        Caps { id: "x", onboard_autoclick: false, onboard: Onboard { macro_slots: 10, macro_readable: readable, macro_whole_pool: whole, ..o }, ..driver::spirit::CAPS.clone() }
+    }
+    fn mac(name: &str) -> Option<prefs::Macro> {
+        Some(prefs::Macro { name: name.into(), events: protocol::autoclick_macro(1, 20) })
+    }
+    fn with(slots: &[(usize, u8)]) -> [Button; 8] {
+        let mut b = DEFAULT_ACTIONS;
+        for &(i, s) in slots {
+            b[i] = PLAY(s);
+        }
+        b
+    }
+
+    /// The tenth macro goes to a mouse without the onboard autoclicker; the Spirit keeps slot 10 for it.
+    #[test]
+    fn tenth_slot() {
+        let macros: Vec<_> = (0..10).map(|i| mac(&i.to_string())).collect();
+        let ac = prefs::Onboard { button: 3, click: 1, period_ms: 50, hold: true };
+        let other = caps(false, true);
+        let names = |v: Vec<Option<prefs::Macro>>| v.into_iter().map(|m| m.map(|m| m.name)).collect::<Vec<_>>();
+        let all: Vec<_> = (0..10).map(|i| Some(i.to_string())).collect();
+        assert_eq!(names(pool_slots(&other, &macros, Some(&ac))), all);
+        let spirit = &driver::spirit::CAPS;
+        let mut want = all.clone();
+        want[9] = Some("Autoclicker".into());
+        assert_eq!(names(pool_slots(spirit, &macros, Some(&ac))), want);
+        assert_eq!(pool_slots(spirit, &macros, None).len(), 9);
+        // a saved Spirit autoclicker does not fill slot 10 of another mouse
+        assert!(pool_has(spirit, &[], true, 9) && !pool_has(&other, &[], true, 9) && pool_has(&other, &macros, false, 9));
+    }
+
+    /// Saving: asks for the filled slots, or for all where the whole memory is replaced.
+    #[test]
+    fn consent_when_saving() {
+        let macros = vec![None, mac("a"), None, mac("b")];
+        let one = caps(false, false);
+        assert_eq!(unapproved(&one, &[], &saved_slots(&one, &macros)), [1, 3]);
+        assert_eq!(unapproved(&one, &[1], &saved_slots(&one, &macros)), [3]);
+        assert!(unapproved(&one, &[1, 3], &saved_slots(&one, &macros)).is_empty());
+        let whole = caps(false, true);
+        assert_eq!(unapproved(&whole, &[], &saved_slots(&whole, &[])).len(), 10);
+        let readable = caps(true, false);
+        assert!(unapproved(&readable, &[], &saved_slots(&readable, &macros)).is_empty());
+        assert_eq!(overwrite_msg(&[1, 3]), "Macro lama di slot 2, 4 tidak bisa dibaca atau dikembalikan. Setujui dulu untuk menimpanya.");
+    }
+
+    /// Binding from the window: refused until the user agreed; then those slots are remembered.
+    #[test]
+    fn consent_when_binding() {
+        let c = caps(false, false);
+        let cur = with(&[(2, 5)]);
+        let mut new = with(&[(2, 5), (3, 1)]);
+        let want = new;
+        assert!(consent(&c, &[], &mut new, &cur, Consent::Ask).unwrap_err().contains("slot 2 "));
+        assert_eq!(consent(&c, &[], &mut new, &cur, Consent::Given), Ok((vec![1], false)));
+        assert_eq!(consent(&c, &[1], &mut new, &cur, Consent::Ask), Ok((vec![], false)));
+        assert_eq!(new, want);
+        let mut p = prefs::Prefs::default();
+        p.approve_slots("x", &[1]);
+        p.approve_slots("x", &[0, 1]);
+        assert_eq!((p.slots_ok("x"), p.slots_ok("y")), (vec![0, 1], vec![]));
+        assert_eq!(p.slots_ok("spirit").len(), 10, "the Spirit never asked");
+    }
+
+    /// Preset, history, app rule: nobody to ask, so that button stays and the rest goes through.
+    #[test]
+    fn consent_on_its_own() {
+        let c = caps(false, false);
+        let cur = DEFAULT_ACTIONS;
+        let mut new = with(&[(3, 1), (4, 2)]);
+        new[1] = [0x30, 0xE9, 0, 0];
+        assert_eq!(consent(&c, &[2], &mut new, &cur, Consent::Auto), Ok((vec![], true)));
+        assert_eq!(new, { let mut b = with(&[(4, 2)]); b[1] = [0x30, 0xE9, 0, 0]; b });
+        // a mouse whose macros can be read: unchanged
+        let mut new = with(&[(3, 1)]);
+        assert_eq!(consent(&caps(true, false), &[], &mut new, &cur, Consent::Auto), Ok((vec![], false)));
+        assert_eq!(new, with(&[(3, 1)]));
+    }
+
+    #[test]
+    fn risky_profile_switch_needs_a_yes() {
+        let mut c = caps(true, false);
+        assert!(profile_switch_ok(Some(&c), Some(1), 2, false));
+        c.onboard.profile_may_overwrite = true;
+        assert!(!profile_switch_ok(Some(&c), Some(1), 2, false));
+        assert!(profile_switch_ok(Some(&c), Some(1), 2, true) && profile_switch_ok(Some(&c), Some(2), 2, false));
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    /// The Dell guard (`wispmouse.exe --dell-guard ..`) returns before anything else runs: no Tauri, single instance,
+    /// autostart, tray or prefs. A normal start (as this test run) is not the guard.
+    #[test]
+    fn dell_guard_runs_before_the_app() {
+        assert!(!crate::driver::dell::guard_main());
+        let src = include_str!("main.rs");
+        let body = &src[src.find("\nfn main() {").unwrap()..];
+        let guard = body.find("driver::dell::guard_main()").unwrap();
+        for later in ["migrate_from_spirit_tray()", "tauri::Builder", "single_instance", "autostart"] {
+            assert!(body.find(later).unwrap() > guard, "{later}");
+        }
+    }
 }

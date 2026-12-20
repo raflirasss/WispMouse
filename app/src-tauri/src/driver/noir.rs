@@ -12,9 +12,11 @@
 //!     (setMouseConfigData). The configurator always writes this whole frame, built from its last read.
 //!   - battery `55 30 A5 0B 2E 01 01 01`, reply `AA 30`: level 8, charging 9. Version `55 03`, reply digits 23..25.
 //!   - the mouse reports a DPI-button press as `AA FA` with [8] = 0x10, stage [9], rate code [10].
+//!   - buttons `55 08 A5 0B 2C` / `55 09 A5 22 2C 00 00 00` + 10 records of 4 bytes at 8 (getMouseKeys / setMouseKeys),
+//!     macros `55 0D` in chunks of 56 and the commit `55 10 A5 22 00 00 00 05` (setMacro). No checksum on the buttons.
 //!   Wispmouse changes only what the E1/S1 page offers: DPI of the active stages, active stage, polling (only
-//!   over 2.4 GHz: the page shows a fixed "1000" over the cable) and scroll direction. LOD, debounce, sleep,
-//!   lights and the rest go back exactly as read. Never buttons (0x08/0x09), macros, lights (0x21) or pairing.
+//!   over 2.4 GHz: the page shows a fixed "1000" over the cable), scroll direction, buttons and macros. LOD, debounce,
+//!   sleep, lights and the rest go back exactly as read. Never lights (0x21: the page has no control for them) or pairing.
 //! - Noir M2, M2 Pro, M2 Mg ([`NoirDetected`], `noir-other`, detected only): their own VID/PIDs, protocols not
 //!   proven yet. Nothing is opened or sent.
 //!
@@ -25,10 +27,11 @@
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use super::{check_settings, Caps, Connect, Ctx, Driver, Limits};
+use super::{check_settings, ButtonAction, Caps, Connect, Ctx, Driver, Limits, Onboard, CONFIG_DIR, RAW_BUTTON};
 use crate::device::Event;
 use crate::hid;
-use crate::protocol::{Battery, Firmware, Settings};
+use crate::prefs::Macro;
+use crate::protocol::{self, Battery, Button, Firmware, MacroEvent, MacroKind, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD};
 
 const MODE_DONGLE: &str = "2.4 GHz";
 const MODE_CABLE: &str = "Kabel USB";
@@ -50,6 +53,10 @@ const LEN: usize = 64;
 pub type Frame = [u8; LEN];
 
 const FW: u8 = 0x03;
+const RD_BTN: u8 = 0x08;
+const WR_BTN: u8 = 0x09;
+const MACRO_WR: u8 = 0x0D;
+const MACRO_COMMIT: u8 = 0x10;
 const RD_SET: u8 = 0x0E;
 const WR_SET: u8 = 0x0F;
 const BATTERY: u8 = 0x30;
@@ -80,10 +87,98 @@ const RATES: &[u16] = &[125, 250, 500, 1000];
 /// readP gives up after 500 ms (`Promise.race(.., setTimeout(.., 500))`).
 const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
 const READ_TRIES: usize = 2;
+/// Pause between a write and its read-back.
+const WRITE_PAUSE: Duration = Duration::from_millis(100);
 const MAX_DRAIN: usize = 64;
 
 /// (product-name needle, model name): the configurator's model list (`id` / `displayName`).
 const MODELS: &[(&str, &str)] = &[("NOIR E1", "Noir E1"), ("NOIR S1", "Noir S1")];
+
+// ---------- buttons and macros ----------
+
+const BUTTONS: usize = 6;
+type Records = [Button; BUTTONS];
+/// `DefaultProfile.mouseKeys`: left, right, middle, back, forward, DPI. The page shows these for a blank record.
+const STOCK: Records = [DEFAULT_BUTTONS[0], DEFAULT_BUTTONS[1], DEFAULT_BUTTONS[2], DEFAULT_BUTTONS[3], DEFAULT_BUTTONS[4], DPI_CYCLE];
+/// Records 7..10 of every setMouseKeys frame.
+const BTN_TAIL: [Button; 4] = [[0x21, 0x38, 1, 0], [0x21, 0x38, 0xFF, 0], [0x21, 0xAA, 0, 0], [0x21, 0x61, 0, 0]];
+const BTN_HEAD: [u8; 8] = [0x55, WR_BTN, 0xA5, 0x22, 0x2C, 0, 0, 0];
+const DPI_BUTTON: usize = 5;
+const DPI_CYCLE: Button = [0x21, 0x55, 0, 0];
+/// The page's other name for it ("dpiSwitch").
+const DPI_SWITCH: Button = [0xF0, 1, 3, 0];
+/// "forbidden" (type 32, code 0); Wispmouse's code is all zeros, which this mouse uses for a blank record.
+const DISABLED: Button = [0x20, 0, 0, 0];
+
+/// Wispmouse play mode: until any button is pressed (compx_keys::MACRO_MODE_ANY).
+const MACRO_MODE_ANY: u8 = 4;
+/// (Wispmouse mode, wire `type`): onceMacro 0, cycleWhileHolding 2, loopOtherKeysPressed 3. "Until the same key" (4) is
+/// offered only from firmware 2.0.0 (`hasMacroType4`), newer than any E1/S1 firmware the page knows (1.5.0).
+const MACRO_MODES: [(u8, u8); 3] = [(MACRO_MODE_COUNT, 0), (MACRO_MODE_HOLD, 2), (MACRO_MODE_ANY, 3)];
+/// The page makes up to 32 macros; Wispmouse keeps ten per mouse.
+const MACRO_SLOTS: usize = protocol::MACRO_SLOTS;
+const MACRO_EVENTS: usize = protocol::MACRO_MAX_EVENTS;
+/// The page's longest delay.
+const MACRO_DELAY: u16 = 16000;
+const MACRO_CHUNK: usize = 56;
+/// Directory (32 offsets) and the empty macro; events start here.
+const MACRO_START: usize = 68;
+/// setMacro's offset is `2048 * t + ..` with t always 0: one bank. The page checks no size, we stay inside the bank.
+const MACRO_BANK: usize = 2048;
+const MACRO_END: [u8; 8] = [0x55, MACRO_COMMIT, 0xA5, 0x22, 0, 0, 0, 5];
+
+const fn action(group: &'static str, label: &'static str, code: Button) -> ButtonAction {
+    ButtonAction { group, label, code }
+}
+
+// The page's key lists (chunk 515 module 5608, "systemKey" and "Other"), in Wispmouse codes. Its keyboard keys and
+// shortcuts are built by the window (`keyboard_ok`).
+static ACTIONS: [ButtonAction; 31] = [
+    action("Mouse", "Klik kiri", [0x20, 1, 0, 0]),
+    action("Mouse", "Klik kanan", [0x20, 2, 0, 0]),
+    action("Mouse", "Klik tengah", [0x20, 4, 0, 0]),
+    action("Mouse", "Back", [0x20, 8, 0, 0]),
+    action("Mouse", "Forward", [0x20, 16, 0, 0]),
+    action("Mouse", "Scroll atas", [0x21, 0x38, 1, 0]),
+    action("Mouse", "Scroll bawah", [0x21, 0x38, 0xFF, 0]),
+    action("Mouse", "Nonaktif", [0, 0, 0, 0]),
+    action("DPI", "Ganti stage DPI", DPI_CYCLE),
+    action("DPI", "DPI +", [0xF0, 1, 1, 0]),
+    action("DPI", "DPI −", [0xF0, 1, 2, 0]),
+    action("Media", "Pemutar media", [0x30, 0x83, 1, 0]),
+    action("Media", "Play / Pause", [0x30, 0xCD, 0, 0]),
+    action("Media", "Lagu berikutnya", [0x30, 0xB5, 0, 0]),
+    action("Media", "Lagu sebelumnya", [0x30, 0xB6, 0, 0]),
+    action("Media", "Stop", [0x30, 0xB7, 0, 0]),
+    action("Media", "Mute", [0x30, 0xE2, 0, 0]),
+    action("Media", "Volume +", [0x30, 0xE9, 0, 0]),
+    action("Media", "Volume −", [0x30, 0xEA, 0, 0]),
+    action("Media", "Email", [0x30, 0x8A, 1, 0]),
+    action("Media", "Kalkulator", [0x30, 0x92, 1, 0]),
+    action("Media", "Komputer Saya", [0x30, 0x94, 1, 0]),
+    action("Media", "Browser: cari", [0x30, 0x21, 2, 0]),
+    action("Media", "Browser: beranda", [0x30, 0x23, 2, 0]),
+    action("Media", "Browser: kembali", [0x30, 0x24, 2, 0]),
+    action("Media", "Browser: maju", [0x30, 0x25, 2, 0]),
+    action("Media", "Browser: berhenti", [0x30, 0x26, 2, 0]),
+    action("Media", "Browser: muat ulang", [0x30, 0x27, 2, 0]),
+    action("Media", "Browser: favorit", [0x30, 0x2A, 2, 0]),
+    action("Media", "Kecerahan layar +", [0x30, 0x6F, 0, 0]),
+    action("Media", "Kecerahan layar −", [0x30, 0x70, 0, 0]),
+];
+
+const ONBOARD: Onboard = Onboard {
+    // left is locked by the page (`leftBtnNoChange`); the DPI button is the S1's only (`patch_buttons`)
+    remappable: &[1, 2, 3, 4, DPI_BUTTON],
+    button_actions: &ACTIONS,
+    macro_slots: MACRO_SLOTS as u8,
+    macro_max_events: MACRO_EVENTS as u8,
+    macro_max_delay: MACRO_DELAY,
+    macro_modes: &[MACRO_MODES[0].0, MACRO_MODES[1].0, MACRO_MODES[2].0],
+    macro_max_count: 1,
+    macro_whole_pool: true,
+    ..super::NO_ONBOARD
+};
 
 pub static CAPS_YJX: Caps = Caps {
     id: "noir-yjx",
@@ -101,12 +196,13 @@ pub static CAPS_YJX: Caps = Caps {
     dpi_ranges: &[],
     max_stages: STAGES as u8,
     scroll_reverse: true,
-    buttons: false,
-    macros: false,
+    buttons: true,
+    macros: true,
     onboard_autoclick: false,
     battery: true,
     extras: &[],
     reset: false,
+    onboard: ONBOARD,
     // the official configurator is a web page: no process to watch
     official_app: None,
     official_msg: "App resmi mouse sedang terbuka",
@@ -139,6 +235,152 @@ pub fn req_battery() -> Frame {
 /// getVersionInfo: `e[1]=85, e[2]=3`.
 pub fn req_firmware() -> Frame {
     frame(&[0x55, FW])
+}
+
+/// getMouseKeys: `e[1..=10] = 85,8,165,11,44,0,0,0,0,0`.
+pub fn req_buttons() -> Frame {
+    frame(&[0x55, RD_BTN, 0xA5, 0x0B, 0x2C])
+}
+
+/// setMouseKeys: the six records and four constant ones.
+fn req_write_buttons(b: &Records) -> Frame {
+    let mut f = frame(&BTN_HEAD);
+    f[8..32].copy_from_slice(b.as_flattened());
+    f[32..48].copy_from_slice(BTN_TAIL.as_flattened());
+    f
+}
+
+fn record(f: &[u8], i: usize) -> Button {
+    std::array::from_fn(|k| f[8 + 4 * i + k])
+}
+
+/// The six records of a getMouseKeys reply. Like the page, type 0 or 255 is a blank record: the stock button. A reply
+/// with nothing in it is no table.
+fn button_records(r: &[u8]) -> Result<Records, String> {
+    if r.len() != LEN || r[0] != 0xAA || r[1] != RD_BTN {
+        return Err("bukan balasan tombol".into());
+    }
+    if r[8..32].iter().all(|&b| b == 0) {
+        return Err("mouse belum mengirim tombol (tabel kosong)".into());
+    }
+    Ok(std::array::from_fn(|i| if [0, 0xFF].contains(&r[8 + 4 * i]) { STOCK[i] } else { record(r, i) }))
+}
+
+/// A key of the page's keyboard list, alone or with Ctrl 1, Shift 2, Alt 4, Win 8 as in its shortcuts.
+fn keyboard_ok(mods: u8, key: u8) -> bool {
+    mods <= 0x0F && matches!(key, 4..=49 | 51..=69 | 71..=99 | 224..=231)
+}
+
+/// This mouse's record for a Wispmouse button code; None when the page has no such choice.
+fn encode_button(b: Button) -> Option<Button> {
+    match b {
+        [0x70, slot, 1, mode] if (slot as usize) < MACRO_SLOTS => MACRO_MODES.iter().find(|m| m.0 == mode).map(|m| [0x70, slot, 0, m.1]),
+        [0x10, mods, key, 0] => keyboard_ok(mods, key).then_some(b),
+        [0, 0, 0, 0] => Some(DISABLED),
+        _ => ACTIONS.iter().any(|a| a.code == b).then_some(b),
+    }
+}
+
+/// Wispmouse code of record `r`; one the app cannot name is `[RAW_BUTTON, first three bytes]`.
+fn decode_button(r: Button) -> Button {
+    let code = match r {
+        DPI_SWITCH => return DPI_CYCLE,
+        DISABLED => [0; 4],
+        [0x70, slot, 0, wire] => [0x70, slot, 1, MACRO_MODES.iter().find(|m| m.1 == wire).map_or(0xFF, |m| m.0)],
+        r => r,
+    };
+    if encode_button(code) == Some(r) {
+        code
+    } else {
+        [RAW_BUTTON, r[0], r[1], r[2]]
+    }
+}
+
+/// The records in the window's eight slots; the wheel has none here, so it shows the stock ones.
+fn shown_buttons(b: &Records) -> [Button; 8] {
+    std::array::from_fn(|i| b.get(i).map_or(DEFAULT_BUTTONS[i], |r| decode_button(*r)))
+}
+
+/// `cur` (as read) with the buttons of `new` that differ; every other record stays byte for byte. `dpi_button`: the page
+/// lets the user change it (S1; the E1's `keysLayout` has five buttons).
+fn patch_buttons(cur: &Records, new: &[Button; 8], dpi_button: bool) -> Result<Records, String> {
+    let shown = shown_buttons(cur);
+    let mut out = *cur;
+    for i in (0..8).filter(|&i| new[i] != shown[i] && new[i] != super::UNKNOWN_BUTTON) {
+        if i == DPI_BUTTON && !dpi_button {
+            return Err("Tombol DPI Noir E1 tidak bisa diatur, sama seperti di app resminya.".into());
+        }
+        if !ONBOARD.remappable.contains(&i) {
+            return Err(format!("tombol {} tidak boleh diubah", i + 1));
+        }
+        out[i] = encode_button(new[i]).ok_or_else(|| format!("aksi tombol {} tidak dikenal", i + 1))?;
+    }
+    Ok(out)
+}
+
+/// `f` writes the table read last with only remappable buttons changed, each to a choice of the page.
+fn buttons_write_ok(old: &Records, f: &Frame) -> bool {
+    let new: Records = std::array::from_fn(|i| record(f, i));
+    *f == req_write_buttons(&new)
+        && (0..BUTTONS).all(|i| new[i] == old[i] || ONBOARD.remappable.contains(&i) && decode_button(new[i])[0] != RAW_BUTTON)
+}
+
+/// One event as setMacro writes it: delay u16 (0 becomes 2), kind 1 modifier / 2 key / 3 mouse | down 0x40 | last 0x80,
+/// code (a modifier as its bit).
+fn macro_event(e: &MacroEvent, last: bool) -> Option<[u8; 4]> {
+    let (kind, code) = match e.kind {
+        MacroKind::Key if (224..=231).contains(&e.code) => (1, 1 << (e.code & 15)),
+        // the usages of the page's key table (`Vd`)
+        MacroKind::Key if matches!(e.code, 4..=49 | 51..=99 | 101 | 103..=115 | 117 | 135 | 137 | 168..=170) => (2, e.code),
+        MacroKind::Mouse if [1, 2, 4, 8, 16].contains(&e.code) => (3, e.code),
+        _ => return None,
+    };
+    let [lo, hi] = if e.delay == 0 { 2 } else { e.delay }.to_le_bytes();
+    (e.delay <= MACRO_DELAY).then_some([lo, hi, kind | (e.down as u8) << 6 | (last as u8) << 7, code])
+}
+
+/// setMacro's memory image: 32 offsets, the empty macro at 64 (`00 00 80 00`), the events. Every one of the ten slots
+/// is in the list, an empty one as a macro without actions.
+fn macro_pool(slots: &[Vec<MacroEvent>]) -> Result<Vec<u8>, String> {
+    if slots.len() > MACRO_SLOTS {
+        return Err(format!("maksimal {MACRO_SLOTS} slot macro"));
+    }
+    let mut pool = vec![0u8; MACRO_START];
+    pool[66] = 0x80;
+    for slot in 0..MACRO_SLOTS {
+        let ev = slots.get(slot).map_or(&[][..], |v| v);
+        if ev.len() > MACRO_EVENTS {
+            return Err(format!("macro {} punya {} event, maksimal {MACRO_EVENTS}", slot + 1, ev.len()));
+        }
+        let at = if ev.is_empty() { 64 } else { pool.len() as u16 };
+        pool[2 * slot..2 * slot + 2].copy_from_slice(&at.to_le_bytes());
+        for (i, e) in ev.iter().enumerate() {
+            let b = macro_event(e, i + 1 == ev.len()).ok_or_else(|| format!("macro {} berisi tombol atau jeda yang tidak didukung mouse ini", slot + 1))?;
+            pool.extend_from_slice(&b);
+        }
+    }
+    if pool.len() > MACRO_BANK {
+        return Err("memori macro penuh".into());
+    }
+    Ok(pool)
+}
+
+/// setMacro: `55 0D 00 ck len offLo offHi 00 data`, ck = sum from `len` on, then the commit.
+fn req_macros(pool: &[u8]) -> Vec<Frame> {
+    let mut out = Vec::new();
+    for (i, c) in pool.chunks(MACRO_CHUNK).enumerate() {
+        let off = (i * MACRO_CHUNK).to_le_bytes();
+        let mut f = frame(&[0x55, MACRO_WR, 0, 0, c.len() as u8, off[0], off[1], 0]);
+        f[8..8 + c.len()].copy_from_slice(c);
+        f[3] = macro_sum(&f);
+        out.push(f);
+    }
+    out.push(frame(&MACRO_END));
+    out
+}
+
+fn macro_sum(f: &Frame) -> u8 {
+    f[4..].iter().fold(0, |a, b| a.wrapping_add(*b))
 }
 
 /// The write frame setMouseConfigData builds from the config getMouseConfigInfo parsed out of `reply`, unchanged:
@@ -185,8 +427,21 @@ fn for_check(new: &Settings) -> Settings {
 
 /// The only frames sent to an E1 / S1.
 pub fn allowed(f: &Frame) -> bool {
-    if *f == req_settings() || *f == req_battery() || *f == req_firmware() {
+    if [req_settings(), req_battery(), req_firmware(), req_buttons(), frame(&MACRO_END)].contains(f) {
         return true;
+    }
+    if f[..8] == BTN_HEAD {
+        // the six records are checked against the table read before (`buttons_write_ok`)
+        return f[32..48] == *BTN_TAIL.as_flattened() && f[48..].iter().all(|&b| b == 0);
+    }
+    if f[..3] == [0x55, MACRO_WR, 0] {
+        let (len, off) = (f[4] as usize, u16::from_le_bytes([f[5], f[6]]) as usize);
+        return (1..=MACRO_CHUNK).contains(&len)
+            && off % MACRO_CHUNK == 0
+            && off + len <= MACRO_BANK
+            && f[3] == macro_sum(f)
+            && f[7] == 0
+            && f[8 + len..].iter().all(|&b| b == 0);
     }
     let head = [0x55, WR_SET, 0xAE, 0x0A, 0x2F, 0x01, 0x01, 0x01, 0x00];
     if f[..9] != head {
@@ -227,8 +482,8 @@ pub fn check_reply(r: &[u8]) -> Result<Frame, String> {
 
 /// Settings shown for a checked reply. A DPI the page could not set (outside 200..12000 by 50) is 0 = keep.
 pub fn parse(r: &Frame) -> Settings {
-    let mut dpi = [0u16; STAGES];
-    for (i, d) in dpi.iter_mut().enumerate() {
+    let mut dpi = [0u16; crate::protocol::STAGES];
+    for (i, d) in dpi.iter_mut().enumerate().take(STAGES) {
         let v = dpi_at(r, i);
         *d = if dpi_shown(v) { v } else { 0 };
     }
@@ -420,12 +675,18 @@ pub struct NoirYjx {
     present: (bool, bool),
     /// Last checked settings reply (a write must be it with only the user fields changed).
     last: Option<Frame>,
+    /// Button table as read last (a button write must be it with only remappable buttons changed).
+    last_buttons: Option<Records>,
+    /// This mouse's original settings and buttons are saved (`backup`).
+    saved: bool,
     /// DPI button press not handled yet: (stage, rate code).
     notified: Option<(u8, u8)>,
     /// Battery reading the mouse sent on its own (`AA 30` or the D0 note), not handled yet.
     bat_note: Option<Battery>,
     /// The last D0 battery note said "charging" (dock: the polled `AA 30` may not say so).
     dock_charging: bool,
+    #[cfg(test)]
+    sim: Option<tests::Sim>,
 }
 
 impl NoirYjx {
@@ -449,6 +710,13 @@ impl NoirYjx {
     /// Sends one whitelisted frame (stale input drained first).
     fn send(&mut self, f: &Frame) -> Result<(), String> {
         write_ok(self.last.as_ref(), f)?;
+        if f[1] == WR_BTN && !self.last_buttons.is_some_and(|old| buttons_write_ok(&old, f)) {
+            return Err("tabel tombol tidak cocok dengan bacaan terakhir".into());
+        }
+        #[cfg(test)]
+        if let Some(sim) = self.sim.as_mut() {
+            return sim.take(f);
+        }
         let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
         let mut buf = [0u8; LEN + 1];
         let mut seen = Vec::new();
@@ -468,6 +736,15 @@ impl NoirYjx {
     /// Sends `f` and waits for `AA <cmd>`; notifications never count as the reply.
     fn request(&mut self, f: &Frame, wait: Duration) -> Result<Vec<u8>, String> {
         self.send(f)?;
+        self.reply(f[1], wait)
+    }
+
+    /// Waits for `AA <cmd>`.
+    fn reply(&mut self, cmd: u8, wait: Duration) -> Result<Vec<u8>, String> {
+        #[cfg(test)]
+        if let Some(sim) = self.sim.as_mut() {
+            return sim.reply.take().filter(|r| r[1] == cmd).map(|r| r.to_vec()).ok_or("mouse tidak merespon".into());
+        }
         let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
         let mut buf = [0u8; LEN + 1];
         let mut seen = Vec::new();
@@ -483,7 +760,7 @@ impl NoirYjx {
                 }
             };
             let r = strip(&buf[..n]);
-            if r.len() >= 2 && r[0] == 0xAA && r[1] == f[1] && r[1] != NOTIFY {
+            if r.len() >= 2 && r[0] == 0xAA && r[1] == cmd && r[1] != NOTIFY {
                 out = Ok(r.to_vec());
                 break;
             }
@@ -514,10 +791,57 @@ impl NoirYjx {
         Err(last)
     }
 
+    fn read_buttons(&mut self) -> Result<Records, String> {
+        let mut last = String::new();
+        for attempt in 0..READ_TRIES {
+            if attempt > 0 {
+                sleep(Duration::from_millis(120));
+            }
+            match self.request(&req_buttons(), REPLY_TIMEOUT).and_then(|r| button_records(&r)) {
+                Ok(b) => {
+                    self.last_buttons = Some(b);
+                    return Ok(b);
+                }
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    /// setMouseKeys and the table read back. `old`: the table as read before this change.
+    fn write_buttons(&mut self, old: &Records, new: &Records) -> Result<Records, String> {
+        self.last_buttons = Some(*old);
+        self.send(&req_write_buttons(new))?;
+        sleep(WRITE_PAUSE);
+        self.read_buttons().map_err(|e| format!("read-back tombol gagal: {e}"))
+    }
+
+    /// Saves the settings and the button table before Wispmouse changes a button for the first time since the mouse was
+    /// opened. No file, no write. The macro memory has no proven read, so there is no copy of it.
+    fn backup(&mut self, settings: &Frame, buttons: &Records) -> Result<(), String> {
+        if self.saved {
+            return Ok(());
+        }
+        let dir = CONFIG_DIR.get().map(|d| d.join("mouse-backup"));
+        #[cfg(test)]
+        let dir = self.sim.as_ref().map(|s| s.dir.clone()).or(dir);
+        let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02X}")).collect::<String>();
+        let data = serde_json::json!({ "settings": hex(settings), "buttons-1": hex(buttons.as_flattened()) });
+        super::yjx::save_copy(dir, CAPS_YJX.id, "x", data)?;
+        self.saved = true;
+        Ok(())
+    }
+
     /// Over the cable the page shows only the stored rate (no choice): the window gets just that one.
+    /// The E1 has no DPI button to change.
     fn limits(&self, set: &Settings) -> Option<Limits> {
-        let hz = *RATES.get((set.rate_idx as usize).checked_sub(1)?)?;
-        (!self.dongle).then(|| Limits { rates_hz: Some(vec![hz]), ..Default::default() })
+        let hz = (set.rate_idx as usize).checked_sub(1).and_then(|i| RATES.get(i));
+        let l = Limits {
+            rates_hz: hz.filter(|_| !self.dongle).map(|&hz| vec![hz]),
+            remappable: (self.model == MODELS[0].1).then(|| vec![1, 2, 3, 4]),
+            ..Default::default()
+        };
+        (l != Limits::default()).then_some(l)
     }
 
     fn show(&self, cx: &Ctx, set: Settings) {
@@ -621,6 +945,8 @@ impl Driver for NoirYjx {
     fn release(&mut self) {
         self.dev = None;
         self.last = None;
+        self.last_buttons = None;
+        self.saved = false;
         self.notified = None;
         self.bat_note = None;
         self.dock_charging = false;
@@ -635,6 +961,8 @@ impl Driver for NoirYjx {
         let bat = self.battery(cx, REPLY_TIMEOUT);
         let set = self.read_settings(READ_TRIES);
         let version = self.request(&req_firmware(), REPLY_TIMEOUT).ok().and_then(|r| parse_version(&r));
+        // a silent mouse is not asked again; an unanswered read keeps the buttons shown
+        let buttons = if set.is_ok() { self.read_buttons().ok() } else { None };
         let model = self.model.to_string();
         let receiver = if self.dongle { MODE_DONGLE.to_string() } else { String::new() };
         let fw = Firmware { name: model.clone(), receiver, mouse: version.unwrap_or_default(), model, max_dpi: DPI_MAX };
@@ -649,6 +977,9 @@ impl Driver for NoirYjx {
             s.firmware = Some(fw);
             if bat.is_some() {
                 s.battery = bat;
+            }
+            if let Some(b) = &buttons {
+                s.buttons = Some(shown_buttons(b));
             }
         });
         self.emit_stage(cx);
@@ -700,7 +1031,7 @@ impl Driver for NoirYjx {
             self.drop_device(cx, format!("koneksi terputus: {e}"));
             return Err(format!("tulis setting gagal: {e}"));
         }
-        sleep(Duration::from_millis(100));
+        sleep(WRITE_PAUSE);
         let (after_raw, after) = self.read_settings(READ_TRIES).map_err(|e| format!("read-back gagal: {e}"))?;
         let ok = base_write(&after_raw) == want;
         self.show(cx, after);
@@ -710,6 +1041,51 @@ impl Driver for NoirYjx {
         } else {
             Err("read-back tidak cocok dengan yang ditulis".into())
         }
+    }
+
+    /// setMouseKeys on a fresh read, then a read-back. When that is not what was written, the old table goes back.
+    fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+        let (settings, _) = self.read_settings(READ_TRIES).map_err(|e| format!("baca setting gagal: {e}"))?;
+        let cur = self.read_buttons().map_err(|e| format!("baca tombol gagal: {e}"))?;
+        let want = patch_buttons(&cur, &new, self.model == MODELS[1].1)?;
+        let mut now = Some(cur);
+        let mut res = Ok(());
+        if want != cur {
+            self.backup(&settings, &cur)?;
+            match self.write_buttons(&cur, &want) {
+                Ok(after) if after == want => now = Some(after),
+                first => {
+                    now = self.write_buttons(&cur, &cur).ok().or(first.as_ref().ok().copied());
+                    res = Err(first.err().unwrap_or("read-back tidak cocok dengan yang ditulis".into()));
+                }
+            }
+        }
+        cx.update(|s| {
+            if let Some(b) = &now {
+                s.buttons = Some(shown_buttons(b));
+            }
+            s.error = None;
+        });
+        self.emit_stage(cx);
+        res
+    }
+
+    /// setMacro: the whole memory in chunks, then the commit. Like the page, each frame waits for an answer at most
+    /// 500 ms and goes on without one. Nothing can be read back; a settings read after it shows the mouse still listens.
+    fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
+        let slots: Vec<_> = slots.iter().map(|m| m.as_ref().map(|m| m.events.clone()).unwrap_or_default()).collect();
+        let frames = req_macros(&macro_pool(&slots)?);
+        self.read_settings(READ_TRIES).map_err(|e| format!("baca setting gagal: {e}"))?;
+        for f in frames {
+            if let Err(e) = self.send(&f) {
+                self.drop_device(cx, format!("koneksi terputus: {e}"));
+                return Err(format!("upload macro: {e}"));
+            }
+            let _ = self.reply(f[1], REPLY_TIMEOUT);
+        }
+        let r = self.read_settings(READ_TRIES);
+        self.emit_stage(cx);
+        r.map(|_| ()).map_err(|e| format!("macro mungkin belum tersimpan, simpan lagi: {e}"))
     }
 }
 
@@ -761,6 +1137,7 @@ pub static CAPS_OTHER: Caps = Caps {
     battery: false,
     extras: &[],
     reset: false,
+    onboard: super::NO_ONBOARD,
     official_app: None,
     official_msg: "App resmi mouse sedang terbuka",
     // nothing is ever sent, so the official apps need no guard
@@ -906,7 +1283,7 @@ mod tests {
         let r = check_reply(&bytes(REPLY)).unwrap();
         let s = parse(&r);
         assert_eq!((s.rate_idx, s.dpi_count, s.active_stage, s.scroll_reversed, s.debounce_ms), (3, 6, 2, false, 8));
-        assert_eq!(s.dpi, [800, 1600, 2400, 3200, 5000, 12000]);
+        assert_eq!(s.dpi, crate::protocol::stages([800, 1600, 2400, 3200, 5000, 12000]));
         // not a settings reply / placeholder blocks the configurator replaces by defaults
         let mut bad = bytes(REPLY);
         bad[1] = 0x30;
@@ -956,10 +1333,12 @@ mod tests {
         assert!(allowed(&req_settings()) && allowed(&req_battery()) && allowed(&req_firmware()));
         let r = check_reply(&bytes(REPLY)).unwrap();
         assert!(allowed(&base_write(&r)));
-        // never: buttons, macros, lights, anything else (configurator frames with other commands)
+        // never: lights, malformed frames, anything else (configurator frames with other commands)
         for head in [
-            &[0x55, 0x08, 0xA5, 0x0B, 0x2C][..],             // getMouseKeys
-            &[0x55, 0x09, 0xA5, 0x22, 0x2C, 0, 0, 0, 0, 0x20][..], // setMouseKeys
+            &[0x55, 0x08, 0xA5, 0x0B, 0x2C, 1][..],
+            &[0x55, 0x09, 0xA5, 0x22, 0x2C, 0, 0, 0, 0, 0x20][..], // setMouseKeys without its constant records
+            &[0x55, 0x10, 0xA5, 0x22][..],                   // the Spirit's macro commit
+            &[0x55, 0x0D, 0x00, 0x00, 0x04][..],             // macro chunk with a wrong check byte
             &[0x55, 0x21, 0x00, 0x00, 0x03][..],             // setLightMode
             &[0x55, 0x0E, 0xA5, 0x0B, 0x30, 0x01, 0x01, 0x02][..],
             &[0x55, 0x03, 0x01][..],
@@ -1036,6 +1415,10 @@ mod tests {
         let mut y = NoirYjx::default();
         assert_eq!(y.limits(&s).and_then(|l| l.rates_hz), Some(vec![500]));
         y.dongle = true;
+        assert_eq!(y.limits(&s), None);
+        y.model = MODELS[0].1;
+        assert_eq!(y.limits(&s).and_then(|l| l.remappable), Some(vec![1, 2, 3, 4]), "E1: no DPI button");
+        y.model = MODELS[1].1;
         assert_eq!(y.limits(&s), None);
         // check_settings accepts what parse shows
         check_settings(&CAPS_YJX, DPI_MAX, &s, &s).unwrap();
@@ -1207,6 +1590,226 @@ mod tests {
         assert_eq!(pick(&[(0x2023, 0xF038), (0x2023, 0xF036)]).map(|m| m.pid), Some(0xF036));
         assert_eq!(pick(&[(0x04F3, 0x026F)]).map(|m| m.name), Some("Noir M2"));
         assert!(pick(&[(0x2023, 0xF035)]).is_none());
+    }
+
+    /// A Noir E1 / S1 in memory.
+    pub struct Sim {
+        settings: Frame,
+        buttons: [Button; 10],
+        pub reply: Option<Frame>,
+        pub dir: std::path::PathBuf,
+        writes: Vec<Frame>,
+        /// The next button write is stored wrong.
+        garble: bool,
+        /// Stops answering after this many writes.
+        writes_left: usize,
+    }
+
+    impl Sim {
+        pub fn take(&mut self, f: &Frame) -> Result<(), String> {
+            self.reply = None;
+            let write = [WR_SET, WR_BTN, MACRO_WR, MACRO_COMMIT].contains(&f[1]);
+            if write {
+                self.writes.push(*f);
+                self.writes_left = self.writes_left.saturating_sub(1);
+            }
+            if self.writes_left == 0 {
+                return Ok(());
+            }
+            match f[1] {
+                RD_SET => self.reply = Some(self.settings),
+                RD_BTN => {
+                    let mut r = frame(&[0xAA, RD_BTN, 0xA5, 0x0B, 0x2C]);
+                    r[8..48].copy_from_slice(self.buttons.as_flattened());
+                    self.reply = Some(r);
+                }
+                WR_BTN => {
+                    self.buttons = std::array::from_fn(|i| record(f, i));
+                    if std::mem::take(&mut self.garble) {
+                        self.buttons[2] = [1, 2, 3, 4];
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+    }
+
+    fn sim(model: &'static str) -> (NoirYjx, Ctx) {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("wisp-noir-{}-{n}", std::process::id()));
+        let mut buttons = [[0u8; 4]; 10];
+        buttons[..6].copy_from_slice(&STOCK);
+        buttons[4] = [0xFF; 4]; // blank from the factory
+        let s = Sim { settings: bytes(REPLY), buttons, reply: None, dir, writes: vec![], garble: false, writes_left: usize::MAX };
+        let mut y = NoirYjx { model, dongle: true, sim: Some(s), ..Default::default() };
+        let cx = Ctx { shared: Default::default(), on_event: Box::new(|_, _| {}) };
+        y.read_all(&cx);
+        (y, cx)
+    }
+
+    /// setMouseKeys' frame, computed with a transcription of the configurator's function.
+    #[test]
+    fn button_frames_match_official() {
+        assert_eq!(hex(&req_buttons()), "55 08 A5 0B 2C");
+        let mut b = DEFAULT_BUTTONS;
+        (b[1], b[2], b[3], b[4]) = ([0x70, 9, 1, MACRO_MODE_ANY], [0; 4], [0x10, 3, 41, 0], [0x30, 0xE9, 0, 0]);
+        let want = patch_buttons(&STOCK, &b, false).unwrap();
+        let f = req_write_buttons(&want);
+        assert_eq!(
+            hex(&f),
+            "55 09 A5 22 2C 00 00 00 20 01 00 00 70 09 00 03 20 00 00 00 10 03 29 00 30 E9 00 00 21 55 00 00 21 38 01 00 21 38 FF 00 21 AA 00 00 21 61"
+        );
+        assert!(allowed(&f) && buttons_write_ok(&STOCK, &f));
+        assert_eq!(shown_buttons(&want), b);
+        for k in [32, 40, 48, 63] {
+            let mut bad = f;
+            bad[k] ^= 1;
+            assert!(!allowed(&bad), "{k}");
+        }
+        // left never changes, and no record the page cannot make
+        for (i, v) in [(0, [0x20, 2, 0, 0]), (3, [0x20, 3, 0, 0]), (3, [0x70, 0, 0, 4]), (3, [0x10, 0, 70, 0])] {
+            let mut x = STOCK;
+            x[i] = v;
+            assert!(!buttons_write_ok(&STOCK, &req_write_buttons(&x)), "{v:02X?}");
+        }
+    }
+
+    #[test]
+    fn button_codes() {
+        for a in &ACTIONS {
+            let r = encode_button(a.code).unwrap();
+            assert_ne!(r[0], 0, "type 0 is a blank record");
+            assert_eq!(decode_button(r), a.code, "{}", a.label);
+        }
+        for (mode, wire) in [(0, 0), (2, 2), (4, 3)] {
+            assert_eq!(encode_button([0x70, 2, 1, mode]), Some([0x70, 2, 0, wire]));
+            assert_eq!(decode_button([0x70, 2, 0, wire]), [0x70, 2, 1, mode]);
+        }
+        for bad in [[0x70, 2, 1, 3], [0x70, 10, 1, 0], [0x70, 2, 2, 0], [RAW_BUTTON, 1, 2, 3], [0x10, 16, 4, 0], [0x10, 0, 50, 0]] {
+            assert_eq!(encode_button(bad), None, "{bad:02X?}");
+        }
+        assert_eq!(decode_button([0x70, 2, 0, 4]), [RAW_BUTTON, 0x70, 2, 0]);
+
+        // unknown records and "dpiSwitch" stay byte for byte, an unread entry is no change
+        let mut cur = STOCK;
+        (cur[2], cur[5]) = ([0x21, 0xAA, 0, 7], DPI_SWITCH);
+        let mut new = shown_buttons(&cur);
+        assert_eq!((new[2], new[5]), ([RAW_BUTTON, 0x21, 0xAA, 0], DPI_CYCLE));
+        new[1] = [0; 4];
+        new[3] = [RAW_BUTTON, 0xFF, 0xFF, 0xFF];
+        let want = patch_buttons(&cur, &new, true).unwrap();
+        assert_eq!(want, [cur[0], DISABLED, cur[2], cur[3], cur[4], cur[5]]);
+        for (i, b) in [(0, [0x20, 2, 0, 0]), (6, [0; 4]), (1, [RAW_BUTTON, 1, 2, 3])] {
+            let mut x = shown_buttons(&cur);
+            x[i] = b;
+            assert!(patch_buttons(&cur, &x, true).is_err(), "{i}");
+        }
+        // the DPI button: S1 only
+        let mut x = shown_buttons(&STOCK);
+        x[5] = [0xF0, 1, 1, 0];
+        assert!(patch_buttons(&STOCK, &x, false).is_err());
+        assert_eq!(patch_buttons(&STOCK, &x, true).unwrap()[5], [0xF0, 1, 1, 0]);
+
+        assert!(button_records(&frame(&[0xAA, RD_BTN])).is_err(), "empty table");
+        assert!(button_records(&bytes(REPLY)).is_err());
+    }
+
+    /// setMacro's frames, computed with a transcription of the configurator's function.
+    #[test]
+    fn macro_frames_match_official() {
+        let k = |code, down, delay| MacroEvent { kind: MacroKind::Key, code, down, delay };
+        let m = |code, down, delay| MacroEvent { kind: MacroKind::Mouse, code, down, delay };
+        let slots = [
+            vec![k(228, true, 0), k(4, true, 300), k(4, false, 16000), k(228, false, 7)],
+            vec![],
+            vec![m(1, true, 20), m(1, false, 30)],
+        ];
+        let f = req_macros(&macro_pool(&slots).unwrap());
+        assert_eq!(
+            f.iter().map(|f| hex(f)).collect::<Vec<_>>(),
+            [
+                "55 0D 00 D0 38 00 00 00 44 00 40 00 54 00 40 00 40 00 40 00 40 00 40 00 40 00 40",
+                "55 0D 00 F8 24 38 00 00 00 00 00 00 00 00 00 00 00 00 80 00 02 00 41 10 2C 01 42 04 80 3E 02 04 07 00 81 10 14 00 43 01 1E 00 83 01",
+                "55 10 A5 22 00 00 00 05",
+            ]
+        );
+        // the most that fits: 495 events
+        let long = |n: usize| (0..n).map(|i| k(29, i % 2 == 0, MACRO_DELAY)).collect::<Vec<_>>();
+        let mut big = vec![vec![]; 10];
+        (big[0], big[1], big[9]) = (long(200), long(200), long(95));
+        let f = req_macros(&macro_pool(&big).unwrap());
+        assert_eq!(f.len(), 38);
+        assert_eq!(&hex(&f[0])[..83], "55 0D 00 2D 38 00 00 00 44 00 64 03 40 00 40 00 40 00 40 00 40 00 40 00 40 00 84 06");
+        assert_eq!(hex(&f[36]), "55 0D 00 6F 20 E0 07 00 80 3E 02 1D 80 3E 42 1D 80 3E 02 1D 80 3E 42 1D 80 3E 02 1D 80 3E 42 1D 80 3E 02 1D 80 3E C2 1D");
+        assert!(f.iter().all(allowed));
+        big[9] = long(96);
+        assert!(macro_pool(&big).is_err(), "one event over the bank");
+        for bad in [vec![long(201)], vec![vec![]; 11], vec![vec![k(29, true, MACRO_DELAY + 1)]], vec![vec![k(50, true, 1)]], vec![vec![m(3, true, 1)]]] {
+            assert!(macro_pool(&bad).is_err());
+        }
+        // a chunk off the grid, past the bank, or with a wrong check byte
+        for (k, v) in [(5, 0x18), (6, 8), (3, 0)] {
+            let mut bad = f[0];
+            bad[k] = v;
+            if k != 3 {
+                bad[3] = 0;
+                bad[3] = macro_sum(&bad);
+            }
+            assert!(!allowed(&bad), "{k}");
+        }
+    }
+
+    #[test]
+    fn simulated_buttons() {
+        let (mut y, cx) = sim("Noir S1");
+        macro_rules! s { () => { y.sim.as_mut().unwrap() } }
+        macro_rules! cmds { () => { std::mem::take(&mut s!().writes).iter().map(|f| f[1]).collect::<Vec<u8>>() } }
+        let mut b = cx.state().buttons.unwrap();
+        assert_eq!(b, DEFAULT_BUTTONS);
+        y.apply_buttons(&cx, b).unwrap();
+        assert!(cmds!().is_empty(), "nothing to change, nothing written");
+        (b[3], b[5]) = ([0x70, 1, 1, MACRO_MODE_HOLD], [0xF0, 1, 2, 0]);
+        y.apply_buttons(&cx, b).unwrap();
+        assert_eq!((cmds!(), cx.state().buttons), (vec![WR_BTN], Some(b)));
+        assert_eq!(s!().buttons[3], [0x70, 1, 0, 2]);
+        // the original is on disk
+        let dir = s!().dir.clone();
+        let copies = || std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).collect::<Vec<_>>();
+        assert_eq!(copies().len(), 1);
+        let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&copies()[0]).unwrap()).unwrap();
+        assert_eq!((&j["data"]["buttons-1"].as_str().unwrap()[24..32], j["data"]["settings"].as_str().unwrap().len()), ("20080000", 128));
+        // stored wrong: the old table goes back
+        s!().garble = true;
+        let mut c = b;
+        c[1] = [0; 4];
+        assert!(y.apply_buttons(&cx, c).is_err());
+        assert_eq!((cmds!(), cx.state().buttons), (vec![WR_BTN, WR_BTN], Some(b)));
+        assert_eq!((s!().buttons[2], copies().len()), (STOCK[2], 1));
+        // without a read table nothing is sent
+        y.last_buttons = None;
+        assert!(y.send(&req_write_buttons(&STOCK)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let (mut y, cx) = sim("Noir E1");
+        assert!(y.apply_buttons(&cx, b).unwrap_err().contains("Tombol DPI"));
+        assert!(y.sim.as_ref().unwrap().writes.is_empty());
+    }
+
+    #[test]
+    fn simulated_macros() {
+        let (mut y, cx) = sim("Noir S1");
+        let events = (0..200).map(|i| MacroEvent { kind: MacroKind::Key, code: 4, down: i % 2 == 0, delay: 5 }).collect();
+        let mut slots = vec![None; 10];
+        slots[9] = Some(Macro { name: "Uji".into(), events });
+        y.upload_macro(&cx, &slots, &[]).unwrap();
+        let w = std::mem::take(&mut y.sim.as_mut().unwrap().writes);
+        assert_eq!((w.len(), w[16][1]), (17, MACRO_COMMIT)); // 868 bytes = 16 chunks
+        y.sim.as_mut().unwrap().writes_left = 3;
+        assert!(y.upload_macro(&cx, &slots, &[]).unwrap_err().contains("belum tersimpan"));
+        slots.push(None);
+        assert!(y.upload_macro(&cx, &slots, &[]).is_err());
     }
 
     /// No Noir id is claimed by another driver's caps, except the YJX PID guess (told apart by product name).

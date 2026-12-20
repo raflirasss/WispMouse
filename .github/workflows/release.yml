@@ -1,0 +1,54 @@
+# Release: push a version tag (git tag v0.2.0 && git push --tags) and GitHub builds the Windows installer,
+# signs the update with TAURI_SIGNING_PRIVATE_KEY and publishes it with latest.json on GitHub Releases.
+# Installed copies of Wispmouse find it there and update themselves (src-tauri/src/update.rs).
+# Ordinary commits and pushes build nothing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri -> target
+
+      # the tag is the version: v0.2.0 -> 0.2.0 in tauri.conf.json (what the updater compares)
+      - name: Set version from tag
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          node -e "const f='app/src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.version=process.argv[1];fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n')" "$v"
+
+      - run: npm ci
+        working-directory: app
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: ${{ github.ref_name }}
+          releaseName: Wispmouse ${{ github.ref_name }}
+          releaseBody: See the commits since the previous version.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

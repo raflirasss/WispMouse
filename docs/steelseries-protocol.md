@@ -3,7 +3,8 @@
 Label: **[TERBUKTI]** = tertulis di kode resmi SteelSeries GG. **[PEMBANDING]** = rivalcfg (open source, bukan resmi),
 cocok dengan GG. **[DUGAAN]** = belum ada bukti resmi, tidak dipakai untuk command.
 
-Belum ada satu byte pun dikirim ke mouse SteelSeries dari PC ini. Semua pekerjaan statis, 2026-12-15.
+Belum ada satu byte pun dikirim ke mouse SteelSeries dari PC ini. Semua pekerjaan statis: DPI, polling, baterai
+2026-12-15; tombol, lift-off, lampu, dan setting lain 2026-12-16 (installer yang sama, SHA-256 sama).
 
 ## Sumber
 
@@ -33,7 +34,8 @@ Semua unduhan dan hasil ekstraksi sudah dihapus dari scratchpad.
 ## Transport (Windows) [TERBUKTI S2]
 
 - VID `0x1038`. Interface konfigurasi: top-level collection usage page `0xFFC0`, usage `0x0001` (semua file mouse di
-  bawah). Event spontan (tombol DPI, baterai) datang di "sync interface" terpisah (`0xFFC1` / `0xFF00`), tidak dibuka.
+  bawah). Event spontan (tombol DPI, baterai) datang di "sync interface" terpisah (`0xFFC1` / `0xFF00`). Interface itu
+  dibuka hanya untuk didengar (lihat "State yang basi"); tidak ada yang dikirim ke sana.
 - Report ID 0, output report 64 byte data (`(chunk HIDIO 65 payload)` = 1 byte report ID + 64), sisa diisi nol.
 - Balasan dibaca sebagai input report di interface yang sama. Struct `incoming` GG selalu diawali `report_id` (0).
 - Nilai `uint16` di struct = little-endian (contoh balik: `arctis-9-tx` menukar byte sendiri untuk big-endian; rivalcfg
@@ -69,8 +71,35 @@ Mouse: Prime `182E`, Prime+ `182C`, Prime Rainbow Six `182A` (meng-include `prim
 - Sisa balasan lama dibuang tepat sebelum setiap frame dikirim (setelah jeda antar command), dan kalau sebuah baca
   baru berhasil pada percobaan ulang, balasan percobaan sebelumnya ditunggu dan dibuang (≤ 600 ms), supaya balasan `E1`
   yang terlambat tidak dibaca sebagai balasan `DD`.
-- Tidak dipakai: `save_to_flash` `59 00`, `fw_version_mouse` `90 00`, tombol `5A`/`DB`, onboard `read_onboard_settings`,
-  lampu, OLED, macro.
+- Tidak dipakai: `save_to_flash` `59 00`, `fw_version_mouse` `90 00`, onboard `read_onboard_settings`, wheel `5C`,
+  macro `5E`/`DE`, warna/efek lampu `60`/`62`/`11`, `lighting_enable` `6C`/`EC`, gambar OLED `64`.
+
+### Tombol Prime [TERBUKTI S2, posisi balasan: lihat catatan]
+
+| Command | Frame | Balasan |
+|---|---|---|
+| baca `read_button_mappings` | feature report 643 byte: `DB` | feature report: `00 record×6` |
+| tulis (`write_button_mappings`) | `5B record×5 30 00 00 00 00` | tidak ada |
+
+- Record = `function key1 key2 key3 key4` (lihat "Record tombol"). Record ke-6 = tombol DPI di bawah mouse; GG selalu
+  menulisnya sebagai CPI (`30`), jadi tidak bisa diubah dan whitelist menolak isi lain.
+- Catatan: struct balasan GG untuk `DB` tidak menyebut posisi byte. Baca feature lain di Prime (`83`) melewati 1 byte
+  report ID lalu langsung data, jadi driver hanya menerima tabel di posisi itu, dan hanya kalau ke-6 record memakai
+  function yang dikenal dan record ke-6 persis `30 00 00 00 00`. Kalau tidak cocok, tombol tampil tidak terbaca dan tidak
+  ada yang bisa ditulis. **Perlu dites di mouse asli.**
+- Wheel: hanya ada tulis (`5C`), tidak ada baca, jadi tidak dibuat.
+
+### Setting lain Prime [TERBUKTI S2]
+
+| Setting (key) | Model | Baca → balasan | Tulis | Nilai |
+|---|---|---|---|---|
+| Kecerahan lampu (`light`) | semua Prime | `DF` → `00 level u16` | `5F level u16` | 0..256 (ditawarkan 0/64/128/192/256) |
+| Lift-off kustom (`lod_custom`) | Prime+ | `EB` → `00 x` | `6B x` | 0/1 |
+| Lift-off distance (`lod`) | Prime+ | `E3` → `00 x` | `63 x` | 0..7 (GG: Low .. High) |
+| Kecerahan layar OLED (`oled`) | Prime+ | `E7` → `00 x` | `67 x` | 0..100 |
+
+Di GG slider lift-off mati selama "lift-off kustom" mati. Balasan Prime tidak menyebut command-nya, jadi sisa byte
+setelah nilai harus nol; kalau satu baca gagal, sisa balasan dibuang dulu (600 ms) sebelum baca berikutnya.
 
 ## Grup 2: Aerox 3 Wireless Gen 2 (`aerox_3_wireless_gen2_shared.edevice`) — baca + tulis + baterai
 
@@ -92,7 +121,65 @@ Kabel `1892` (mask 0x00), dongle `1890` (mask 0x40). Bluetooth tidak didukung.
 - Baterai: `send_battery_status` meneruskan `battery_value` sebagai persen dan `battery_status` sebagai `charging`.
   Driver: persen = byte 3, mengisi = byte 2 ≠ 0. Arti persis tiap nilai `battery_status` belum ada di S2 [DUGAAN kecil,
   hanya tampilan].
-- Tidak dipakai: `save_to_flash` `11 00`, Bluetooth pairing, firmware, tombol, lampu, akselerasi, angle snapping, dll.
+- Byte `lod` tiap stage: `0` = 1 mm, `1` = 2 mm (modul 25310 `lift_off_distance_in_mm: 0===x?1:2`). Driver menampilkan satu
+  nilai kalau semua stage yang dipakai sama, dan menulis nilai baru ke semua stage itu. Kalau berbeda tiap stage:
+  tampil "?" dan dibiarkan.
+- 4000 Hz: UI GG mematikan pilihan ini selama mode stabilitas wireless (`95` → `00 95 redundancy smoothing`) menyala.
+  Driver membaca `95` dulu dan menolak kalau redundancy ≠ 0. `15` (tulis) tidak dibuat: setting radio.
+- Tidak dipakai: `save_to_flash` `11 00`, `restore_factory_default` `91 05`, Bluetooth `3F`, pairing `3A`/`3B`, firmware,
+  serial `B0`, stabilitas wireless `15`, warna lampu langsung `21`/`22`.
+
+### Tombol Gen 2 [TERBUKTI S2, S4]
+
+Baca `AA` (tanpa mask) → `00 AA record×8`; tulis `2A|mask record×8` → `00 2A|mask err`. Urutan: tombol 1..6, scroll atas,
+scroll bawah (bawaan function `01 02 03 04 05 30 31 32`). Definisi menyebut macro `71` "not supported on this device".
+
+### Setting lain Gen 2 [TERBUKTI S2, rentang S4 modul 25310]
+
+Baca tanpa mask, tulis dengan mask. Satu command memuat beberapa field: driver membaca, mengganti field yang diubah saja,
+menulis, lalu membaca balik. Field di luar rentang GG = tampil "?" dan command-nya tidak ditulis.
+
+| Command | Baca → balasan | Tulis | Setting (key) |
+|---|---|---|---|
+| `lighting_settings` | `A3 00` → `00 A3 b idle smart 00 dim u32` | `23\|mask` + 8 byte yang sama | `light` 0..15 (idle = ceil(b/2), seperti GG), `light_smart` 0/1, `light_dim` 0..20 menit per 30 dtk (ms, 0 = mati) |
+| `high_efficiency_mode` | `A8` → `00 A8 mode rate timeout u32 auto limit` | `28\|mask` + 8 byte, tunggu 400 ms | `low_power` 0/1, `low_power_rate` 3/4/5 = 500/250/125 Hz, `sleep` 1..20 menit (ms), `low_power_auto` mati / 5..20 % |
+| `scroll_jump` | `96` → `00 96 on ms u16` | `16\|mask on ms` | `scroll_jump` mati / 100..1500 ms per 100 |
+| `angle_snapping` | `97 02` → `00 97 02 level u8` | `17\|mask 02 level u32 03 00 00 00` | `angle_snap` 0..10 |
+| `mouse_rotation` | `97 00` → `00 97 00 on derajat f32` | `17\|mask 00 on f32` | `angle_tune` −30..+30°, 0 = mati (GG menerima −180..180) |
+| `acceleration` | `97 01` → `00 97 01 on [speed u16, ×100 u16]×10` | `17\|mask 01 on` + 10 pasang | `accel` 0/1; kurva dibiarkan seperti di mouse, menyalakan ditolak kalau ada pengali 0 |
+
+Beberapa tooltip GG untuk fitur ini menulis "GG needs to be running": GG juga mengirimnya ke driver Windows-nya sendiri
+(`api-write SSE`), di samping frame HID di atas. Efek frame HID saja perlu dicek di mouse asli.
+
+## Jumlah stage DPI (Prime dan Gen 2) [TERBUKTI S2, S4]
+
+`count` 1..5 bisa diubah (`stages_editable`), frame-nya sama dengan tulis DPI. Stage yang baru dipakai tanpa nilai memakai DPI
+yang masih tersimpan di mouse, atau DPI stage terakhir kalau isinya tidak sah. Di Gen 2 lift-off-nya ikut stage terakhir.
+
+## Record tombol (`key_mapping`, sama untuk Prime dan Gen 2) [TERBUKTI S2, S4]
+
+`function u8, key_codes[4]`:
+
+| function | Arti | key_codes |
+|---|---|---|
+| `00` | nonaktif | nol |
+| `01..05` | klik kiri, kanan, tengah, tombol 4 (back), tombol 5 (forward) | diabaikan (GG membiarkan sisa lama) |
+| `30` | ganti stage DPI | diabaikan |
+| `31` / `32` | scroll atas / bawah | diabaikan |
+| `51` | keyboard | maksimal 3 modifier (`E0..E7`) lalu 1 tombol, sisanya nol |
+| `61` | media | `E2` mute, `B5` next, `CD` play/pause, `B6` prev, `E9` vol+, `EA` vol−, lalu nol |
+| `06..08`, `33`/`34` (tilt), `62` (META), `71` (macro, Prime) | dikenal GG, tidak ditawarkan untuk mouse ini | tampil "Kustom", dibiarkan |
+
+Sumber S4: modul 96747 (`sixButtonActions`), 76273 (media), 29262/86737 (keyboard, `NewerMaxKeyActionModifiers=3`), 25594
+(urutan tombol). Slot yang tidak diubah ditulis ulang byte per byte seperti dibaca. Sebelum tulisan pertama ke tombol atau
+setting lain, isi mouse disimpan ke `mouse-backup`; kalau baca balik tidak cocok, isi lama ditulis kembali.
+
+## Macro: tidak dibuat
+
+- Gen 2: definisinya menyatakan tidak didukung.
+- Prime: data 1280 byte (`5E` tulis, `DE` baca), tapi formatnya dibuat di dalam engine (`convert-onboard-macro-bindings`,
+  fungsi Go) dan `read_macro_data` di definisi Prime memakai `read-macro-data-chunk-specifiers` yang tidak pernah
+  didefinisikan untuk Prime. Baca tidak terbukti, jadi tidak ada cadangan dan baca balik yang bisa dipercaya.
 
 ## Grup 3: wireless lama — baterai saja (`aerox_3_wireless_shared`, `aerox_9_wireless_shared`, `prime_wireless_shared`)
 
@@ -131,38 +218,47 @@ Tidak ada command yang dikirim. Penyebab: tiap generasi punya struct sendiri dan
 (`read-op` / `write-op` = op dengan mask baca/tulis per file; nilainya harus dibaca per mouse sebelum dipakai.)
 
 Kandidat berikutnya (bukti sudah ada di S2, tinggal ditulis): Rival 3 (`1B`/`04`), Rival 3 Wireless, Rival 3 Wireless
-Gen 2 (`AC`), Sensei/Rival Pro (`read_batch_xy_resolution`, `read_batch_polling_and_report_rate`).
+Gen 2 (`AC`), Sensei/Rival Pro. Yang terakhir paling lengkap: `sensei_rival_pro_shared` punya perintah baca untuk DPI,
+polling, tombol, sleep, click response, akselerasi, scroll jump, motion sync, hemat daya, dan indikator LED.
 
 ## State yang basi (tombol DPI di mouse)
 
-Tombol DPI mengganti stage di mouse dan event-nya datang lewat sync interface (`0xFFC1`), yang tidak dibuka. Jadi
-`State.settings` bisa basi.
+- **Popup tombol DPI tepat waktu:** sync interface (`0xFFC1`) dibuka hanya untuk didengar. Report yang byte 1-nya
+  (setelah report ID 0) adalah command baca DPI / polling (Prime `E1`/`DD`, Gen 2 `AD`/`AB`, lewat dongle tanpa bit `0x40`)
+  langsung memicu baca ulang dengan frame baca yang terbukti. Isi report itu sendiri tidak diurai, karena formatnya
+  belum terbukti. Stage yang berubah = `Event::DpiButton` (popup). Report lain (baterai) diabaikan.
+- **Kalau interface itu tidak bisa dibuka** (atau firmware tidak mengirim report itu): stage yang diganti lewat tombol
+  DPI baru masuk State di baca ulang berkala (tiap 30 s), dan itu TANPA popup (`Event::Reread`), supaya tidak ada popup
+  yang terlambat. Belum dites di mouse asli, jadi popup tepat waktu belum terbukti.
+- Baca ulang berkala dan `fresh_settings` (sebelum perubahan satu field dari tray / battery saver / jendela) memakai
+  `Event::Reread`: tanpa popup, tidak masuk riwayat. Baca gagal = error, tidak ada yang ditulis.
+- Setiap apply membaca mouse dulu di apply yang sama dan hanya menulis field yang beda dari bacaan itu.
 
-- Perubahan satu field (stage / polling dari tray, battery saver: `Cmd::SetStage` / `Cmd::SetRate`) dimulai dari
-  `fresh_settings`: Prime dan Aerox 3 Wireless Gen 2 membaca mouse saat itu juga (frame baca yang sama: Prime `E1`/`DD`,
-  Gen 2 `AD`/`AB`), menaruh hasilnya di State bila beda, lalu worker mengubah satu field itu saja. Jadi stage yang
-  dipilih lewat tombol DPI tidak ditulis balik. Baca gagal = `None`, worker memakai State (bisa basi; diterima).
-  Model battery-only dan detect-only mengembalikan `None` tanpa mengirim apa pun.
-- Semua apply lain (Apply di jendela, preset / ApplyAll, undo, profil per-app dan pemulihannya, reset ke default)
-  mengirim target LENGKAP, dan target itu ditulis apa adanya. Tidak ada lagi penggabungan dengan snapshot State lama
-  (`merge` dihapus: target lengkap jadi hanya sebagian ditulis, dan refresh di latar bisa membuat snapshot lebih baru
-  dari permintaan).
-- Setiap apply tetap membaca mouse dulu (`cur`) di apply yang sama, lalu hanya menulis field yang berbeda dari bacaan
-  itu (`plan_prime` / `plan_gen2`). Read-back dibandingkan dengan permintaan yang sudah divalidasi
-  (`read_back_ok`: jumlah stage, stage aktif, polling, DPI tiap stage yang dipakai).
-- Baca ulang berkala tetap ada, paling sering tiap 30 s: Gen 2 lewat `refresh_model` (detak baterai worker, hanya
-  setelah baterai terbaca); Prime tidak punya baterai, jadi `read_battery`-nya menjalankan baca ulang itu lalu tetap
-  mengembalikan "tidak ada baterai". Baca gagal tidak mengubah apa-apa.
-- Akibat yang diterima: stage yang diganti lewat tombol DPI baru masuk State pada baca ulang berikutnya (atau saat
-  `fresh_settings` / apply berikutnya). `watch.rs` (`on_state`) menampilkan popup "Stage N" setiap kali
-  `State.settings.active_stage` berubah, jadi popup itu bisa baru muncul hingga 30 s (interval baca ulang) setelah
-  tombol ditekan.
+## Simpan permanen di mouse (beta) [TERBUKTI S2, GG 125.0.0]
+
+Tanpa ini perubahan berlaku sampai mouse mati / dicabut. GG sama: ia men-deploy dulu, lalu `standard_post_deploy`
+mengirim `save_to_flash` sekali kalau permintaannya membawa `saveToFlash`, lalu menunggu `post-deploy-sleep-length`.
+
+| Model | Frame (setelah report ID 0) | Balasan | Jeda |
+|---|---|---|---|
+| Prime, Prime+, Prime Neo Noir, Prime Rainbow Six (`prime_base`) | `59 00` | tidak ada | 200 ms |
+| Aerox 3 Wireless Gen 2 lewat kabel (`aerox_3_wireless_gen2_shared`) | `11 00` ("0 = All profiles") | `11 err` (0 = berhasil) | 100 ms |
+| Aerox 3 Wireless Gen 2 lewat dongle | **tidak dibuat** | | |
+
+- Lewat dongle tidak dibuat: frame simpan dikirim tanpa bit dongle `0x40`, padahal `11 00` tanpa bit itu juga dipakai GG
+  untuk menyimpan profil dongle sendiri (`start_dongle_pairing`). Jadi belum terbukti apa yang tersimpan; Wispmouse
+  meminta kabel.
+- Hanya dari tombol "Simpan permanen di mouse" (`save_to_mouse`): tidak pernah otomatis (bukan dari apply, preset,
+  aturan aplikasi, hemat daya, atau undo), supaya flash tidak aus.
+- Sebelum menyimpan: mouse dibaca ulang (setting, semua grup, tombol). Kalau isinya beda dari yang tampil, tidak ada yang
+  disimpan dan State menampilkan isi mouse. Lalu isi mouse dicadangkan ke `mouse-backup`, dan baru satu frame itu dikirim.
+- Frame simpan tidak ada di `allowed`: hanya lolos selama `save_to_mouse` berjalan, dan hanya bentuk persis di atas.
 
 ## Yang sengaja tidak pernah dikirim
 
-`save_to_flash` (Prime `59`, lainnya `11`): menulis flash onboard. Tanpa ini perubahan berlaku sampai mouse mati /
-dicabut, sama seperti GG men-deploy tanpa "save" (`standard_post_deploy save-to-flash = 0`). Juga tidak: firmware
-(`fw_update`, `SSFWFIZZ`, bootloader PID), pairing/Bluetooth, reset, tombol, macro, lampu, OLED, 8000 Hz.
+Firmware (`fw_update`, `SSFWFIZZ`, bootloader PID), pairing/Bluetooth,
+reset pabrik, stabilitas wireless (radio), macro, warna/efek lampu (tidak ada perintah baca; GG mengalirkannya dari PC),
+gambar OLED, 8000 Hz.
 
 ## Official app
 

@@ -21,16 +21,24 @@
 //!   and then lets go of the receiver.
 //!
 //! Never sent: pairing control (0x04), unpair (0x06), DPI level (0x11), any other setting type (report rate 0x10,
-//! backlight 0x12, granular DPI 0x7A, scroll 0x7B, macro keys), firmware/bootloader. The DPI the MS900 takes (min, max,
+//! backlight 0x12, granular DPI 0x7A, scroll 0x7B, macro keys), firmware/bootloader, Smart Pointer. The one other
+//! frame is DDPM's button takeover for back / forward (`08 FF 01 mask slot`, see `pc.rs`): those buttons then do an
+//! action on the PC, and are given back when the driver lets go or, by a guard process, when Wispmouse ends. DDPM's MS900 plugin reads and writes no mouse setting besides the DPI value; report rate, DPI slots and
+//! scroll inversion exist only in its plugins for other mice. The DPI the MS900 takes (min, max,
 //! step) is read from the mouse; nothing outside it is written.
 
+use std::sync::atomic::{AtomicI8, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use super::{check_settings, Caps, Connect, Ctx, DpiRange, Driver, Limits};
 use crate::device::Event;
 use crate::hid;
-use crate::protocol::{Battery, Firmware, Settings, DEFAULT_SETTINGS};
+use crate::protocol::{Battery, Button, Firmware, Settings, DEFAULT_SETTINGS};
+
+pub mod pc;
+pub use pc::guard_main;
 
 pub const VID: u16 = 0x413C;
 /// Dell Secure Link USB receiver (MS900 FW updater: `vid_413c&pid_2119`, nType USB).
@@ -41,6 +49,10 @@ pub const PID_RECEIVER: u16 = 0x2119;
 pub const PID_MS900_BLE: u16 = 0x211B;
 const USAGE_PAGE: u16 = 0xFF01;
 const USAGE: u16 = 0x0001;
+/// The receiver collection whose input report 1 carries its events (MI_02, seen on the user's receiver 2026-12-15).
+const EVENT_PAGE: u16 = 0xFF00;
+/// Least time between two takeovers sent again because the mouse woke (`01 06`).
+const RETAKE_EVERY: Duration = Duration::from_secs(10);
 /// Report ID and length DDPM uses on the receiver (`mov byte [rax], 8`, `fill(0, 0x20)`).
 pub const REPORT_ID: u8 = 0x08;
 pub const REPORT_LEN: usize = 32;
@@ -105,6 +117,7 @@ const fn caps(id: &'static str, name: &'static str, models: &'static [&'static s
         battery: true,
         extras: &[],
         reset: false,
+        onboard: super::NO_ONBOARD,
         official_app: Some("Dell Peripheral Manager"),
         official_msg: "App resmi mouse sedang terbuka",
         // DDPM's service process (Setup-x64-DPeM-Core.exe, OriginalFilename DPMService.exe) owns the receiver
@@ -113,7 +126,12 @@ const fn caps(id: &'static str, name: &'static str, models: &'static [&'static s
     }
 }
 
-pub static CAPS_MS900: Caps = caps("dell-ms900", "Dell MS900", &["Dell Pro Premium Mouse MS900 (receiver USB)"], true);
+pub static CAPS_MS900: Caps = Caps {
+    // back / forward do a PC action while Wispmouse runs (pc.rs); nothing is stored in the mouse
+    buttons: true,
+    onboard: pc::ONBOARD,
+    ..caps("dell-ms900", "Dell MS900", &["Dell Pro Premium Mouse MS900 (receiver USB)"], true)
+};
 pub static CAPS_RECEIVER: Caps = caps(
     "dell-receiver",
     "Dell Secure Link",
@@ -173,6 +191,10 @@ pub fn allowed(model: Model, f: &[u8]) -> bool {
         (CMD_VERSION | CMD_EXT_CAPS, 2) => true,
         (CMD_PAIRED_INFO, 3) => slot_ok(2),
         (CMD_BATTERY, 3) => slot_ok(2),
+        // button takeover (pc.rs): back / forward bits only; the MS900 model takes them, both models give them back
+        (pc::CMD_INTERNAL, 5) => {
+            f[2] == pc::SUB_TAKEOVER && slot_ok(4) && f[3] & !pc::MASK_ALLOWED == 0 && (f[3] == 0 || model == Model::Ms900)
+        }
         (CMD_GET_SETTING, 4) => model == Model::Ms900 && slot_ok(2) && f[3] == SETTING_DPI | READ_FLAG,
         (CMD_SET_SETTING, 5) => model == Model::Ms900 && slot_ok(2) && f[3] == SETTING_DPI | READ_FLAG && f[4] == 0,
         (CMD_SET_SETTING, 7) => {
@@ -361,7 +383,7 @@ pub fn parse_dpi(r: &[u8]) -> Result<Option<DpiData>, String> {
 
 /// The shared Settings model for one DPI value (the MS900 has no stages Wispmouse can show, no polling control).
 pub fn settings_of(d: &DpiData) -> Settings {
-    Settings { rate_idx: 1, dpi_count: 1, active_stage: 1, dpi: [d.dpi, 0, 0, 0, 0, 0], debounce_ms: 0, ..DEFAULT_SETTINGS }
+    Settings { rate_idx: 1, dpi_count: 1, active_stage: 1, dpi: crate::protocol::stages([d.dpi, 0, 0, 0, 0, 0]), debounce_ms: 0, ..DEFAULT_SETTINGS }
 }
 
 /// The DPI write `new` needs, after the caps check, against what the mouse said it takes. None = nothing to write.
@@ -417,6 +439,14 @@ pub struct Dell {
     idle_until: Option<Instant>,
     /// Charging as seen from the level (the receiver has no charging flag the hardware proves).
     charge: ChargeGuess,
+    /// MS900 back / forward choices (pc.rs), shared with the listener thread.
+    table: Arc<Mutex<[Button; 8]>>,
+    /// Takeover mask sent since connect (None = nothing yet).
+    sent: Option<u8>,
+    listener: Option<pc::Listener>,
+    /// DPI +/- pressed on a taken button, done here (this thread owns the receiver handle).
+    dpi_steps: Arc<AtomicI8>,
+    next_retake: Instant,
 }
 
 impl Dell {
@@ -430,7 +460,100 @@ impl Dell {
             next_refresh: Instant::now(),
             idle_until: None,
             charge: ChargeGuess::default(),
+            table: Arc::new(Mutex::new(pc::STOCK)),
+            sent: None,
+            listener: None,
+            dpi_steps: Arc::new(AtomicI8::new(0)),
+            next_retake: Instant::now(),
         }
+    }
+
+    fn table(&self) -> [Button; 8] {
+        *self.table.lock().unwrap()
+    }
+
+    fn marker() -> Option<std::path::PathBuf> {
+        super::CONFIG_DIR.get().map(|d| pc::marker(d))
+    }
+
+    /// One whitelisted SET without a reply (the takeover: DDPM reads none). Tried again while the receiver refuses SETs
+    /// because the mouse sleeps (Windows error 31).
+    fn send(&mut self, f: &[u8], tries: u32) -> Result<(), String> {
+        if !allowed(self.model, f) {
+            return Err(format!("frame {f:02X?} tidak ada di whitelist Dell"));
+        }
+        let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
+        let mut last = String::new();
+        for i in 0..tries.max(1) {
+            if i > 0 {
+                sleep(Duration::from_millis(400));
+            }
+            match dev.set_feature(REPORT_ID, &f[1..]) {
+                Ok(()) => return Ok(()),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    fn start_listener(&mut self) -> Result<(), String> {
+        if self.listener.as_ref().is_some_and(|l| !l.done.load(Ordering::Relaxed)) {
+            return Ok(());
+        }
+        self.listener = None;
+        let path = hid::find_collection(VID, PID_RECEIVER, Some(2), EVENT_PAGE, None)
+            .ok_or("koleksi event receiver Dell (MI_02, 0xFF00) tidak ada")?;
+        self.listener = Some(pc::Listener::spawn(&path, self.slot, self.table.clone(), self.dpi_steps.clone())?);
+        Ok(())
+    }
+
+    /// Makes the receiver's takeover match the button table: back / forward with a PC action are taken, the rest given
+    /// back. The listener, the marker and the guard come first, so the buttons come back however this run ends. A
+    /// takeover left by an earlier run (it and its guard both ended first) is given back or taken again here.
+    fn sync_takeover(&mut self, tries: u32) -> Result<(), String> {
+        if self.dev.is_none() || self.slot == 0 {
+            return Ok(());
+        }
+        let me = std::process::id();
+        let marker = Self::marker();
+        let stale = marker.as_deref().and_then(pc::read_marker).filter(|&(_, pid)| pid != me);
+        if let Some((s, _)) = stale.filter(|&(s, _)| s != self.slot) {
+            self.send(&pc::takeover_req(0, s), tries)?;
+        }
+        let want = if self.model == Model::Ms900 { pc::mask_of(&self.table()) } else { 0 };
+        let Some(mask) = pc::next_mask(want, self.sent, stale.map(|(s, _)| s)) else { return Ok(()) };
+        if mask != 0 {
+            let m = marker.as_deref().ok_or("folder config tidak ada")?;
+            self.start_listener()?;
+            pc::write_marker(m, self.slot, me)?;
+            if let Err(e) = pc::ensure_guard(m) {
+                pc::remove_marker(m, me);
+                return Err(e);
+            }
+        }
+        self.send(&pc::takeover_req(mask, self.slot), tries)?;
+        self.sent = Some(mask);
+        if mask == 0 {
+            self.listener = None;
+            if let Some(m) = marker.as_deref() {
+                pc::remove_marker(m, me);
+                if let Some((_, pid)) = stale {
+                    pc::remove_marker(m, pid);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives taken buttons back (driver lets go: official app opened, mouse gone, app closing).
+    fn give_back(&mut self) {
+        if self.sent.is_some_and(|m| m != 0) && self.send(&pc::takeover_req(0, self.slot), 3).is_ok() {
+            if let Some(m) = Self::marker() {
+                pc::remove_marker(&m, std::process::id());
+            }
+        }
+        self.sent = None;
+        self.listener = None; // its thread lets every pressed key go
     }
 
     fn caps_of(model: Model) -> &'static Caps {
@@ -617,14 +740,24 @@ impl Driver for Dell {
         let gen_txt = self.generation.map_or("-".to_string(), |g| g.to_string());
         self.next_refresh = Instant::now() + REFRESH_EVERY;
         let name = format!("Dell {}", p.name);
+        if self.model == Model::Ms900 {
+            if let Some(dir) = super::CONFIG_DIR.get() {
+                *self.table.lock().unwrap() = pc::load_buttons(dir);
+            }
+        }
+        let buttons = (self.model == Model::Ms900).then(|| self.table());
+        let takeover = self.sync_takeover(3).err().map(|e| format!("Tombol Back/Forward belum bisa diambil alih: {e}"));
         cx.update(|s| {
             s.limits = None;
             s.battery_none = false;
             s.connected = true;
+            if buttons.is_some() {
+                s.buttons = buttons;
+            }
             s.responding = false;
             s.cable = false;
             s.mode = Some(MODE_DONGLE.into());
-            s.error = None;
+            s.error = takeover.clone();
             s.firmware = Some(Firmware {
                 name: name.clone(),
                 receiver: format!("Secure Link (generasi {gen_txt})"),
@@ -641,6 +774,7 @@ impl Driver for Dell {
     }
 
     fn release(&mut self) {
+        self.give_back();
         self.dev = None;
         self.slot = 0;
     }
@@ -716,8 +850,58 @@ impl Driver for Dell {
         self.reread(cx).map(Some).ok_or_else(|| "Mouse tidak menjawab; tidak ada yang ditulis".into())
     }
 
-    /// Nothing to drain: only feature reports are used on this collection.
-    fn pump(&mut self, _cx: &Ctx) {}
+    /// Taken buttons: the listener thread runs their actions; here the takeover is sent again when the mouse woke or the
+    /// listener stopped, and DPI +/- presses are written.
+    fn pump(&mut self, cx: &Ctx) {
+        if self.model != Model::Ms900 || self.dev.is_none() {
+            return;
+        }
+        let mut again = false;
+        if let Some(l) = &self.listener {
+            again = l.status.swap(false, Ordering::Relaxed) || l.done.load(Ordering::Relaxed);
+        }
+        // a taken button whose takeover was not confirmed (refused while the mouse slept) counts too
+        again |= self.sent != Some(pc::mask_of(&self.table()));
+        if again && Instant::now() >= self.next_retake {
+            self.next_retake = Instant::now() + RETAKE_EVERY;
+            self.sent = self.sent.filter(|&m| m == 0);
+            let _ = self.sync_takeover(1);
+        }
+        let step = self.dpi_steps.swap(0, Ordering::Relaxed);
+        if step != 0 && self.can_set_dpi() {
+            if let Ok(d) = self.read_dpi() {
+                let v = (d.dpi as i32 + step as i32 * d.step as i32).clamp(d.min as i32, d.max as i32) as u16;
+                if v != d.dpi {
+                    let mut new = settings_of(&d);
+                    new.dpi[0] = v;
+                    let _ = self.apply_settings(cx, new);
+                }
+            }
+        }
+    }
+
+    /// Back / forward of the MS900: saved on the PC (the mouse stores nothing), then the takeover follows.
+    fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+        if self.model != Model::Ms900 {
+            return Err("Mouse ini belum mendukung atur tombol.".into());
+        }
+        let dir = super::CONFIG_DIR.get().cloned().ok_or("folder config tidak ada")?;
+        let old = self.table();
+        pc::check_buttons(&old, &new)?;
+        if new != old {
+            pc::save_buttons(&dir, &new)?;
+            *self.table.lock().unwrap() = new;
+            if let Err(e) = self.sync_takeover(3) {
+                // the receiver kept what it had: so do the table and the file
+                *self.table.lock().unwrap() = old;
+                let _ = pc::save_buttons(&dir, &old);
+                cx.update(|s| s.buttons = Some(old));
+                return Err(format!("Tombol belum bisa diatur: {e}. Gerakkan mouse lalu coba lagi."));
+            }
+        }
+        cx.update(|s| s.buttons = Some(new));
+        Ok(())
+    }
 
     fn apply_settings(&mut self, cx: &Ctx, new: Settings) -> Result<(), String> {
         if !self.can_set_dpi() {
@@ -1036,6 +1220,16 @@ mod tests {
                 assert!(!allowed(m, &frame(cmd, &[1])), "{m:?} {cmd:02X}");
                 assert!(!allowed(m, &frame(cmd, &[1, 1])), "{m:?} {cmd:02X}");
             }
+            // button takeover as DDPM sends it (0x180006990: 08 FF 01 mask slot): giving back by both models, taking back /
+            // forward by the MS900 model only; Smart Pointer (0x80) and the other buttons never
+            assert!(allowed(m, &pc::takeover_req(0, 1)) && allowed(m, &pc::takeover_req(0, 6)));
+            assert_eq!(allowed(m, &pc::takeover_req(0x18, 1)), m == Model::Ms900);
+            assert_eq!(allowed(m, &pc::takeover_req(0x08, 2)), m == Model::Ms900);
+            for bad in [0x80u8, 0x01, 0x02, 0x04, 0x20, 0x40, 0x98, 0xFF] {
+                assert!(!allowed(m, &pc::takeover_req(bad, 1)), "{m:?} mask {bad:02X}");
+            }
+            assert!(!allowed(m, &pc::takeover_req(0x08, 0)) && !allowed(m, &pc::takeover_req(0, 7)));
+            assert!(!allowed(m, &[0x08, 0xFF, 0x02, 0x08, 0x01]) && !allowed(m, &[0x08, 0xFF, 0x01, 0x08, 0x01, 0x00]));
             // slot 0 / 7 do not exist
             assert!(!allowed(m, &battery_req(0)) && !allowed(m, &battery_req(7)) && !allowed(m, &paired_info_req(0)));
             // wrong report ID, oversize
@@ -1211,8 +1405,12 @@ mod tests {
         assert!(CAPS_MS900.settings && CAPS_MS900.battery && CAPS_MS900.max_stages == 1 && CAPS_MS900.rates_hz.is_empty());
         assert!(!CAPS_RECEIVER.settings && CAPS_RECEIVER.battery && CAPS_RECEIVER.max_stages == 0);
         for c in [&CAPS_MS900, &CAPS_RECEIVER] {
-            assert!(!c.verified && !c.buttons && !c.macros && !c.reset && !c.onboard_autoclick && c.extras.is_empty());
+            assert!(!c.verified && !c.macros && !c.reset && !c.onboard_autoclick && c.extras.is_empty());
         }
+        // back / forward on the PC: MS900 model only, and only those two slots
+        assert!(CAPS_MS900.buttons && !CAPS_RECEIVER.buttons);
+        assert_eq!(CAPS_MS900.onboard.remappable, &[3, 4]);
+        assert!(CAPS_RECEIVER.onboard.remappable.is_empty());
         // the BLE id is documented but not claimed (its Windows path format is not matched yet)
         assert!(!CAPS_MS900.usb_ids.contains(&(VID, PID_MS900_BLE)));
     }

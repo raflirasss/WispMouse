@@ -27,9 +27,33 @@ export interface DevState {
   /** What the connected (or last connected) mouse supports; null before any mouse was seen. */
   caps: Caps | null;
   /** Per-connection limits read by the driver (cable polling, Logitech's own ranges, ...); null / a null field = use caps. */
-  limits?: { rates_hz: number[] | null; dpi_ranges: DpiRange[] | null; debounce_opts: number[] | null } | null;
+  limits?: { rates_hz: number[] | null; dpi_ranges: DpiRange[] | null; debounce_opts: number[] | null; remappable?: number[] | null } | null;
   /** This mouse has no battery at all (wired Logitech, Razer status 5, SteelSeries Prime). */
   battery_none?: boolean;
+  /** Lighting as the mouse has it; null = not read (or the mouse has none, see caps.lighting). */
+  light?: Light | null;
+  /** Onboard profile in use, from 1; null / 0 = unknown. */
+  profile?: number | null;
+}
+
+/** A null value = the driver could not read it: shown as "?" and sent back as it is. */
+export interface Light {
+  /** "#rrggbb" per DPI stage */
+  colors: (string | null)[];
+  /** wire value from caps.lighting.effects */
+  effect: number | null;
+  brightness: number | null;
+  speed: number | null;
+}
+
+export interface LightCaps {
+  /** one colour per DPI stage; false = light.colors holds the colours of the light itself (none = no colour to set) */
+  stage_colors: boolean;
+  /** [wire value, label]; "light off" is one of them when the mouse has it */
+  effects: [number, string][];
+  /** [min, max]; null = the mouse has no such setting. Whether a higher speed is faster is not proven yet. */
+  brightness: [number, number] | null;
+  speed: [number, number] | null;
 }
 
 export interface DpiRange {
@@ -52,7 +76,7 @@ export interface Caps {
   rates_hz: number[];
   /** DPI steps that differ per range (sorted, no overlap); empty/missing = dpi_min..dpi_max in dpi_step */
   dpi_ranges?: DpiRange[];
-  /** stages the mouse can have (settings.dpi stays 6 long for now) */
+  /** stages the mouse can have (settings.dpi is 8 long, only the first dpi_count are used; older saved data has 6) */
   max_stages?: number;
   debounce_max: number;
   /** fixed debounce values (ascending); empty/missing = free slider 0..debounce_max */
@@ -68,6 +92,60 @@ export interface Caps {
   button_labels?: string[];
   reset: boolean;
   official_app: string | null;
+  /** lighting the mouse lets us set; null/missing = none */
+  lighting?: LightCaps | null;
+  /** button slots the user can change; empty/missing = Spirit's 1..4 */
+  remappable?: number[];
+  /** macro slots for the user (without the autoclicker's) and events per macro; missing = Spirit's 9 and 200 */
+  macro_slots?: number;
+  macro_min_events?: number;
+  macro_max_events?: number;
+  /** ms per event */
+  macro_max_delay?: number;
+  /** play modes: 0 count, 2 while held, 3 toggle, 4 until any button */
+  macro_modes?: number[];
+  macro_max_count?: number;
+  /** the wheel (slots 6 and 7) takes no DPI action and can't be switched off; true on the Spirit */
+  wheel_limited?: boolean;
+  /** a macro that plays while held can't go on the wheel */
+  wheel_no_hold?: boolean;
+  /** the user can change the number of DPI stages, 1..max_stages */
+  stages_editable?: boolean;
+  /** a button only plays the macro in the slot with its own number */
+  macro_slot_is_button?: boolean;
+  /** the play mode is kept with the macro: every button on that slot plays it the same way */
+  macro_one_mode?: boolean;
+  /** a macro goes into the mouse only once it is on a button; at most macro_max_buttons of them (0 = no limit) */
+  macro_needs_button?: boolean;
+  macro_max_buttons?: number;
+  /** the user can make what the mouse has now permanent (save_to_mouse), beta */
+  save_permanent?: boolean;
+  /** button choices are kept on the PC and only work while Wispmouse runs */
+  buttons_on_pc?: boolean;
+  /** settings and buttons are, or may be, gone once the mouse is switched off or unplugged */
+  settings_volatile?: boolean;
+  /** a profile holds only the buttons; DPI and the other settings are the same in every profile */
+  profiles_buttons_only?: boolean;
+  /** switching may write over the settings of the other profile: only with the user's yes */
+  profile_may_overwrite?: boolean;
+  /** the macros in the mouse can be read; false = saving over them can't be undone */
+  macro_readable?: boolean;
+  /** keys held at the same time inside a macro; 0 = no limit */
+  macro_max_held?: number;
+  /** macros take keyboard keys only */
+  macro_keys_only?: boolean;
+  /** [total, per macro, per event]: the macros on buttons share this memory, and go into the mouse when bound */
+  macro_budget?: [number, number, number] | null;
+  /** buttons take no keyboard key directly (only through a macro) */
+  no_key_combos?: boolean;
+  /** saving replaces the whole macro memory of the mouse; missing = same as onboard_autoclick (Spirit) */
+  macro_whole_pool?: boolean;
+  /** keys in one keyboard shortcut, modifiers included; 0 or missing = the driver refuses what it can't take */
+  combo_max_keys?: number;
+  /** every action this mouse takes; empty/missing = the app's own list (ACTIONS) */
+  button_actions?: { group: string; label: string; code: Button }[];
+  /** onboard profiles; 0/missing = none */
+  profiles?: number;
 }
 
 /** A mouse-specific setting: choices from options, or a slider (options empty, value in settings.extras[key]). */
@@ -85,6 +163,12 @@ export interface Supported {
   verified: boolean;
   /** false = detected only, settings cannot be changed yet */
   settings?: boolean;
+  /** a driver exists but never opens the mouse yet: not offered as supported (asked of Rust) */
+  hidden?: boolean;
+  /** the model has a debounce setting (debounce_max > 0) */
+  debounce?: boolean;
+  /** the model has a scroll direction setting */
+  scroll_reverse?: boolean;
 }
 
 export interface Preset {
@@ -93,6 +177,10 @@ export interface Preset {
   buttons: Button[];
   /** caps id of the mouse it was saved on ("" = the old Spirit-only app) */
   driver?: string;
+  /** DPI light, only put back on the same model */
+  light?: Light | null;
+  /** settings.rate_idx in Hz: the index alone means another rate on another mouse. With rate_idx 0: this mouse no longer offers it */
+  rate_hz?: number | null;
 }
 
 export interface AppRule {
@@ -171,6 +259,11 @@ export interface Snap {
   buttons: Button[];
   /** caps id of the mouse it was read from ("" = the old Spirit-only app) */
   driver?: string;
+  light?: Light | null;
+  /** as Preset.rate_hz */
+  rate_hz?: number | null;
+  /** onboard profile it was read from; only goes back into that one */
+  profile?: number | null;
 }
 
 export interface UsageDay {

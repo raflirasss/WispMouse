@@ -53,7 +53,7 @@ No other driver in Wispmouse uses VID 413C, so there is no clash.
 | 0x12 | get DPI level, 0x180006EB0 | `08 12 idx` | [3] level | not used |
 | 0x13 | setSetting (gen ≥ 3), 0x180007260 | `08 13 idx type len data…` (len ≤ 16) | [4] sequence | DPI only |
 | 0x14 | getSetting, 0x1800074D0 | `08 14 idx type` | data from byte 5 | DPI read only |
-| 0xFF | internal, 0x180007CE0 | `08 FF sub…` | — | **never** |
+| 0xFF | internal, 0x180007CE0 | `08 FF sub…` (SET only, no reply read); sub 01 = button takeover, see below | — | **never** |
 
 ### Settings (types in `onSettingConformationEvent`, 0x180017BA0)
 
@@ -77,7 +77,7 @@ in dongle catch") it sends `08 13 idx (type|0x80) 00` so the receiver asks the m
 - Write (MS900 0x18000A0A0 → +0x178, 0x180015FF0): gen ≥ 3 → setDeviceSetting(idx, 0x0D, [lo, hi]) =
   `08 13 idx 0D 02 lo hi`; gen < 3 → cmd 0x11 (not used by Wispmouse).
 
-### Input reports (report 0x01, handler 0x180008420; Wispmouse does not open this)
+### Input reports (report 0x01, handler 0x180008420; Wispmouse reads it only while a button is taken)
 
 `01 08 idx level status` battery, `01 0A idx level` DPI level, `01 0B idx apiVer type seq status` setting confirmed,
 `01 0C idx apiVer type data…` setting changed on the mouse, 1/3/4 pairing, 6 working status, 7 mouse/kb event,
@@ -100,6 +100,8 @@ Bluetooth.dll: feature report 0x12, 16 bytes, `12 cmd data(≤14)` (builder 0x18
 08 14 idx 8D          DPI read            (MS900 only)
 08 13 idx 8D 00       ask mouse for DPI   (MS900 only, when the receiver has none cached)
 08 13 idx 0D 02 lo hi DPI write           (MS900 only, 1..32000, and inside the min/max/step read in the same apply)
+08 FF 01 mask idx     button takeover     (mask only of 0x08 back / 0x10 forward; non-zero only by the MS900 model)
+08 FF 01 00 idx       give buttons back   (both models and the guard process)
 ```
 
 Everything else is refused before it reaches `set_feature`. DPI settings are offered only when the paired name is
@@ -117,9 +119,80 @@ shows what the mouse has; the write counts as done only when the read-back holds
 
 - Which other Dell mice (MS3320W, MS5120W, MS7421W, MS5320W, …) use 2119 or their own receivers / BT PIDs: DDPM finds
   them by usage page, so their PIDs are not in the software.
-- Meaning of the battery state byte (`chargingStatusAndState`); Wispmouse reports `charging: false`.
-- Whether the receiver's cached 0x8D value updates right after a 0x0D write (driver polls up to 1.5 s).
-- Not yet checked on hardware.
+- Meaning of the battery state byte (`chargingStatusAndState`); see "Charging" below.
+- Paired info `[3]` / `[4]`: DDPM reads type at [3] and capability at [4], the real MS900 answers `01 02`. If DDPM is
+  right, 02 is exactly its "DPI value" bit (its other bits: 04 host names, 10 battery, 20 known device, 40 Smart
+  Pointer) but type 01 would not pass its own mouse check. Not resolved; the driver does not depend on it.
+
+## Everything DDPM offers for the MS900 (audit 2026-12-16, DDPM 2.4.0.17)
+
+| DDPM feature | Where it lives | Wispmouse |
+|---|---|---|
+| DPI value, range read from the mouse | mouse (setting 0x0D) | **done**, proven on the real mouse |
+| Battery level | mouse (cmd 0x10) | **done** |
+| Names of the paired PCs (cmd 0x0E) | mouse, display only | not read |
+| Back / forward button actions | **PC** (DPMService), with a takeover command | not made, see below |
+| Smart Pointer (button event bit 0x80) | **PC** overlay, needs capability bit 0x40 | not made |
+| Pairing, unpairing, firmware update | receiver / mouse | forbidden |
+| Report rate, DPI slots, DPI button, scroll inversion, backlight, macros, lighting, profiles, sleep, debounce | not offered for the MS900 | nothing to make |
+
+Proof that the last row is complete: the MS900 plugin calls only these functions of the receiver interface (table at
+0x180067858): +0x108..+0x128 and +0x1B0 (battery), +0x120 (button takeover), +0x140..+0x150 (host names), +0x168,
++0x178, +0x1C0 (DPI value), +0x180 (Smart Pointer check). The report-rate (+0x1A0, +0x208), DPI-slot (+0x1D8..+0x1F0) and
+scroll-inversion (+0x1F8, +0x200) functions are called by the MS726 plugin, not by it. Their setting types exist in the
+receiver code, so they must not be tried on an MS900: Dell never sends them to it. Names such as `reportRateChanged`
+appear in every plugin because they share one Qt interface.
+
+### Button actions are done on the PC
+
+- Takeover (0x180006990, called from MS900 0x180009220): `08 FF 01 mask slot`, SET_FEATURE only, no reply is read. Mask =
+  1 << (button - 1) for buttons 1..7, plus 0x80 for Smart Pointer. DDPM's default profile lists button 4 (Back) and
+  5 (Forward), so 0x18 for both; 0x00 gives every button back.
+- The mouse then reports those buttons as `01 07 slot 03 mask` and DPMService runs the action (MS900 0x180009600).
+- Nothing about the action is stored in the mouse, and the takeover is sent again by the service. While it is active the
+  button does nothing without a program on the PC that listens.
+- The service's catalogue has 106 actions (some hidden): back / forward, volume, mute, play / pause, next, previous,
+  cut, copy, paste, own keystroke, window maximise / minimise / close, zoom, show desktop, task view, switch app, search,
+  lock, screen snip, notification / action centre, calculator, open file / folder / web page, new browser tab, sleep,
+  shut down, sign out, voice typing, Copilot, sound output, DPI toggle, auto scroll, none; and per-app sets for Word,
+  Excel, PowerPoint and Outlook. DPI toggle is a PC action too.
+
+### In Wispmouse (2026-12-20, `driver/dell/pc.rs`, verified: false)
+
+The user asked for every DDPM feature, so the MS900 model has `buttons: true`, `buttons_on_pc: true`, remappable slots
+3 / 4 (back / forward) only. Nothing is written to the mouse except the takeover:
+
+- Choices are stored in `CONFIG_DIR/dell-ms900-buttons.json` (a file with an unknown action loads as stock).
+- A button whose choice is not its stock action is taken (`mask_of`); when both are stock nothing is sent and no marker
+  is left. The mask is sent on connect, after a change, and again (at most every 10 s) when the mouse's working status
+  `01 06 idx v` turns non-zero again, only while a button is taken.
+- A listener thread reads input report 1 on the receiver's MI_02 / 0xFF00 collection (where `01 06`, `01 0B`, `01 0C`
+  were seen on the user's receiver) and runs the action with `SendInput` (keys, clicks, media keys) or `LockWorkStation`.
+  A release always matches its press; a stopping listener lets every key go. DPI +/- goes through the normal DPI write.
+- Actions: the DDPM catalogue entries that map to Wispmouse codes (clicks, keyboard shortcuts incl. Win key, media,
+  DPI +/-, off, Lock as raw `C0 4C 00 00`). Left out: Smart Pointer, shut down / sleep / sign out, calculator, open file /
+  folder / web page, zoom in / out (Ctrl+Alt+wheel), the Office sets.
+
+Giving the buttons back:
+
+| how Wispmouse ends | what gives the buttons back |
+|---|---|
+| driver lets go (official app opened, receiver gone, release) | `release()` sends `08 FF 01 00 idx` |
+| normal exit, crash, killed | guard process `wispmouse.exe --dell-guard <pid> <marker>`, started before the first takeover |
+| receiver unplugged | its state goes with the power; on reconnect the saved choice is sent again |
+| Wispmouse **and** its guard killed (e.g. `taskkill /im wispmouse.exe`) | **not given back until Wispmouse starts again**: the marker is still there, and the next connect gives back or takes again |
+
+The guard: no window, tray, single-instance or prefs (it returns from `main` first, `guard_main`). It waits only while the
+pid still runs `wispmouse.exe` (a reused pid counts as ended), acts only on the marker file `dell-ms900-takeover` in `%APPDATA%\com.wispmouse` (the app's CONFIG_DIR) that
+still names that pid (`slot pid`, written before the takeover is sent), sends only `08 FF 01 00 slot` through
+`allowed()`, tries 10 times 1 s apart (receiver absent or mouse asleep) and exits.
+
+Remaining risk: the last row of the table, and the takeover's behaviour on the real mouse (accepted at all, kept through
+sleep / power off) is not tested yet: the receiver was not plugged in.
+
+Other Dell mice: MS355 (report rate), MS526 / MS726 / MS746 (report rate, 5 DPI slots; MS726 / MS746 also scroll
+inversion) and MS526C (DPI slots) do have more on-mouse settings in their plugins. Not worked out: none is here to check
+and whether they pair to 413C:2119 is not known.
 
 ## Hardware check (2026-12-15, user's MS900 on a Secure Link receiver 413C:2119)
 

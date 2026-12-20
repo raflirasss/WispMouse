@@ -14,17 +14,23 @@
 //!   unknown is refused, and so is editing another stage while the mouse could not be put back on its own stage
 //!   afterwards (a stage packet selects that stage).
 //!
-//! What we send is limited by `allowed()`: the two config reads, the report-7 firmware read and the 0x13 setting
-//! sub-commands 01/02/05/07/0A/0B with values the Hub can produce. Never buttons (0x12), macros (0x31), HELLO (0x02),
-//! other report ids or other 0x13 sub-commands, and no polling above 1000 Hz (the Hub has none for this mouse).
+//! - buttons and macros: `icarus_keys.rs`. The button table is read back after every write; macros cannot be read.
+//!
+//! What we send is limited by `allowed()`: the config, button and firmware reads, the 0x13 setting sub-commands
+//! 01/02/05/07/0A/0B with values the Hub can produce, and the two macro packets. A button table (0x12) also has to keep
+//! every locked or unknown record of the table just read (`may_send`). Never HELLO (0x02), other report ids or other
+//! 0x13 sub-commands, and no polling above 1000 Hz (the Hub has none for this mouse).
 
+use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use super::{check_settings, Caps, Connect, Ctx, Driver, Extra, Limits, TOGGLE};
+use super::icarus_keys::{self as keys, Store, Table};
+use super::{check_settings, Caps, Connect, Ctx, Driver, Extra, Limits, Onboard, NO_ONBOARD, TOGGLE};
 use crate::device::Event;
 use crate::hid;
-use crate::protocol::{Battery, Firmware, Settings};
+use crate::prefs::Macro;
+use crate::protocol::{Battery, Button, Firmware, Settings, MACRO_MODE_COUNT};
 
 const VID: u16 = 0x7768;
 const PID_WIRED: u16 = 0x6D34;
@@ -40,7 +46,11 @@ pub const RID_FW: u8 = 7;
 pub const LEN_FW: usize = 10;
 const READ_CFG: u8 = 0x05;
 const READ_CFG_DONGLE: u8 = 0x07;
+const READ_BUTTONS: u8 = 0x10;
+const READ_BUTTONS2: u8 = 0x11;
+const WRITE_BUTTONS: u8 = 0x12;
 const SET: u8 = 0x13;
+const MACRO: u8 = 0x31;
 const FW: u8 = 0x03;
 /// byte 1 of an unsolicited report (`isNotify:e=>e[1]===250`)
 const NOTIFY: u8 = 0xFA;
@@ -73,11 +83,13 @@ const STAGES: usize = 7;
 const DEFAULT_DPI: [u16; STAGES] = [800, 1200, 1600, 2400, 5000, 12000, 26000];
 /// Debounce shown when the stored byte is invalid (`typeof o.debounce!='number'&&(o.debounce=2)`).
 const DEFAULT_DEBOUNCE: u8 = 2;
-/// `active_stage` of a stage that cannot be shown (stage 7, or one above the count; 6 slots in the window):
-/// nothing selected, the stored stage is kept unless the user picks one (as `compx_brands`).
+/// `active_stage` of a stage that cannot be shown (one above the count, or an unreadable one): nothing selected, the stored stage is kept unless the user picks one (as `compx_brands`).
 const KEEP: u8 = 0;
 /// Reply timeout. The Hub waits up to 2 s per request; a sleeping mouse would make every read that long.
 const TIMEOUT_MS: u64 = 1200;
+/// What this app wrote to the macro memory, in the config folder.
+const STORE_FILE: &str = "icarus-v2-macro.json";
+const STALE: &str = "Setting di mouse baru berubah; cek lagi lalu terapkan.";
 
 /// `Mx`: the sleep times the Hub offers, in seconds.
 const SLEEP: &[(u16, &str)] = &[
@@ -122,12 +134,32 @@ pub static CAPS: Caps = Caps {
     // `Sx` has 7 stages; a stored count of 8 is shown as 7 by the Hub
     max_stages: STAGES as u8,
     scroll_reverse: true,
-    buttons: false,
-    macros: false,
+    buttons: true,
+    macros: true,
     onboard_autoclick: false,
     battery: true,
     extras: &EXTRAS,
     reset: false,
+    onboard: Onboard {
+        remappable: keys::REMAPPABLE,
+        button_actions: keys::ACTIONS,
+        macro_slots: keys::MACRO_SLOTS as u8,
+        macro_min_events: 2,
+        macro_max_events: keys::MACRO_MAX_EVENTS as u8,
+        macro_max_delay: keys::MACRO_MAX_DELAY,
+        macro_modes: &[MACRO_MODE_COUNT],
+        macro_max_count: 1,
+        macro_whole_pool: true,
+        macro_readable: false,
+        macro_max_held: 1,
+        macro_keys_only: true,
+        macro_needs_button: true,
+        macro_max_buttons: keys::MAX_BOUND as u8,
+        // 5 bytes before the first macro and 4 between macros of the 59; a macro is 4 bytes plus 8 per press (2 events)
+        macro_budget: Some((keys::POOL_MAX as u16 - 1, 8, 4)),
+        no_key_combos: true,
+        ..NO_ONBOARD
+    },
     official_app: None,
     official_msg: "App resmi mouse sedang terbuka",
     official_exe: None,
@@ -192,9 +224,10 @@ fn dpi_ok(dpi: u16) -> bool {
     (DPI_MIN..=DPI_MAX).contains(&dpi) && dpi % DPI_STEP == 0
 }
 
-/// The only frames this driver sends.
+/// The only frames this driver sends, besides a button table (`Icarus::may_send`).
 pub fn allowed(f: &[u8]) -> bool {
     match (f.len(), f.first()) {
+        (LEN, Some(&RID)) if f[1] == MACRO => f.try_into().is_ok_and(keys::macro_frame_ok),
         (LEN, Some(&RID)) => {
             let len = f[2] as usize | (f[3] as usize) << 8;
             if f[4] != 0 || len > LEN - 5 || f[5 + len..].iter().any(|&b| b != 0) {
@@ -202,7 +235,7 @@ pub fn allowed(f: &[u8]) -> bool {
             }
             let p = &f[5..5 + len];
             match f[1] {
-                READ_CFG | READ_CFG_DONGLE => len == 0,
+                READ_CFG | READ_CFG_DONGLE | READ_BUTTONS | READ_BUTTONS2 => len == 0,
                 SET => setting_ok(p),
                 _ => false,
             }
@@ -286,9 +319,9 @@ fn write_count(c: &Cfg) -> Option<u8> {
     c.count.filter(|n| (1..=STAGES as u8).contains(n))
 }
 
-/// Stages shown in the window: the mouse's count (the Hub uses 7 when unknown, 8 -> 7), at most 6 slots.
+/// Stages shown in the window: the mouse's count (the Hub uses 7 when unknown, 8 -> 7).
 fn shown_count(c: &Cfg) -> u8 {
-    c.count.unwrap_or(7).min(7).min(6)
+    c.count.unwrap_or(7).min(7)
 }
 
 /// The stage values the window may show: those we wrote this session, 0 (KEEP, unknown) for the rest. The Hub's
@@ -308,16 +341,15 @@ pub fn settings(c: &Cfg, dpi: &[u16; STAGES], wired: bool) -> Settings {
     if let Some(s) = c.sleep.filter(|s| SLEEP.iter().any(|(v, _)| v == s)) {
         extras.insert("sleep".to_string(), s);
     }
-    let mut six = [0u16; 6];
-    six.copy_from_slice(&dpi[..6]);
+    let mut slots = [0u16; crate::protocol::STAGES];
+    slots[..n as usize].copy_from_slice(&dpi[..n as usize]);
     Settings {
         // over the cable the Hub shows 1000 Hz and never writes the rate (`connectionMode==='Wired'?o.reportRate=3`)
         rate_idx: if wired { 4 } else { c.rate.map_or(4, |r| r + 1) },
         dpi_count: n,
-        // stage 7 (or one above the count) cannot be shown in 6 slots, and an unreadable stage byte is unknown:
-        // both KEEP (nothing selected), kept unless picked
+        // a stage above the count cannot be shown, and an unreadable stage byte is unknown: both KEEP (nothing selected), kept unless picked
         active_stage: c.stage.filter(|&s| s < n).map_or(KEEP, |s| s + 1),
-        dpi: six,
+        dpi: slots,
         // 0 is the Hub's default and fallback, so 1 is taken as reversed
         scroll_reversed: c.scroll == Some(1),
         debounce_ms: c.debounce.unwrap_or(DEFAULT_DEBOUNCE),
@@ -369,8 +401,7 @@ pub fn plan(c: &Cfg, dpi: &[u16; STAGES], known: &[bool; STAGES], new: &Settings
     // (SS: `l>=0&&l<7&&l!==sS-1&&!c.includes(l)&&c.push(l)`), so a stage packet selects that stage. We send the
     // active stage's packet last so the mouse ends on the stage the window shows.
     // active_stage 0 (KEEP) keeps the stored stage; 1..n is a pick, compared with the STORED stage (which may be
-    // stage 7, shown as KEEP), so picking 6 while the mouse is on 7 selects 6; with no readable stored stage every
-    // pick is a change
+    // above the count, shown as KEEP); with no readable stored stage every pick is a change
     let pick = match new.active_stage {
         KEEP => None,
         a if a <= cur.dpi_count => Some(a as usize - 1),
@@ -387,7 +418,7 @@ pub fn plan(c: &Cfg, dpi: &[u16; STAGES], known: &[bool; STAGES], new: &Settings
         if let Some(a) = pick.filter(|&a| stage_changed && !sure(a)) {
             return Err(unknown_stage(a));
         }
-        // the stage the mouse must end on: the one picked, else the one it is on (stage 7 included, it has a value we
+        // the stage the mouse must end on: the one picked, else the one it is on (it has a value we
         // may know); it is re-sent last, only with a known value (never the Hub's default over the user's real DPI)
         let target = pick.or_else(|| c.stage.map(|s| s as usize).filter(|&s| s < count as usize));
         let lands = target.filter(|&a| (stage_changed && pick == Some(a)) || sure(a));
@@ -397,7 +428,7 @@ pub fn plan(c: &Cfg, dpi: &[u16; STAGES], known: &[bool; STAGES], new: &Settings
                 return Err(moves_stage(i, target));
             }
         }
-        let value = |i: usize| if i < 6 && changed.contains(&i) { new.dpi[i] } else { dpi[i] };
+        let value = |i: usize| if changed.contains(&i) { new.dpi[i] } else { dpi[i] };
         for &i in changed.iter().filter(|&&i| lands != Some(i)) {
             out.push(twice(set_dpi(count, i as u8, value(i))));
         }
@@ -506,6 +537,18 @@ pub struct Icarus {
     cfg_op: u8,
     /// The State.error this driver set while not connected, cleared again when its ids are gone.
     note: Option<String>,
+    /// The mouse answers READ_BUTTONS2 on this connection (None = not asked yet).
+    buttons2: Option<bool>,
+    /// The table in the mouse while a new one is being written.
+    table: Option<Table>,
+    /// Macros saved and on buttons, loaded from `STORE_FILE` once.
+    store: Option<Store>,
+    /// The button table was backed up since the mouse was opened.
+    saved: bool,
+    #[cfg(test)]
+    sim: Option<tests::Sim>,
+    #[cfg(test)]
+    dir: PathBuf,
 }
 
 /// Why the plugged-in ICARUS V2 is not opened: none of its interfaces has the 0xFFB2 vendor collection.
@@ -528,6 +571,14 @@ impl Default for Icarus {
             notified: None,
             cfg_op: READ_CFG,
             note: None,
+            buttons2: None,
+            table: None,
+            store: None,
+            saved: false,
+            #[cfg(test)]
+            sim: None,
+            #[cfg(test)]
+            dir: PathBuf::new(),
         }
     }
 }
@@ -545,13 +596,38 @@ impl Icarus {
         paths.iter().find(|p| hid::collection(p).is_some_and(|c| c.out_len as usize >= LEN)).or(paths.first()).cloned()
     }
 
-    /// Writes one whitelisted frame, then waits 40 ms like the Hub's send queue (`sendReport(...),await N(40)`).
-    fn send(&mut self, f: &[u8]) -> Result<(), String> {
-        if !allowed(f) {
+    /// `allowed`, or a button table that only changes what may change in the one just read.
+    fn may_send(&self, f: &[u8]) -> bool {
+        let table = || {
+            let (new, old) = (keys::parse_table(f.get(5..)?)?, self.table.as_ref()?);
+            Some(f == frame(WRITE_BUTTONS, &keys::table_bytes(&new)) && keys::table_ok(old, &new))
+        };
+        allowed(f) || table() == Some(true)
+    }
+
+    fn write(&mut self, f: &[u8]) -> Result<(), String> {
+        if !self.may_send(f) {
             return Err(format!("frame {f:02X?} tidak ada di whitelist ICARUS V2"));
         }
-        let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
-        dev.write_report(f[0], &f[1..])?;
+        #[cfg(test)]
+        if let Some(s) = self.sim.as_mut() {
+            return s.write(f);
+        }
+        self.dev.as_mut().ok_or("device belum dibuka")?.write_report(f[0], &f[1..])?;
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8], ms: i32) -> Result<usize, String> {
+        #[cfg(test)]
+        if let Some(s) = self.sim.as_mut() {
+            return Ok(s.read(buf));
+        }
+        self.dev.as_mut().ok_or("device belum dibuka")?.read_timeout(buf, ms)
+    }
+
+    /// Writes one whitelisted frame, then waits 40 ms like the Hub's send queue (`sendReport(...),await N(40)`).
+    fn send(&mut self, f: &[u8]) -> Result<(), String> {
+        self.write(f)?;
         sleep(Duration::from_millis(40));
         Ok(())
     }
@@ -577,8 +653,10 @@ impl Icarus {
     fn drain(&mut self) -> Result<(), String> {
         let mut buf = [0u8; 256];
         for _ in 0..64 {
-            let Some(dev) = self.dev.as_mut() else { return Ok(()) };
-            match dev.read_timeout(&mut buf, 0)? {
+            if !self.is_open() {
+                return Ok(());
+            }
+            match self.read(&mut buf, 0)? {
                 0 => return Ok(()),
                 n => self.note(&buf[..n]),
             }
@@ -589,16 +667,11 @@ impl Icarus {
     /// Sends a request and waits for the reply with the same report id and opcode (the Hub's `expect`).
     fn request(&mut self, f: &[u8], ms: u64) -> Result<Vec<u8>, String> {
         self.drain()?;
-        if !allowed(f) {
-            return Err(format!("frame {f:02X?} tidak ada di whitelist ICARUS V2"));
-        }
-        let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
-        dev.write_report(f[0], &f[1..])?;
+        self.write(f)?;
         let mut buf = [0u8; 256];
         let end = Instant::now() + Duration::from_millis(ms);
         while let Some(left) = end.checked_duration_since(Instant::now()) {
-            let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
-            let n = dev.read_timeout(&mut buf, left.as_millis() as i32)?;
+            let n = self.read(&mut buf, left.as_millis() as i32)?;
             if n == 0 {
                 break;
             }
@@ -629,6 +702,148 @@ impl Icarus {
         let c = ok(&r).ok_or("jawaban setting tidak valid")?;
         self.cfg_op = second;
         Ok(c)
+    }
+
+    /// The button table, like readAll: READ_BUTTONS, replaced by READ_BUTTONS2 when the mouse answers that with a whole
+    /// table. Once it did, a missing answer is an error: the two must not be mixed up.
+    fn read_table(&mut self) -> Result<Table, String> {
+        let ask = |op, d: &mut Self| d.request(&req_cfg(op), TIMEOUT_MS).ok().and_then(|r| keys::parse_table(payload(&r)));
+        let first = ask(READ_BUTTONS, self).ok_or("tabel tombol tidak terbaca")?;
+        if self.buttons2 == Some(false) {
+            return Ok(first);
+        }
+        match ask(READ_BUTTONS2, self).or_else(|| ask(READ_BUTTONS2, self)) {
+            Some(t) => {
+                self.buttons2 = Some(true);
+                Ok(t)
+            }
+            None if self.buttons2 == Some(true) => Err("tabel tombol tidak terbaca".into()),
+            None => {
+                self.buttons2 = Some(false);
+                Ok(first)
+            }
+        }
+    }
+
+    fn folder(&self) -> Option<PathBuf> {
+        #[cfg(test)]
+        return Some(self.dir.clone());
+        #[cfg(not(test))]
+        super::CONFIG_DIR.get().cloned()
+    }
+
+    /// Writes `name` in the config folder, whole or not at all.
+    fn write_file(&self, name: &str, text: &str) -> Result<(), String> {
+        let path = self.folder().ok_or("folder config tidak ada")?.join(name);
+        let tmp = path.with_extension("tmp");
+        std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| e.to_string())
+    }
+
+    fn store(&mut self) -> &Store {
+        let dir = self.folder();
+        self.store.get_or_insert_with(|| {
+            let file = dir.and_then(|d| std::fs::read_to_string(d.join(STORE_FILE)).ok());
+            file.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        })
+    }
+
+    /// Keeps `new` in memory and in the file, the only record of what is in the macro memory.
+    fn set_store(&mut self, new: Store) -> Result<(), String> {
+        if *self.store() != new {
+            let json = serde_json::to_string(&new).map_err(|e| e.to_string())?;
+            self.write_file(STORE_FILE, &json).map_err(|e| format!("gagal menyimpan catatan macro: {e}"))?;
+            self.store = Some(new);
+        }
+        Ok(())
+    }
+
+    /// Saves the button table as it was before Wispmouse changed it. No file, no write; the same table is kept once.
+    fn backup(&mut self, t: &Table) -> Result<(), String> {
+        if self.saved {
+            return Ok(());
+        }
+        let fail = |e: String| format!("gagal menyimpan cadangan isi mouse, tidak ada yang diubah: {e}");
+        let hex: String = keys::table_bytes(t).iter().map(|b| format!("{b:02X}")).collect();
+        let file = serde_json::json!({ "mouse": CAPS.id, "time": crate::history::now(), "buttons": hex });
+        // the table is in the name, so another table never replaces it
+        let name = format!("mouse-backup/{}-tombol-{hex}.json", CAPS.id);
+        if !self.folder().is_some_and(|d| d.join(&name).exists()) {
+            self.write_file(&name, &file.to_string()).map_err(fail)?;
+        }
+        self.saved = true;
+        Ok(())
+    }
+
+    /// `request(6,Qb.WRITE_BUTTONS,t),await N(60)`, then read back (a second time after 300 ms when it differs). The
+    /// reply itself says nothing the read-back does not.
+    fn write_table(&mut self, t: &Table) -> Result<(), String> {
+        let f = frame(WRITE_BUTTONS, &keys::table_bytes(t));
+        self.request(&f, TIMEOUT_MS).map(|_| ()).or_else(|e| if self.is_open() { Ok(()) } else { Err(e) })?;
+        sleep(Duration::from_millis(60));
+        let mut back = self.read_table();
+        if back.as_ref() != Ok(t) {
+            sleep(Duration::from_millis(300));
+            back = self.read_table();
+        }
+        match back {
+            Ok(b) if b == *t => Ok(()),
+            Ok(_) => Err("read-back tidak cocok dengan yang ditulis".into()),
+            Err(e) => Err(format!("read-back gagal: {e}")),
+        }
+    }
+
+    /// `sendMacro(yx(u)),await N(60),sendMacro(bx(c)),await N(60)`. Nothing confirms it: the mouse does not answer and
+    /// cannot be asked for its macros.
+    fn send_macros(&mut self, frames: &[[u8; LEN]; 2]) -> Result<(), String> {
+        for f in frames {
+            self.send(f).map_err(|e| format!("simpan macro gagal: {e}"))?;
+            sleep(Duration::from_millis(60));
+        }
+        Ok(())
+    }
+
+    /// The table in the mouse, after checking that the window shows the same buttons.
+    fn fresh_table(&mut self, cx: &Ctx) -> Result<Table, String> {
+        let t = self.read_table().map_err(|e| format!("baca tombol gagal: {e}"))?;
+        let now = keys::window(&t, self.store());
+        if cx.state().buttons != Some(now) {
+            cx.update(|s| s.buttons = Some(now));
+            return Err(STALE.into());
+        }
+        Ok(t)
+    }
+
+    /// Table, then macros. When either fails the old table goes back.
+    fn write_plan(&mut self, old: &Table, p: &keys::Plan) -> Result<(), String> {
+        let before = self.store().clone();
+        let table_changes = p.table != *old;
+        if table_changes {
+            self.backup(old)?;
+        }
+        if p.macros.is_some() {
+            // until both packets are out nothing is known about the pool
+            self.set_store(Store { bound: vec![], ..before.clone() })?;
+        }
+        self.table = Some(*old);
+        let mut r = if table_changes { self.write_table(&p.table) } else { Ok(()) };
+        let pool_kept = r.is_err() || p.macros.is_none();
+        if let (Ok(()), Some(m)) = (&r, &p.macros) {
+            r = self.send_macros(m);
+        }
+        if let (Err(e), true) = (&r, table_changes) {
+            let undone = self.write_table(old);
+            self.table = None;
+            match undone {
+                // the pool still holds what it did, so the old macro buttons are known again
+                Ok(()) if pool_kept => self.set_store(before.clone())?,
+                Ok(()) => {}
+                Err(_) => r = Err(format!("{e}; isi lama tidak bisa dikembalikan")),
+            }
+        }
+        self.table = None;
+        r?;
+        self.set_store(Store { bound: p.bound.clone(), ..before })
     }
 
     fn drop_device(&mut self, cx: &Ctx, why: String) {
@@ -682,6 +897,8 @@ impl Driver for Icarus {
                     self.notified = None;
                     self.cfg_op = READ_CFG;
                     self.note = None;
+                    self.buttons2 = None;
+                    self.saved = false;
                     cx.update(|s| {
                         s.connected = true;
                         s.responding = false;
@@ -715,6 +932,10 @@ impl Driver for Icarus {
     }
 
     fn is_open(&self) -> bool {
+        #[cfg(test)]
+        if self.sim.is_some() {
+            return true;
+        }
         self.dev.is_some()
     }
 
@@ -746,6 +967,7 @@ impl Driver for Icarus {
             // optional in the Hub too (`try{r=ex(await this.request(7,Qb.FW)).payload}catch{r=null}`); format unknown
             self.fw = self.request(&req_fw(), 500).ok().map(|r| payload(&r).to_vec());
         }
+        let buttons = self.read_table().ok().map(|t| keys::window(&t, self.store()));
         let set = settings(&cfg, &shown(&self.dpi, &self.known), self.wired);
         let bat = cfg.battery.map(|p| Battery { percent: Some(p), charging: self.wired || cx.state().cable });
         let fw = self.firmware();
@@ -755,6 +977,8 @@ impl Driver for Icarus {
                 s.battery = bat;
             }
             s.settings = Some(set);
+            // a table that cannot be read stays unknown, so nothing can be written over it
+            s.buttons = buttons;
             s.responding = true;
             s.error = None;
         });
@@ -776,7 +1000,7 @@ impl Driver for Icarus {
         }
         let Some(s) = self.notified.take() else { return };
         let stage = s + 1;
-        let shown = cx.state().settings.map_or(6, |x| x.dpi_count);
+        let shown = cx.state().settings.map_or(STAGES as u8, |x| x.dpi_count);
         if stage <= shown {
             cx.update_event(
                 |st| {
@@ -788,7 +1012,7 @@ impl Driver for Icarus {
                 Event::DpiButton(stage),
             );
         } else {
-            // stage 7 has no slot in the window: State shows what settings() shows for it (KEEP), no DPI popup
+            // a stage above the count: State shows what settings() shows for it (KEEP), no DPI popup
             cx.update(|st| {
                 if let Some(set) = st.settings.as_mut() {
                     set.active_stage = KEEP;
@@ -796,6 +1020,15 @@ impl Driver for Icarus {
                 st.responding = true;
             });
         }
+    }
+
+    /// What the mouse has now. A stage DPI the mouse cannot report stays what `shown` says: the value written in this
+    /// session, else 0 (KEEP), which `plan` never sends.
+    fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {
+        let cfg = self.read_cfg().map_err(|e| format!("baca setting gagal: {e}"))?;
+        let set = settings(&cfg, &shown(&self.dpi, &self.known), self.wired);
+        cx.update(|s| s.settings = Some(set.clone()));
+        Ok(Some(set))
     }
 
     fn apply_settings(&mut self, cx: &Ctx, new: Settings) -> Result<(), String> {
@@ -822,6 +1055,33 @@ impl Driver for Icarus {
         } else {
             Err(format!("read-back tidak cocok dengan yang ditulis: {}", bad.join(", ")))
         }
+    }
+
+    /// The Hub's order: the button table, then the macros.
+    fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+        let old = self.fresh_table(cx)?;
+        let p = keys::plan(&old, self.store(), &new)?;
+        let r = self.write_plan(&old, &p);
+        let buttons = self.read_table().map(|t| keys::window(&t, self.store()));
+        cx.update(|s| s.buttons = buttons.ok());
+        r
+    }
+
+    /// Macros go into the mouse only with a button that plays them (`icarus_keys`), so saving writes only when a macro
+    /// already on a button changed.
+    fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
+        let t = self.fresh_table(cx)?;
+        let (new, frames) = keys::plan_save(&t, self.store(), slots)?;
+        if let Some(f) = frames {
+            self.set_store(Store { bound: vec![], ..new.clone() })?;
+            let r = self.send_macros(&f);
+            if r.is_err() {
+                let now = keys::window(&t, self.store());
+                cx.update(|s| s.buttons = Some(now));
+                return r;
+            }
+        }
+        self.set_store(new)
     }
 }
 
@@ -883,13 +1143,14 @@ mod tests {
             assert!(allowed(&f), "{}", hex(&f));
         }
         assert!(allowed(&req_fw()));
-        // never: HELLO, op 3 on report 6, button read/write, macros, unknown opcodes
-        for op in [0x00, 0x01, 0x02, 0x03, 0x04, 0x06, 0x08, 0x10, 0x11, 0x12, 0x14, 0x31, 0xFA, 0xFF] {
+        // never: HELLO, op 3 on report 6, an empty or unchecked button write, an empty macro packet, unknown opcodes
+        assert!(allowed(&req_cfg(READ_BUTTONS)) && allowed(&req_cfg(READ_BUTTONS2)));
+        for op in [0x00, 0x01, 0x02, 0x03, 0x04, 0x06, 0x08, 0x12, 0x14, 0x31, 0xFA, 0xFF] {
             assert!(!allowed(&frame(op, &[])), "op {op:02X}");
         }
         // buttons write exactly as the Hub would build it: 06 12 20 00 00 + 32 bytes
         assert!(!allowed(&frame(0x12, &[16; 32])));
-        // the Hub's macro frame yx: 06 31 3B 00 00 40 00 ...
+        // a macro packet without slots: 06 31 3B 00 00 40 00 ...
         let mut yx = [0u8; LEN];
         yx[..7].copy_from_slice(&[6, 0x31, 0x3B, 0, 0, 0x40, 0]);
         assert!(!allowed(&yx));
@@ -981,8 +1242,8 @@ mod tests {
             }
         );
         let s = settings(&c, &DEFAULT_DPI, false);
-        assert_eq!((s.rate_idx, s.dpi_count, s.active_stage, s.debounce_ms, s.scroll_reversed), (3, 6, 3, 4, false));
-        assert_eq!(s.dpi, [800, 1200, 1600, 2400, 5000, 12000]);
+        assert_eq!((s.rate_idx, s.dpi_count, s.active_stage, s.debounce_ms, s.scroll_reversed), (3, 7, 3, 4, false));
+        assert_eq!(s.dpi, crate::protocol::stages(DEFAULT_DPI));
         assert_eq!(s.extras.get("ripple"), Some(&1));
         assert_eq!(s.extras.get("angle_snap"), Some(&0));
         assert_eq!(s.extras.get("sleep"), Some(&600));
@@ -1002,7 +1263,7 @@ mod tests {
         assert_eq!((c.sleep, c.flags, c.debounce, c.stage, c.battery, c.count), (None, None, None, None, None, Some(8)));
         let s = settings(&c, &DEFAULT_DPI, false);
         // unreadable stage byte: KEEP (unknown), not stage 1
-        assert_eq!((s.active_stage, s.debounce_ms, s.dpi_count), (KEEP, 2, 6));
+        assert_eq!((s.active_stage, s.debounce_ms, s.dpi_count), (KEEP, 2, 7));
         assert!(s.extras.is_empty());
         // sleep value the Hub does not list: not shown
         let mut p = payload38();
@@ -1102,13 +1363,13 @@ mod tests {
         assert!(!n.extras.contains_key("ripple"));
         n.extras.insert("ripple".into(), 0);
         assert!(plan(&c, &DEFAULT_DPI, &ALL, &n, false).is_err());
-        // mouse on stage 7 (no slot): shown as KEEP, and a DPI change does not pull it to another stage: stage 7's
+        // mouse on stage 7: a DPI change does not pull it to another stage: stage 7's
         // known value is re-sent last, so the mouse ends on stage 7 again
         let mut p = payload38();
         p[C_STAGE] = 6;
         let c = parse_cfg(&p).unwrap();
         let cur = settings(&c, &DEFAULT_DPI, false);
-        assert_eq!(cur.active_stage, KEEP);
+        assert_eq!((cur.active_stage, cur.dpi[6]), (7, 26000));
         let mut n = cur.clone();
         n.dpi[0] = 400;
         assert_eq!(
@@ -1118,7 +1379,16 @@ mod tests {
         // ... and with stage 7's value unknown the edit is refused (it would leave the mouse on stage 1)
         let mut k = ALL;
         k[6] = false;
+        n.dpi[6] = 0; // as the window then shows it
         assert_eq!(plan(&c, &DEFAULT_DPI, &k, &n, false).unwrap_err(), moves_stage(0, Some(6)));
+        // editing stage 7 itself, and choosing it from another stage
+        let mut n = settings(&c, &shown(&DEFAULT_DPI, &NONE), false);
+        n.dpi[6] = 20000;
+        assert_eq!(frames(&plan(&c, &DEFAULT_DPI, &NONE, &n, false).unwrap()), vec![("06 13 05 00 00 01 07 06 20 4E".into(), true)]);
+        let c = parse_cfg(&payload38()).unwrap();
+        let mut n = settings(&c, &DEFAULT_DPI, false);
+        n.active_stage = 7;
+        assert_eq!(frames(&plan(&c, &DEFAULT_DPI, &ALL, &n, false).unwrap()), vec![("06 13 05 00 00 01 07 06 90 65".into(), true)]);
         // 4 stages: only 4 shown, stage packets carry count 4
         let mut p = payload38();
         p[C_COUNT] = 4;
@@ -1130,10 +1400,11 @@ mod tests {
         assert_eq!(frames(&plan(&c, &DEFAULT_DPI, &ALL, &n, false).unwrap()), vec![("06 13 05 00 00 01 04 03 60 09".into(), true)]);
     }
 
-    /// The mouse is on stage 7 (6 shown): read as KEEP, kept unless picked; picking 6 selects 6.
+    /// The mouse is on stage 7 of 6: read as KEEP, kept unless picked; picking 6 selects 6.
     #[test]
     fn stage_beyond_shown() {
         let mut p = payload38();
+        p[C_COUNT] = 6;
         p[C_STAGE] = 6;
         let c = parse_cfg(&p).unwrap();
         let cur = settings(&c, &DEFAULT_DPI, false);
@@ -1150,12 +1421,12 @@ mod tests {
         let mut n = cur.clone();
         n.active_stage = 6;
         let out = plan(&c, &DEFAULT_DPI, &ALL, &n, false).unwrap();
-        assert_eq!(frames(&out), vec![("06 13 05 00 00 01 07 05 E0 2E".into(), true)]);
+        assert_eq!(frames(&out), vec![("06 13 05 00 00 01 06 05 E0 2E".into(), true)]);
         assert!(out.iter().all(|o| allowed(&o.frame)));
         // ... but not with the Hub's guessed value (the window shows unknown values as 0)
-        n.dpi = [0; 6];
+        n.dpi = [0; crate::protocol::STAGES];
         assert_eq!(plan(&c, &DEFAULT_DPI, &NONE, &n, false).unwrap_err(), unknown_stage(5));
-        // stage 7 itself cannot be picked
+        // stage 7 cannot be picked
         n.active_stage = 7;
         assert!(plan(&c, &DEFAULT_DPI, &ALL, &n, false).is_err());
         // the read-back after a KEEP apply does not complain about the stage
@@ -1176,7 +1447,7 @@ mod tests {
         assert_eq!(frames(&out), vec![("06 13 05 00 00 01 07 00 20 03".into(), true)]);
         assert!(out.iter().all(|o| allowed(&o.frame)));
         // still never with a guessed value (the window shows unknown values as 0)
-        n.dpi = [0; 6];
+        n.dpi = [0; crate::protocol::STAGES];
         assert_eq!(plan(&c, &DEFAULT_DPI, &NONE, &n, false).unwrap_err(), unknown_stage(0));
         // a DPI edit with KEEP and no readable stage: refused, its packet would select that stage
         let mut d = cur.clone();
@@ -1204,11 +1475,13 @@ mod tests {
                 }
             }),
         };
-        let c = parse_cfg(&payload38()).unwrap();
+        let mut p = payload38();
+        p[C_COUNT] = 5;
+        let c = parse_cfg(&p).unwrap();
         shared.lock().unwrap().settings = Some(settings(&c, &DEFAULT_DPI, false));
         let mut d = Icarus::default();
-        for s in [6, 7] {
-            // stage 7 / 8 (0-based 6 / 7)
+        for s in [5, 6] {
+            // stage 6 / 7 of 5 (0-based 5 / 6)
             d.notified = Some(s);
             d.pump(&cx);
             assert_eq!(shared.lock().unwrap().settings.as_ref().unwrap().active_stage, KEEP);
@@ -1293,7 +1566,7 @@ mod tests {
     fn guessed_stage_dpi_is_never_sent() {
         let c = parse_cfg(&payload38()).unwrap(); // 7 stages, on stage 3
         let cur = settings(&c, &shown(&DEFAULT_DPI, &NONE), false);
-        assert_eq!(cur.dpi, [0; 6], "the Hub's defaults are not shown as the mouse's values");
+        assert_eq!(cur.dpi, [0; crate::protocol::STAGES], "the Hub's defaults are not shown as the mouse's values");
         // nothing changed: nothing sent, known or not
         assert!(plan(&c, &DEFAULT_DPI, &NONE, &cur, false).unwrap().is_empty());
         // tray / window SetStage to stage 1 whose value is a guess: refused before anything is sent
@@ -1368,7 +1641,7 @@ mod tests {
         assert_eq!((dpi[2], known), (3200, [false, false, true, false, false, false, false]));
         // now stage 1 can be edited: its packet, then stage 3 again so the mouse stays there
         let mut n = settings(&c, &shown(&dpi, &known), false);
-        assert_eq!(n.dpi, [0, 0, 3200, 0, 0, 0]);
+        assert_eq!(n.dpi, crate::protocol::stages([0, 0, 3200, 0, 0, 0]));
         n.dpi[0] = 400;
         let out = plan(&c, &dpi, &known, &n, false).unwrap();
         assert_eq!(frames(&out), vec![("06 13 05 00 00 01 07 00 90 01".into(), true), ("06 13 05 00 00 01 07 02 80 0C".into(), true)]);
@@ -1402,7 +1675,7 @@ mod tests {
         assert_eq!(shown(&dpi, &k), [700, 0, 0, 0, 0, 0, 0]);
         assert_eq!(shown(&DEFAULT_DPI, &ALL), DEFAULT_DPI);
         let cur = settings(&c, &shown(&dpi, &k), false);
-        assert_eq!(cur.dpi, [700, 0, 0, 0, 0, 0]);
+        assert_eq!(cur.dpi, crate::protocol::stages([700, 0, 0, 0, 0, 0]));
         assert!(check_settings(&CAPS, DPI_MAX, &cur, &cur).is_err(), "check_settings itself rejects 0");
         assert!(check_settings(&CAPS, DPI_MAX, &for_check(&cur), &cur).is_ok());
         // nothing changed (zeros kept): nothing sent
@@ -1458,7 +1731,238 @@ mod tests {
     #[test]
     fn caps_are_safe() {
         assert!(!CAPS.rates_hz.iter().any(|&r| r > 1000));
-        assert!(!CAPS.buttons && !CAPS.macros && !CAPS.verified && CAPS.settings && CAPS.battery);
+        assert!(CAPS.buttons && CAPS.macros && CAPS.onboard.macro_whole_pool && !CAPS.verified && CAPS.settings && CAPS.battery);
         assert_eq!(CAPS.usb_ids, &[(0x7768, 0x6D34), (0x7768, 0x6434)]);
+    }
+
+    /// A mouse behind `write` / `read`: config, button table, and a log of everything but reads.
+    pub struct Sim {
+        table: Table,
+        /// What 0x10 answers when it differs from 0x11.
+        old_table: Option<Table>,
+        answers_11: bool,
+        /// Button writes to ignore, after letting `skip` through.
+        ignore: (usize, usize),
+        no_macros: bool,
+        /// The config reply; empty = no answer.
+        cfg: Vec<u8>,
+        replies: std::collections::VecDeque<Vec<u8>>,
+        log: Vec<Vec<u8>>,
+    }
+
+    impl Sim {
+        pub fn write(&mut self, f: &[u8]) -> Result<(), String> {
+            let reply = match f[1] {
+                READ_CFG | READ_CFG_DONGLE if self.cfg.is_empty() => return Ok(()),
+                READ_CFG => self.cfg.clone(),
+                READ_BUTTONS => keys::table_bytes(&self.old_table.unwrap_or(self.table)).to_vec(),
+                READ_BUTTONS2 if self.answers_11 => keys::table_bytes(&self.table).to_vec(),
+                WRITE_BUTTONS => {
+                    self.log.push(f.to_vec());
+                    match &mut self.ignore {
+                        (0, n @ 1..) => *n -= 1,
+                        (skip, _) => {
+                            *skip = skip.saturating_sub(1);
+                            self.table = keys::parse_table(&f[5..]).unwrap();
+                        }
+                    }
+                    vec![1]
+                }
+                MACRO if self.no_macros => return Err("putus".into()),
+                MACRO => {
+                    self.log.push(f.to_vec());
+                    return Ok(());
+                }
+                _ => return Ok(()),
+            };
+            self.replies.push_back(frame(f[1], &reply).to_vec());
+            Ok(())
+        }
+
+        pub fn read(&mut self, buf: &mut [u8]) -> usize {
+            let r = self.replies.pop_front().unwrap_or_default();
+            buf[..r.len()].copy_from_slice(&r);
+            r.len()
+        }
+
+        fn sent(&mut self) -> Vec<Vec<u8>> {
+            std::mem::take(&mut self.log)
+        }
+    }
+
+    const STOCK: Table =
+        [[16, 1, 0, 0], [16, 2, 0, 0], [16, 4, 0, 0], [16, 16, 0, 0], [16, 8, 0, 0], [16, 32, 0, 0], [16, 64, 0, 0], [31, 1, 0, 0]];
+    const MACRO_BUTTON: Button = [0x70, 2, 1, 0];
+
+    fn sim(name: &str) -> (Icarus, Ctx) {
+        let dir = std::env::temp_dir().join(format!("wisp-icarus-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cx = Ctx { shared: std::sync::Arc::new(std::sync::Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
+        (plug(dir, STOCK, &cx), cx)
+    }
+
+    fn plug(dir: PathBuf, table: Table, cx: &Ctx) -> Icarus {
+        let sim = Sim { table, old_table: None, answers_11: true, ignore: (0, 0), no_macros: false, cfg: payload38(), replies: Default::default(), log: vec![] };
+        let mut d = Icarus { sim: Some(sim), dir, ..Default::default() };
+        d.read_all(cx);
+        d
+    }
+
+    fn slots(presses: u8) -> Vec<Option<Macro>> {
+        let key = |code, down| crate::protocol::MacroEvent { kind: crate::protocol::MacroKind::Key, code, down, delay: 20 };
+        let m = Macro { name: "m".into(), events: (0..presses).flat_map(|i| [key(4 + i, true), key(4 + i, false)]).collect() };
+        let mut v = vec![None; 8];
+        v[2] = Some(m);
+        v
+    }
+
+    fn with(i: usize, b: Button) -> [Button; 8] {
+        let mut v = crate::protocol::DEFAULT_BUTTONS;
+        v[i] = b;
+        v
+    }
+
+    fn ops(v: &[Vec<u8>]) -> Vec<u8> {
+        v.iter().map(|f| f[1]).collect()
+    }
+
+    fn backups(d: &Icarus) -> usize {
+        d.dir.join("mouse-backup").read_dir().map_or(0, |r| r.count())
+    }
+
+    #[test]
+    fn simulated_mouse() {
+        let (mut d, cx) = sim("flow");
+        macro_rules! sent { () => { d.sim.as_mut().unwrap().sent() } }
+        assert_eq!(cx.state().buttons, Some(crate::protocol::DEFAULT_BUTTONS));
+        assert!(sent!().is_empty(), "reading writes nothing");
+
+        // nothing changed: nothing written, no backup
+        d.apply_buttons(&cx, crate::protocol::DEFAULT_BUTTONS).unwrap();
+        assert!(sent!().is_empty() && backups(&d) == 0);
+
+        // the window's back button is the mouse's record 4
+        d.apply_buttons(&cx, with(3, [0x30, 0xE9, 0, 0])).unwrap();
+        let mut t = STOCK;
+        t[4] = [0x30, 0xE9, 0, 0];
+        assert_eq!(sent!(), [frame(WRITE_BUTTONS, &keys::table_bytes(&t)).to_vec()]);
+        assert_eq!(cx.state().buttons, Some(with(3, [0x30, 0xE9, 0, 0])));
+        assert_eq!(backups(&d), 1);
+
+        // a saved macro reaches the mouse with its button: table, armed slots, pool
+        d.upload_macro(&cx, &slots(2), &[]).unwrap();
+        assert!(sent!().is_empty());
+        d.apply_buttons(&cx, with(3, MACRO_BUTTON)).unwrap();
+        let s = sent!();
+        assert_eq!(ops(&s), [WRITE_BUTTONS, MACRO, MACRO]);
+        assert_eq!(s[1..], keys::macro_frames(&[vec![(4, 40), (5, 10)]]).unwrap().map(|f| f.to_vec()));
+        assert_eq!(cx.state().buttons, Some(with(3, MACRO_BUTTON)));
+        // saving it again while it is on a button
+        d.upload_macro(&cx, &slots(3), &[]).unwrap();
+        assert_eq!(ops(&sent!()), [MACRO, MACRO]);
+        assert_eq!(cx.state().buttons, Some(with(3, MACRO_BUTTON)));
+
+        // after a restart the file still tells which macro is on the button, and a preset can put it back
+        let table = d.sim.as_ref().unwrap().table;
+        let cx2 = Ctx { shared: Default::default(), on_event: Box::new(|_, _| {}) };
+        let mut d = plug(d.dir.clone(), table, &cx2);
+        assert_eq!(cx2.state().buttons, Some(with(3, MACRO_BUTTON)));
+        d.apply_buttons(&cx2, crate::protocol::DEFAULT_BUTTONS).unwrap();
+        assert_eq!(d.sim.as_ref().unwrap().table, STOCK);
+        d.sim.as_mut().unwrap().sent();
+        d.apply_buttons(&cx2, with(4, MACRO_BUTTON)).unwrap();
+        assert_eq!(ops(&d.sim.as_mut().unwrap().sent()), [WRITE_BUTTONS, MACRO, MACRO]);
+
+        // without the file the macro button is unknown, not guessed
+        std::fs::remove_dir_all(&d.dir).unwrap();
+        let table = d.sim.as_ref().unwrap().table;
+        let _ = plug(d.dir.clone(), table, &cx2);
+        assert_eq!(cx2.state().buttons.unwrap()[4], [super::super::RAW_BUTTON, 0x60, 0, 1]);
+    }
+
+    /// A setting changed on the mouse since the window was filled is what a one-field change starts from.
+    #[test]
+    fn fresh_settings_are_the_mouses() {
+        let (mut d, cx) = sim("fresh");
+        let old = cx.state().settings.unwrap();
+        let c = &mut d.sim.as_mut().unwrap().cfg;
+        (c[C_STAGE], c[C_DEBOUNCE]) = (0, 13);
+        assert_ne!((old.active_stage, old.debounce_ms), (1, 13));
+        let now = d.fresh_settings(&cx).unwrap().unwrap();
+        assert_eq!(now, Settings { active_stage: 1, debounce_ms: 13, ..old });
+        assert_eq!(cx.state().settings, Some(now.clone()));
+        // applied as it is, it writes nothing
+        assert_eq!(plan(&d.read_cfg().unwrap(), &d.dpi, &d.known, &now, d.wired).unwrap(), []);
+        // no answer: no made-up values, the window keeps what it had
+        d.sim.as_mut().unwrap().cfg.clear();
+        assert!(d.fresh_settings(&cx).is_err());
+        assert_eq!(cx.state().settings, Some(now));
+    }
+
+    #[test]
+    fn failed_button_writes_are_undone() {
+        // the mouse ignores the write
+        let (mut d, cx) = sim("ignored");
+        d.sim.as_mut().unwrap().ignore = (0, 1);
+        assert!(d.apply_buttons(&cx, with(1, [0, 0, 0, 0])).unwrap_err().contains("read-back"));
+        let s = d.sim.as_mut().unwrap();
+        assert_eq!((ops(&s.sent()), s.table), (vec![WRITE_BUTTONS; 2], STOCK));
+        assert_eq!(cx.state().buttons, Some(crate::protocol::DEFAULT_BUTTONS));
+        assert!(d.table.is_none());
+
+        // the macros do not go out: the old table is back and the pool counts as unknown
+        d.upload_macro(&cx, &slots(1), &[]).unwrap();
+        d.sim.as_mut().unwrap().no_macros = true;
+        assert!(d.apply_buttons(&cx, with(1, MACRO_BUTTON)).is_err());
+        assert_eq!(d.sim.as_ref().unwrap().table, STOCK);
+        assert!(d.store().bound.is_empty() && d.store().saved[2].is_some());
+        let _ = std::fs::remove_dir_all(&d.dir);
+
+        // no backup file, no write
+        let (mut d, cx) = sim("nobackup");
+        std::fs::write(&d.dir, "a file where the folder should be").unwrap();
+        assert!(d.apply_buttons(&cx, with(1, [0, 0, 0, 0])).unwrap_err().contains("cadangan"));
+        assert!(d.sim.as_mut().unwrap().sent().is_empty());
+        let _ = std::fs::remove_file(&d.dir);
+    }
+
+    #[test]
+    fn a_table_the_user_did_not_see_is_not_overwritten() {
+        let (mut d, cx) = sim("stale");
+        d.sim.as_mut().unwrap().table[1] = [0x30, 0xE2, 0, 0];
+        assert_eq!(d.apply_buttons(&cx, with(2, [0, 0, 0, 0])), Err(STALE.into()));
+        assert!(d.sim.as_mut().unwrap().sent().is_empty());
+        assert_eq!(cx.state().buttons, Some(with(1, [0x30, 0xE2, 0, 0])));
+
+        // 0x11 wins over 0x10, and once it answered its silence is an error instead of the other table
+        d.sim.as_mut().unwrap().old_table = Some(STOCK);
+        d.read_all(&cx);
+        assert_eq!(cx.state().buttons, Some(with(1, [0x30, 0xE2, 0, 0])));
+        d.sim.as_mut().unwrap().answers_11 = false;
+        d.read_all(&cx);
+        assert_eq!(cx.state().buttons, None);
+        assert!(d.apply_buttons(&cx, crate::protocol::DEFAULT_BUTTONS).is_err());
+        assert!(d.sim.as_mut().unwrap().sent().is_empty());
+        // a mouse that never answers 0x11 uses 0x10
+        d.buttons2 = None;
+        d.read_all(&cx);
+        assert_eq!(cx.state().buttons, Some(crate::protocol::DEFAULT_BUTTONS));
+    }
+
+    #[test]
+    fn button_tables_pass_only_against_the_one_just_read() {
+        let (mut d, _) = sim("whitelist");
+        let mut t = STOCK;
+        t[1] = [0; 4];
+        let f = frame(WRITE_BUTTONS, &keys::table_bytes(&t));
+        assert!(!d.may_send(&f), "no table read yet");
+        d.table = Some(STOCK);
+        assert!(d.may_send(&f) && d.may_send(&frame(WRITE_BUTTONS, &keys::table_bytes(&STOCK))));
+        for (at, v) in [(0, 7), (2, 31), (4, 1), (5, 0), (37, 1), (63, 1)] {
+            let mut bad = f;
+            bad[at] = v;
+            assert!(!d.may_send(&bad), "byte {at}");
+        }
+        assert!(!d.may_send(&f[..40]));
     }
 }

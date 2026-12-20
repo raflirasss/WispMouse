@@ -35,7 +35,7 @@ const STEPS: Step[] = [
     tab: "settings",
     target: () => document.getElementById("osd")?.closest("section") ?? null,
     title: "Popup & notifikasi",
-    text: "Atur popup DPI dan baterai, pengingat ngecas dan ringkasan mingguan di sini. Tur ini bisa diulang dari Pengaturan > App.",
+    text: "Atur popup DPI dan baterai, pengingat ngecas dan ringkasan mingguan di sini. Pengaturan selalu ada di ikon gerigi kanan atas, dan tur ini bisa diulang dari sana.",
   },
 ];
 
@@ -62,6 +62,7 @@ function place() {
   const r = t?.getBoundingClientRect();
   const hole = r ? { x: Math.max(0, r.left - PAD), y: Math.max(0, r.top - PAD), w: Math.min(vw, r.width + PAD * 2), h: Math.min(vh, r.height + PAD * 2) } : { x: vw, y: vh, w: 0, h: 0 };
   hole.h = Math.min(hole.h, vh - hole.y); // a tall panel is cut at the window edge
+  if (r) hole.w = Math.min(r.right + PAD, vw - 4) - hole.x; // the ring stays visible at the right edge
   const [top, bottom, left, right, ring, card] = [...root.children] as HTMLElement[];
   const set = (e: HTMLElement, x: number, y: number, w: number, h: number) => Object.assign(e.style, { left: `${x}px`, top: `${y}px`, width: `${Math.max(0, w)}px`, height: `${Math.max(0, h)}px` });
   set(top, 0, 0, vw, hole.y);

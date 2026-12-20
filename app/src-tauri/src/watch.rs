@@ -5,12 +5,12 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
-use crate::device::{Cmd, Handle, State};
+use crate::device::{Cmd, Handle, State, CALL};
 use crate::driver::compx::DEB_KEEP;
 use crate::i18n::t;
 use crate::osd::{self, Kind, Meter, Msg};
 use crate::prefs::{Preset, Store};
-use crate::protocol::{Button, Settings};
+use crate::protocol::{Button, Light, Settings};
 
 /// Compares each new state with the previous one and says what deserves a popup.
 pub struct Observer {
@@ -44,6 +44,13 @@ pub fn full_msg(level: u8) -> Msg {
 }
 
 impl Observer {
+    /// The settings in `st` are known already: `on_state` says nothing about them.
+    pub fn skip_settings(&mut self, st: &State) {
+        if let Some(p) = &mut self.prev {
+            p.settings = st.settings.clone();
+        }
+    }
+
     pub fn on_state(&mut self, st: &State) -> Option<Msg> {
         let prev = self.prev.replace(st.clone());
         let prev = prev?;
@@ -120,7 +127,8 @@ pub static RULE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 const SAVER_AT: u8 = 20;
 
-/// Battery saver decision. `restore` is the polling index to put back (None = saver not active).
+/// Battery saver decision. `restore` = the saver is active (the 1000 Hz index it lowered; that list may have changed
+/// since, so 1000 Hz is looked up again).
 /// Returns the polling index to write, if any.
 pub fn saver_step(st: &State, enabled: bool, rule_active: bool, restore: &mut Option<u8>) -> Option<u8> {
     let (Some(b), Some(s)) = (&st.battery, &st.settings) else { return None };
@@ -137,10 +145,10 @@ pub fn saver_step(st: &State, enabled: bool, rule_active: bool, restore: &mut Op
     let (Some(rate_1000), Some(rate_500)) = (st.rate_idx_of(1000), st.rate_idx_of(500)) else { return None };
     match *restore {
         // charging, switched off, or charged meanwhile (e.g. on the cable)
-        Some(prev) if charging || !enabled || b.percent.is_some_and(|p| p > SAVER_AT + 5) => {
+        Some(_) if charging || !enabled || b.percent.is_some_and(|p| p > SAVER_AT + 5) => {
             *restore = None;
             // only put it back if nobody changed the polling since
-            (s.rate_idx == rate_500).then_some(prev)
+            (s.rate_idx == rate_500).then_some(rate_1000)
         }
         None if enabled && !charging && !rule_active && s.rate_idx == rate_1000 && b.percent.is_some_and(|p| p <= SAVER_AT) => {
             *restore = Some(rate_1000);
@@ -329,12 +337,57 @@ pub fn driver_id(st: &State) -> String {
 /// mean different things per driver, so this mouse keeps its own, and the values the other mouse could not read
 /// (0 = KEEP there) become what this mouse has. "" = saved by the old Spirit-only app. Then the same fit check as the
 /// window (`fit_issue`): a setup this mouse cannot take is refused before anything is sent.
-pub fn fit_to_mouse(driver: &str, st: &State, s: &mut Settings, b: &mut [Button; 8]) -> Result<(), String> {
+///
+/// `hz`: the polling stored with it (a rate its own driver no longer lists has no index any more).
+/// `own`: stored by a version that knew which values were the mouse's own (`Preset::own_buttons`).
+/// `light`: dropped for another model. Buttons the app did not know when it was stored stay as the mouse has them.
+pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mut Settings, b: &mut [Button; 8], light: &mut Option<Light>) -> Result<(), String> {
+    if !same_mouse(driver, st) {
+        *light = None; // its levels and effects mean nothing here
+    }
+    if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
+        // a mouse with one DPI and no stages (Razer before its stages were read: no buttons either) says nothing about
+        // how many stages to have: its DPI goes to the stage in use
+        let one_dpi = crate::driver::caps_of(driver).is_some_and(|c| c.settings && c.max_stages == 1)
+            || (driver == "razer" && *b == [crate::driver::UNKNOWN_BUTTON; 8]);
+        if c.onboard.stages_editable && one_dpi && s.dpi_count == 1 && cur.dpi_count > 1 {
+            let dpi = s.dpi[0];
+            s.dpi = cur.dpi;
+            if dpi != 0 {
+                s.dpi[State::stage_index(cur)] = dpi;
+            }
+            (s.dpi_count, s.active_stage) = (cur.dpi_count, cur.active_stage);
+        }
+    }
+    // Logitech files from before its scroll direction was read hold "normal" as a stand-in
+    if driver == "logitech" && !own {
+        if let Some(cur) = &st.settings {
+            s.scroll_reversed = cur.scroll_reversed;
+        }
+    }
     if !same_mouse(driver, st) {
         let (Some(cur_s), Some(cur_b)) = (&st.settings, st.buttons) else { return Err("Belum ada data dari mouse.".into()) };
         s.extras = cur_s.extras.clone();
         *b = cur_b;
+        // the same Hz in this mouse's list; a rate it does not have: it keeps its own
+        s.rate_idx = hz.or_else(|| crate::driver::rate_hz_of(driver, s.rate_idx)).and_then(|hz| st.rate_idx_of(hz)).unwrap_or(0);
+        // what the other mouse has no setting for was only a stand-in
+        if let Some(from) = crate::driver::caps_of(driver) {
+            if from.debounce_max == 0 || (s.debounce_ms == DEB_KEEP && driver.starts_with("noir-m1")) {
+                s.debounce_ms = cur_s.debounce_ms;
+            }
+            if !from.scroll_reverse {
+                s.scroll_reversed = cur_s.scroll_reversed;
+            }
+        }
         fill_unknown(s, cur_s);
+    } else if let (Some(c), Some(cur_b)) = (&st.caps, &st.buttons) {
+        // a record this app cannot name is never written: that button stays as the mouse has it
+        for (b, cur) in b.iter_mut().zip(cur_b) {
+            if c.unknown_button(b) {
+                *b = *cur;
+            }
+        }
     }
     if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
         // a mouse without debounce keeps its own value; 255 (unreadable, kept) from this same model is the mouse's own
@@ -378,8 +431,9 @@ pub fn fit_issue(s: &Settings, driver: &str, st: &State) -> Option<String> {
     let (Some(cur), Some(c)) = (&st.settings, &st.caps) else { return None };
     let other = !same_mouse(driver, st);
     let lim = st.limits.as_ref();
-    let single = cur.dpi_count == 1 && s.dpi_count != 1;
-    if s.dpi_count != cur.dpi_count && !single {
+    let stages = c.takes_stages(s.dpi_count);
+    let single = cur.dpi_count == 1 && s.dpi_count != 1 && !stages;
+    if s.dpi_count != cur.dpi_count && !single && !stages {
         return Some(format!("dibuat untuk mouse dengan {} stage DPI, mouse ini {}", s.dpi_count, cur.dpi_count));
     }
     if s.active_stage > s.dpi_count || (other && s.active_stage < 1 && cur.active_stage >= 1) {
@@ -438,29 +492,41 @@ pub fn apply_preset(app: &AppHandle, preset: &Preset) -> Result<State, String> {
     let dev = app.state::<Handle>().inner().clone();
     let st = dev.snapshot();
     let mut preset = preset.clone();
-    fit_to_mouse(&preset.driver, &st, &mut preset.settings, &mut preset.buttons)?;
+    let mut light = preset.light.take();
+    fit_to_mouse(&preset.driver, preset.rate_hz, preset.own_buttons, &st, &mut preset.settings, &mut preset.buttons, &mut light)?;
+    let profile = st.profile;
+    let remappable = st.remappable();
+    let stages = st.caps.as_ref().is_some_and(|c| c.takes_stages(preset.settings.dpi_count));
     let (Some(cur_s), Some(cur_b)) = (st.settings, st.buttons) else { return Err("Belum ada data dari mouse.".into()) };
-    let (s, mut b) = merge(&preset, &cur_s, &cur_b);
-    crate::unbind_unsaved(app, &mut b); // a macro bound in the preset may have been deleted since
-    let r = dev.call(move |reply| Cmd::ApplyAll(s, b, Some(reply)));
+    let (s, mut b) = merge(&preset, &cur_s, &cur_b, &remappable, stages);
+    let left = crate::unbind_unsaved(app, profile, &mut b)?; // a macro bound in the preset may have been deleted since
+    let r = dev.call_on(profile, CALL, move |reply| Cmd::ApplyAll(s, b, light, Some(reply)));
     if r.is_ok() {
-        popup(app, Msg::new(Kind::Info, "Preset", preset.name.clone()));
+        popup(app, if left { macros_left() } else { Msg::new(Kind::Info, "Preset", preset.name.clone()) });
     }
     r
 }
 
-fn merge(p: &Preset, cur_s: &Settings, cur_b: &[Button; 8]) -> (Settings, [Button; 8]) {
+/// Setup applied, but macro buttons stayed as they were: their slot holds a macro nobody agreed to overwrite.
+pub fn macros_left() -> Msg {
+    Msg::new(Kind::Info, t("Tombol macro tidak diubah"), t("Simpan macro dulu di tab Macro"))
+}
+
+/// `stages`: this mouse can be set to the preset's number of DPI stages.
+fn merge(p: &Preset, cur_s: &Settings, cur_b: &[Button; 8], remappable: &[usize], stages: bool) -> (Settings, [Button; 8]) {
     let mut s = p.settings.clone();
     // a single-DPI mouse gets the DPI the preset's mouse was on (stage 0 = unknown there: this mouse keeps its own)
-    if cur_s.dpi_count == 1 && s.dpi_count > 1 {
+    if cur_s.dpi_count == 1 && s.dpi_count > 1 && !stages {
         s.dpi[0] = if s.active_stage >= 1 { s.dpi[State::stage_index(&s)] } else { cur_s.dpi[0] };
         s.active_stage = 1;
     }
-    s.dpi_count = cur_s.dpi_count;
+    if !stages {
+        s.dpi_count = cur_s.dpi_count;
+    }
     // 0 = the preset was saved on a stage the app could not show: keep the mouse's own stage (0 again on such a mouse)
     s.active_stage = if s.active_stage == 0 { cur_s.active_stage } else { s.active_stage.clamp(1, s.dpi_count.max(1)) };
     let mut b = *cur_b;
-    for i in crate::protocol::REMAPPABLE {
+    for &i in remappable {
         b[i] = p.buttons[i];
     }
     (s, b)
@@ -475,6 +541,7 @@ pub fn start_app_rules(app: AppHandle) {
         let mut pending: Option<String> = None; // rule exe currently in front (lowercase)
         let mut since = Instant::now();
         let mut active: Option<String> = None; // rule exe whose preset is applied
+        let mut wait = SETTLE; // grows while putting the old setup back fails
         let mut restore = app.state::<Store>().get().rule_restore;
         if restore.is_some() {
             // the app quit while a rule preset was on the mouse: act as if that rule is still active,
@@ -493,14 +560,22 @@ pub fn start_app_rules(app: AppHandle) {
             if hit != pending {
                 pending = hit;
                 since = Instant::now();
+                wait = SETTLE;
             }
-            if pending == active || since.elapsed() < SETTLE {
+            if pending == active || since.elapsed() < wait {
                 continue;
             }
             let dev = app.state::<Handle>().inner().clone();
             let st = dev.snapshot();
             if !(st.connected && st.responding && !st.official_app) {
                 continue; // try again when the mouse is reachable
+            }
+            if restore.is_some() {
+                let p = app.state::<Store>().get();
+                // the setup to put back belongs to another onboard profile: wait until the mouse is on it again
+                if p.rule_restore_profile.is_some() && p.rule_restore_driver == driver_id(&st) && p.rule_restore_profile != st.profile {
+                    continue;
+                }
             }
             match &pending {
                 Some(exe) => {
@@ -517,10 +592,14 @@ pub fn start_app_rules(app: AppHandle) {
                             continue;
                         }
                         if let (Some(s), Some(b)) = (st.settings.clone(), st.buttons) {
-                            restore = Some((s, b));
+                            restore = Some((s, crate::driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), b)));
                             app.state::<Store>().update(|p| {
                                 p.rule_restore = restore.clone();
                                 p.rule_restore_driver = driver_id(&st);
+                                p.rule_restore_light = st.light.clone();
+                                p.rule_restore_profile = st.profile;
+                                p.rule_restore_own = true;
+                                p.rule_restore_hz = st.rate_hz();
                             });
                         }
                     }
@@ -532,19 +611,30 @@ pub fn start_app_rules(app: AppHandle) {
                 }
                 None => {
                     if let Some((mut s, mut b)) = restore.clone() {
-                        let drv = app.state::<Store>().get().rule_restore_driver;
-                        if fit_to_mouse(&drv, &st, &mut s, &mut b).is_err() {
+                        let saved = app.state::<Store>().get();
+                        let drv = saved.rule_restore_driver;
+                        let mut light = saved.rule_restore_light;
+                        if fit_to_mouse(&drv, saved.rule_restore_hz, saved.rule_restore_own, &st, &mut s, &mut b, &mut light).is_err() {
                             continue; // no readings from this mouse yet: try again
                         }
+                        let ready = crate::unbind_unsaved(&app, st.profile, &mut b);
+                        if ready.and_then(|_| dev.call_on(st.profile, CALL, move |r| Cmd::ApplyAll(s, b, light, Some(r)))).is_err() {
+                            // asleep, or on another profile: the saved setup stays, tried again later and later
+                            since = Instant::now();
+                            wait = (wait * 2).min(Duration::from_secs(300));
+                            continue;
+                        }
+                        wait = SETTLE;
                         restore = None;
                         app.state::<Store>().update(|p| {
                             p.rule_restore = None;
                             p.rule_restore_driver.clear();
+                            p.rule_restore_light = None;
+                            p.rule_restore_profile = None;
+                            p.rule_restore_own = false;
+                            p.rule_restore_hz = None;
                         });
-                        crate::unbind_unsaved(&app, &mut b);
-                        if dev.call(move |r| Cmd::ApplyAll(s, b, Some(r))).is_ok() {
-                            popup(&app, Msg::new(Kind::Info, t("Profil aplikasi"), t("Setting semula")));
-                        }
+                        popup(&app, Msg::new(Kind::Info, t("Profil aplikasi"), t("Setting semula")));
                     }
                     active = None;
                     RULE_ACTIVE.store(false, Ordering::Relaxed);
@@ -568,7 +658,7 @@ mod tests {
                 rate_idx: rate,
                 dpi_count: 6,
                 active_stage: stage,
-                dpi: [400, 800, 1600, 3200, 6400, 12000],
+                dpi: crate::protocol::stages([400, 800, 1600, 3200, 6400, 12000]),
                 scroll_reversed: false,
                 debounce_ms: 8,
                 extras: Default::default(),
@@ -664,15 +754,15 @@ mod tests {
     #[test]
     fn preset_stage_0_keeps_the_mouse_stage() {
         let cur = st(2, 4, None, false);
-        let mut p = Preset { name: "p".into(), settings: cur.settings.clone().unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new() };
+        let mut p = Preset { name: "p".into(), settings: cur.settings.clone().unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new(), light: None, own_buttons: true, rate_hz: None };
         p.settings.active_stage = 0;
         let mut cs = cur.settings.clone().unwrap();
         cs.active_stage = 2;
-        assert_eq!(merge(&p, &cs, &[[0x20, 1, 0, 0]; 8]).0.active_stage, 2);
+        assert_eq!(merge(&p, &cs, &[[0x20, 1, 0, 0]; 8], &crate::protocol::REMAPPABLE, false).0.active_stage, 2);
         cs.active_stage = 0;
-        assert_eq!(merge(&p, &cs, &[[0x20, 1, 0, 0]; 8]).0.active_stage, 0);
+        assert_eq!(merge(&p, &cs, &[[0x20, 1, 0, 0]; 8], &crate::protocol::REMAPPABLE, false).0.active_stage, 0);
         p.settings.active_stage = 9;
-        assert_eq!(merge(&p, &cs, &[[0x20, 1, 0, 0]; 8]).0.active_stage, cs.dpi_count);
+        assert_eq!(merge(&p, &cs, &[[0x20, 1, 0, 0]; 8], &crate::protocol::REMAPPABLE, false).0.active_stage, cs.dpi_count);
     }
 
     #[test]
@@ -684,10 +774,10 @@ mod tests {
         cur.settings = Some(s);
         cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
         // a preset saved on a Spirit (old file: no driver) with its own extras and buttons
-        let mut p = Preset { name: "p".into(), settings: st(1, 3, None, false).settings.unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new() };
+        let mut p = Preset { name: "p".into(), settings: st(1, 3, None, false).settings.unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new(), light: None, own_buttons: true, rate_hz: None };
         p.settings.extras.insert("sleep".into(), 5);
-        fit_to_mouse(&p.driver, &cur, &mut p.settings, &mut p.buttons).unwrap();
-        let (s, b) = merge(&p, cur.settings.as_ref().unwrap(), cur.buttons.as_ref().unwrap());
+        fit_to_mouse(&p.driver, None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
+        let (s, b) = merge(&p, cur.settings.as_ref().unwrap(), cur.buttons.as_ref().unwrap(), &crate::protocol::REMAPPABLE, false);
         assert_eq!(s.extras, cur.settings.as_ref().unwrap().extras);
         assert_eq!((s.rate_idx, s.active_stage), (3, 1)); // the shared settings still apply
         assert_eq!(b, [[0x20, 9, 0, 0]; 8]);
@@ -696,15 +786,15 @@ mod tests {
         p2.settings.extras.insert("sleep".into(), 5);
         p2.buttons = [[0x20, 1, 0, 0]; 8];
         let (mut s2, mut b2) = (p2.settings.clone(), p2.buttons);
-        fit_to_mouse(&p2.driver, &cur, &mut s2, &mut b2).unwrap();
+        fit_to_mouse(&p2.driver, None, true, &cur, &mut s2, &mut b2, &mut None).unwrap();
         assert_eq!((s2.extras.get("sleep"), b2), (Some(&5), [[0x20, 1, 0, 0]; 8]));
         // another model without readings yet: refused instead of sending foreign values
         let empty = State { settings: None, ..cur.clone() };
-        assert!(fit_to_mouse("spirit", &empty, &mut s2, &mut b2).is_err());
-        assert!(fit_to_mouse("iris-v2", &empty, &mut s2, &mut b2).is_ok());
+        assert!(fit_to_mouse("spirit", None, true, &empty, &mut s2, &mut b2, &mut None).is_err());
+        assert!(fit_to_mouse("iris-v2", None, true, &empty, &mut s2, &mut b2, &mut None).is_ok());
         // old Spirit-only file ("") on a Spirit: same model, its own extras and buttons stay
         let spirit = State { settings: None, ..st(1, 4, None, false) };
-        assert!(fit_to_mouse("", &spirit, &mut s2, &mut b2).is_ok());
+        assert!(fit_to_mouse("", None, true, &spirit, &mut s2, &mut b2, &mut None).is_ok());
         assert_eq!((s2.extras.get("sleep"), b2), (Some(&5), [[0x20, 1, 0, 0]; 8]));
     }
 
@@ -757,7 +847,7 @@ mod tests {
     }
 
     fn preset(driver: &str, s: Settings) -> Preset {
-        Preset { name: "p".into(), settings: s, buttons: [[0x20, 1, 0, 0]; 8], driver: driver.into() }
+        Preset { name: "p".into(), settings: s, buttons: [[0x20, 1, 0, 0]; 8], driver: driver.into(), light: None, own_buttons: true, rate_hz: None }
     }
 
     #[test]
@@ -807,18 +897,122 @@ mod tests {
         s.dpi[3] = 0;
         s.active_stage = 0;
         let mut p = preset("razer", s);
-        fit_to_mouse(&p.driver, &cur, &mut p.settings, &mut p.buttons).unwrap();
+        fit_to_mouse(&p.driver, None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
         let has = cur.settings.as_ref().unwrap();
         assert_eq!((p.settings.rate_idx, p.settings.dpi[3], p.settings.active_stage), (has.rate_idx, has.dpi[3], has.active_stage));
         // the same model keeps its zeros (KEEP for its driver)
         let mut s = has.clone();
         s.rate_idx = 0;
         let mut same = preset("spirit", s);
-        fit_to_mouse(&same.driver, &cur, &mut same.settings, &mut same.buttons).unwrap();
+        fit_to_mouse(&same.driver, None, true, &cur, &mut same.settings, &mut same.buttons, &mut None).unwrap();
         assert_eq!(same.settings.rate_idx, 0);
         // a preset this mouse cannot take is refused before anything is sent
         let mut bad = preset("spirit", Settings { dpi_count: 3, ..has.clone() });
-        assert!(fit_to_mouse(&bad.driver, &cur, &mut bad.settings, &mut bad.buttons).is_err());
+        assert!(fit_to_mouse(&bad.driver, None, true, &cur, &mut bad.settings, &mut bad.buttons, &mut None).is_err());
+    }
+
+    /// Mice number their rates differently: a setup from another mouse is matched by Hz.
+    #[test]
+    fn polling_from_another_mouse_goes_by_hz() {
+        let mut cur = st(2, 1, Some(50), false); // Spirit at 125 Hz
+        cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
+        let rate = |driver: &str, idx: u8| {
+            let mut p = preset(driver, Settings { rate_idx: idx, ..cur.settings.clone().unwrap() });
+            fit_to_mouse(&p.driver, None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
+            p.settings.rate_idx
+        };
+        assert_eq!((rate("razer", 2), rate("razer", 3)), (3, 4)); // 500 and 1000 Hz
+        assert_eq!(rate("razer", 5), 1); // 4000 Hz: the Spirit keeps its own
+        assert_eq!(rate("razer-basilisk", 3), 4);
+        assert_eq!(rate("spirit", 3), 3);
+    }
+
+    #[test]
+    fn a_reread_is_quiet_about_settings_only() {
+        let mut o = Observer::default();
+        assert_eq!(o.on_state(&st(3, 4, Some(50), false)), None);
+        let woke = st(1, 2, Some(50), false); // other stage and polling after it was switched off
+        o.skip_settings(&woke);
+        assert_eq!(o.on_state(&woke), None);
+        let low = st(2, 4, Some(5), false);
+        o.skip_settings(&low);
+        assert_eq!(o.on_state(&low).unwrap().kind, Kind::Warn);
+        assert_eq!(o.on_state(&st(3, 4, Some(5), false)).unwrap().kind, Kind::Dpi); // the user again
+    }
+
+    /// What the source mouse cannot set is a stand-in in its presets; 250 Hz has no index on a Razer any more but its Hz.
+    #[test]
+    fn stand_ins_from_another_mouse_are_not_written() {
+        let mut cur = st(2, 1, Some(50), false);
+        cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
+        {
+            let s = cur.settings.as_mut().unwrap();
+            (s.debounce_ms, s.scroll_reversed) = (6, true);
+        }
+        let put = |driver: &str, hz: Option<u16>, s: Settings| {
+            let mut p = preset(driver, s);
+            fit_to_mouse(driver, hz, true, &cur, &mut p.settings, &mut p.buttons, &mut None).map(|_| p.settings)
+        };
+        let base = Settings { rate_idx: 0, debounce_ms: 0, scroll_reversed: false, ..cur.settings.clone().unwrap() };
+        let got = put("razer", Some(250), base.clone()).unwrap();
+        assert_eq!((got.rate_idx, got.debounce_ms, got.scroll_reversed), (2, 6, true));
+        let got = put("noir-m1nex", None, Settings { debounce_ms: DEB_KEEP, ..base.clone() }).unwrap();
+        assert_eq!((got.rate_idx, got.debounce_ms), (1, 6));
+        // ICARUS has a scroll direction: that one is real
+        assert!(!put("icarus-v2", None, Settings { debounce_ms: 8, ..base }).unwrap().scroll_reversed);
+    }
+
+    /// A Logitech preset from before 16/12 knows no scroll direction: the mouse keeps its own; a newer one sets it.
+    #[test]
+    fn old_logitech_preset_keeps_the_scroll_direction() {
+        let mut cur = st(2, 1, Some(50), false);
+        cur.caps = Some(crate::driver::logitech::CAPS.clone());
+        cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
+        cur.settings.as_mut().unwrap().scroll_reversed = true;
+        let put = |own: bool| {
+            let mut p = preset("logitech", Settings { scroll_reversed: false, ..cur.settings.clone().unwrap() });
+            fit_to_mouse("logitech", None, own, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
+            p.settings.scroll_reversed
+        };
+        assert!(put(false));
+        assert!(!put(true));
+    }
+
+    /// A preset of a mouse with one DPI does not take away the stages of a mouse that can have fewer.
+    #[test]
+    fn one_dpi_preset_keeps_the_stages() {
+        let mut cur = st(3, 4, Some(50), false);
+        cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
+        let mut razer = crate::driver::caps_of("razer").unwrap().clone();
+        cur.caps = Some(razer.clone());
+        let has = cur.settings.clone().unwrap();
+        let one = Settings { dpi_count: 1, active_stage: 1, dpi: crate::protocol::stages([1250]), ..has.clone() };
+        let put = |driver: &str, cur: &State, mut b: [Button; 8]| {
+            let mut s = one.clone();
+            fit_to_mouse(driver, None, true, cur, &mut s, &mut b, &mut None).map(|_| s)
+        };
+        for (driver, b) in [("razer", [crate::driver::UNKNOWN_BUTTON; 8]), ("logitech", crate::protocol::DEFAULT_BUTTONS)] {
+            let s = put(driver, &cur, b).unwrap();
+            assert_eq!((s.dpi_count, s.active_stage, s.dpi[2], s.dpi[0]), (has.dpi_count, 3, 1250, has.dpi[0]), "{driver}");
+        }
+        // saved by the user with one stage since: that is what they get
+        assert_eq!(put("razer", &cur, crate::protocol::DEFAULT_BUTTONS).unwrap().dpi_count, 1);
+        // a mouse with a fixed number of stages still refuses it
+        razer.onboard.stages_editable = false;
+        cur.caps = Some(razer);
+        assert!(put("logitech", &cur, crate::protocol::DEFAULT_BUTTONS).is_err());
+    }
+
+    /// The saver lowered 1000 Hz when that was number 4 in the list; it puts back 1000 Hz, not number 4.
+    #[test]
+    fn saver_puts_back_1000_hz_after_a_list_change() {
+        let mut s = st(1, 2, Some(80), true);
+        let razer = crate::driver::all().iter().map(|d| d.caps()).find(|c| c.id == "razer").unwrap();
+        s.caps = Some(razer.clone());
+        assert_eq!(s.rate_hz(), Some(500));
+        let mut restore = Some(4);
+        assert_eq!(saver_step(&s, true, false, &mut restore), Some(3));
+        assert_eq!(restore, None);
     }
 
     #[test]
@@ -827,15 +1021,55 @@ mod tests {
         {
             let s = cur.settings.as_mut().unwrap();
             s.dpi_count = 1;
-            s.dpi = [800, 0, 0, 0, 0, 0];
+            s.dpi = crate::protocol::stages([800, 0, 0, 0, 0, 0]);
         }
         let p = preset("spirit", st(3, 4, None, false).settings.unwrap()); // stage 3 = 1600 DPI
         assert_eq!(fit_issue(&p.settings, &p.driver, &cur), None);
-        let (s, _) = merge(&p, cur.settings.as_ref().unwrap(), &[[0x20, 1, 0, 0]; 8]);
+        let (s, _) = merge(&p, cur.settings.as_ref().unwrap(), &[[0x20, 1, 0, 0]; 8], &crate::protocol::REMAPPABLE, false);
         assert_eq!((s.dpi_count, s.active_stage, s.dpi[0]), (1, 1, 1600));
         // stage unknown in the preset: the mouse keeps its DPI
         let mut p0 = p.clone();
         p0.settings.active_stage = 0;
-        assert_eq!(merge(&p0, cur.settings.as_ref().unwrap(), &[[0x20, 1, 0, 0]; 8]).0.dpi[0], 800);
+        assert_eq!(merge(&p0, cur.settings.as_ref().unwrap(), &[[0x20, 1, 0, 0]; 8], &crate::protocol::REMAPPABLE, false).0.dpi[0], 800);
+    }
+
+    /// A mouse whose number of DPI stages can be set takes a preset with another number, up to its limit.
+    #[test]
+    fn preset_with_other_stage_count() {
+        let mut cur = st(1, 4, None, false);
+        cur.settings.as_mut().unwrap().dpi_count = 1;
+        let p = preset("spirit", st(3, 4, None, false).settings.unwrap());
+        let (cs, cb) = (cur.settings.clone().unwrap(), [[0x20, 1, 0, 0]; 8]);
+        assert_eq!(merge(&p, &cs, &cb, &[], false).0.dpi_count, 1);
+        let mut c = crate::driver::spirit::CAPS.clone();
+        c.onboard.stages_editable = true;
+        cur.caps = Some(c.clone());
+        assert_eq!(fit_issue(&p.settings, "spirit", &cur), None);
+        let s = merge(&p, &cs, &cb, &[], true).0;
+        assert_eq!((s.dpi_count, s.active_stage, s.dpi), (p.settings.dpi_count, 3, p.settings.dpi));
+        assert!(crate::driver::check_settings(&c, 16000, &s, &cs).is_ok());
+        let seven = Settings { dpi_count: 7, ..p.settings.clone() };
+        assert!(crate::driver::check_settings(&c, 16000, &seven, &cs).unwrap_err().contains("1..6"));
+        c.onboard.stages_editable = false;
+        assert!(crate::driver::check_settings(&c, 16000, &s, &cs).is_err());
+    }
+
+    /// Stored before Wispmouse read this mouse's buttons: each stays as the mouse has it.
+    #[test]
+    fn old_onboard_setup_keeps_the_mouses_buttons() {
+        let mut cur = st(1, 3, None, false);
+        cur.caps = Some(crate::driver::compx::CAPS_SPIRIT_PRO.clone());
+        let mine = [[0x10, 1, 6, 0]; 8];
+        cur.buttons = Some(mine);
+        let mut s = cur.settings.clone().unwrap();
+        let mut b = crate::driver::loaded_buttons("spirit-pro", false, crate::protocol::DEFAULT_BUTTONS);
+        fit_to_mouse("spirit-pro", None, true, &cur, &mut s, &mut b, &mut None).unwrap();
+        assert_eq!(b, mine);
+        let mut light = Some(Light::default());
+        let mut b = crate::protocol::DEFAULT_BUTTONS;
+        fit_to_mouse("spirit-pro", None, true, &cur, &mut s, &mut b, &mut light).unwrap();
+        assert_eq!((b, light.is_some()), (crate::protocol::DEFAULT_BUTTONS, true));
+        fit_to_mouse("iris", None, true, &cur, &mut s, &mut b, &mut light).unwrap();
+        assert_eq!((b, light), (mine, None), "another model: neither buttons nor light");
     }
 }

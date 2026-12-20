@@ -7,11 +7,53 @@ use std::time::{Duration, Instant};
 use super::{Caps, Connect, Ctx, Driver};
 use crate::device::Event;
 use crate::hid;
+use crate::prefs::Macro;
 use crate::protocol::{self as p, Battery, Button, Firmware, Frame, Settings};
 
 const REPLY_TIMEOUT: Duration = Duration::from_millis(1000);
 const MODE_DONGLE: &str = "2.4 GHz";
 pub const MODE_CABLE: &str = "Kabel USB";
+
+const fn action(group: &'static str, label: &'static str, code: Button) -> super::ButtonAction {
+    super::ButtonAction { group, label, code }
+}
+
+/// The Hub's button list (its Screenshot and My Computer are keyboard combinations, chosen there).
+static ACTIONS: &[super::ButtonAction] = &[
+    action("Mouse", "Klik kanan", [0x20, 2, 0, 0]),
+    action("Mouse", "Klik tengah", [0x20, 4, 0, 0]),
+    action("Mouse", "Back", [0x20, 8, 0, 0]),
+    action("Mouse", "Forward", [0x20, 16, 0, 0]),
+    action("Mouse", "Scroll atas", [0x21, 0x38, 1, 0]),
+    action("Mouse", "Scroll bawah", [0x21, 0x38, 0xFF, 0]),
+    action("Mouse", "Nonaktif", [0, 0, 0, 0]),
+    action("DPI", "Ganti stage DPI", [0x21, 0x55, 0, 0]),
+    action("DPI", "DPI +", [0xF0, 1, 1, 0]),
+    action("DPI", "DPI −", [0xF0, 1, 2, 0]),
+    action("Media", "Volume +", [0x30, 0xE9, 0, 0]),
+    action("Media", "Volume −", [0x30, 0xEA, 0, 0]),
+    action("Media", "Mute", [0x30, 0xE2, 0, 0]),
+    action("Media", "Play / Pause", [0x30, 0xCD, 0, 0]),
+    action("Khusus", "Polling rate +", [0xF0, 2, 1, 0]),
+    action("Khusus", "Polling rate −", [0xF0, 2, 2, 0]),
+    action("Khusus", "Ganti polling rate", [0xF0, 2, 3, 0]),
+];
+
+const SPIRIT_ONBOARD: super::Onboard = super::Onboard {
+    remappable: &p::REMAP_SLOTS,
+    button_actions: ACTIONS,
+    profiles: p::PROFILES,
+    profiles_buttons_only: true,
+    wheel_limited: true,
+    macro_slots: 9, // slot 10 is the onboard autoclicker
+    macro_min_events: 1,
+    macro_max_events: p::MACRO_MAX_EVENTS as u8,
+    macro_max_delay: 255,
+    macro_modes: &[p::MACRO_MODE_COUNT, p::MACRO_MODE_HOLD, p::MACRO_MODE_TOGGLE],
+    macro_max_count: 255,
+    macro_whole_pool: true,
+    ..super::NO_ONBOARD
+};
 
 pub static CAPS: Caps = Caps {
     id: "spirit",
@@ -34,6 +76,7 @@ pub static CAPS: Caps = Caps {
     battery: true,
     extras: &[],
     reset: true,
+    onboard: SPIRIT_ONBOARD,
     official_app: Some("SPIRIT"),
     official_msg: "App SPIRIT resmi sedang terbuka",
     official_exe: Some("Press Play SPIRIT Gaming Mouse.exe"),
@@ -125,6 +168,39 @@ impl Spirit {
         }
     }
 
+    /// The settings block and its values, with State's profile checked against the mouse's: when another program
+    /// switched it, everything is read again and nothing is written.
+    fn fresh_block(&mut self, cx: &Ctx) -> Result<(p::Block, Settings), String> {
+        let r = self.ask(cx, &p::req_settings()).map_err(|e| Self::reply_err(e, "baca setting"))?;
+        let (block, cur) = p::parse_settings(&r)?;
+        let shown = cx.state().profile;
+        if shown.is_some() && block.profile() != shown {
+            self.read_all(cx);
+            return Err(super::OTHER_PROFILE.into());
+        }
+        Ok((block, cur))
+    }
+
+    /// `xfer`, asked once more when no reply came: for reads, and for writes that may go out twice.
+    fn ask(&mut self, cx: &Ctx, req: &Frame) -> Result<Frame, XErr> {
+        match self.xfer(cx, req) {
+            Err(XErr::NoReply) => self.xfer(cx, req),
+            r => r,
+        }
+    }
+
+    /// A write that is read back afterwards. Its echo sometimes gets lost over the dongle although the mouse took it
+    /// (seen on device 2026-12-16; the Hub does not wait for one), so a missing echo leaves the verdict to the read-back.
+    fn put(&mut self, cx: &Ctx, req: &Frame) -> Result<(), XErr> {
+        match self.xfer(cx, req) {
+            Err(XErr::NoReply) => {
+                std::thread::sleep(Duration::from_millis(200));
+                Ok(())
+            }
+            r => r.map(|_| ()),
+        }
+    }
+
     fn reply_err(e: XErr, what: &str) -> String {
         match e {
             XErr::NoReply => format!("{what}: mouse tidak merespon (sleep / jauh dari dongle?)"),
@@ -203,8 +279,11 @@ impl Driver for Spirit {
     fn read_all(&mut self, cx: &Ctx) {
         let fw = self.xfer(cx, &p::req_firmware()).ok().map(|r| p::parse_firmware(&r));
         let bat = self.read_battery(cx);
-        let set = self.xfer(cx, &p::req_settings()).ok().and_then(|r| p::parse_settings(&r).ok()).map(|(_, s)| s);
-        let btn = self.xfer(cx, &p::req_buttons()).ok().and_then(|r| p::parse_buttons(&r).ok());
+        let set = self.xfer(cx, &p::req_settings()).ok().and_then(|r| p::parse_settings(&r).ok());
+        let (profile, set) = set.map_or((None, None), |(b, s)| (b.profile(), Some(s)));
+        // not told which one is active: the last known, else the first, as before there were profiles
+        let n = profile.or(cx.state().profile).unwrap_or(1);
+        let btn = self.ask(cx, &p::req_buttons(n)).ok().and_then(|r| p::parse_buttons(n, &r).ok());
         let ok = set.is_some();
         cx.update(|s| {
             s.firmware = merge_firmware(s.firmware.take(), fw);
@@ -213,6 +292,10 @@ impl Driver for Spirit {
             }
             if set.is_some() {
                 s.settings = set;
+                if s.profile != profile {
+                    s.buttons = None; // the table of another profile must not be written into this one
+                }
+                s.profile = profile;
             }
             if btn.is_some() {
                 s.buttons = btn;
@@ -291,21 +374,29 @@ impl Driver for Spirit {
     }
 
     /// Official order: read block, 0x0F with patched block, then 0x22 / 0x23 when needed, then read back.
+    fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {
+        let (_, cur) = self.fresh_block(cx)?;
+        cx.update(|s| s.settings = Some(cur.clone()));
+        Ok(Some(cur))
+    }
+
     fn apply_settings(&mut self, cx: &Ctx, new: Settings) -> Result<(), String> {
         let max_dpi = cx.state().firmware.map(|f| f.max_dpi).unwrap_or(CAPS.dpi_max);
-        let r = self.xfer(cx, &p::req_settings()).map_err(|e| Self::reply_err(e, "baca setting"))?;
-        let (mut block, cur) = p::parse_settings(&r)?;
+        let (mut block, cur) = self.fresh_block(cx)?;
         p::validate_settings(&new, &cur, max_dpi)?;
         block.apply(&new);
-        self.xfer(cx, &p::req_write_settings(&block)).map_err(|e| Self::reply_err(e, "tulis setting"))?;
+        if let Some(n) = block.profile() {
+            block.set_profile(n); // stays on the active one
+        }
+        self.put(cx, &p::req_write_settings(&block)).map_err(|e| Self::reply_err(e, "tulis setting"))?;
         let st = new.active_stage as usize - 1;
         if new.active_stage != cur.active_stage || new.dpi[st] != cur.dpi[st] {
-            self.xfer(cx, &p::req_dpi_live(new.active_stage, new.dpi[st])).map_err(|e| Self::reply_err(e, "terapkan DPI"))?;
+            self.ask(cx, &p::req_dpi_live(new.active_stage, new.dpi[st])).map_err(|e| Self::reply_err(e, "terapkan DPI"))?;
         }
         if new.rate_idx != cur.rate_idx {
-            self.xfer(cx, &p::req_rate(new.rate_idx)).map_err(|e| Self::reply_err(e, "terapkan polling"))?;
+            self.ask(cx, &p::req_rate(new.rate_idx)).map_err(|e| Self::reply_err(e, "terapkan polling"))?;
         }
-        let r = self.xfer(cx, &p::req_settings()).map_err(|e| Self::reply_err(e, "read-back"))?;
+        let r = self.ask(cx, &p::req_settings()).map_err(|e| Self::reply_err(e, "read-back"))?;
         let (_, after) = p::parse_settings(&r)?;
         cx.update(|s| {
             s.settings = Some(after.clone());
@@ -319,14 +410,16 @@ impl Driver for Spirit {
     }
 
     fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
-        let r = self.xfer(cx, &p::req_buttons()).map_err(|e| Self::reply_err(e, "baca tombol"))?;
-        let cur = p::parse_buttons(&r)?;
+        let n = self.fresh_block(cx)?.0.profile().unwrap_or(1);
+        let r = self.ask(cx, &p::req_buttons(n)).map_err(|e| Self::reply_err(e, "baca tombol"))?;
+        let cur = p::parse_buttons(n, &r)?;
         p::validate_buttons(&new, &cur)?;
-        self.xfer(cx, &p::req_write_buttons(&new)).map_err(|e| Self::reply_err(e, "tulis tombol"))?;
-        let r = self.xfer(cx, &p::req_buttons()).map_err(|e| Self::reply_err(e, "read-back tombol"))?;
-        let after = p::parse_buttons(&r)?;
+        self.put(cx, &p::req_write_buttons(n, &new)).map_err(|e| Self::reply_err(e, "tulis tombol"))?;
+        let r = self.ask(cx, &p::req_buttons(n)).map_err(|e| Self::reply_err(e, "read-back tombol"))?;
+        let after = p::parse_buttons(n, &r)?;
         cx.update(|s| {
             s.buttons = Some(after);
+            s.responding = true;
             s.error = None;
         });
         if after != new {
@@ -335,16 +428,38 @@ impl Driver for Spirit {
         Ok(())
     }
 
+    /// As the Hub's `activateProfile`: the settings block as read, with bytes 3 and 4 = the profile, then 50 ms.
+    fn set_profile(&mut self, cx: &Ctx, n: u8) -> Result<(), String> {
+        if !(1..=p::PROFILES).contains(&n) {
+            return Err("Mouse ini tidak punya profil onboard.".into());
+        }
+        let r = self.ask(cx, &p::req_settings()).map_err(|e| Self::reply_err(e, "baca setting"))?;
+        let (mut block, _) = p::parse_settings(&r)?;
+        block.set_profile(n);
+        let sent = self.put(cx, &p::req_write_settings(&block)).map_err(|e| Self::reply_err(e, "ganti profil"));
+        std::thread::sleep(Duration::from_millis(50));
+        self.read_all(cx);
+        sent?;
+        match cx.state().profile {
+            Some(p) if p == n => Ok(()),
+            Some(p) => Err(format!("Mouse tetap di profil {p}.")),
+            None => Err("Mouse tidak mengonfirmasi ganti profil.".into()),
+        }
+    }
+
     /// The Hub writes each chunk and waits 30 ms, without waiting for a reply; then the commit frame.
     /// Anything the mouse sends meanwhile (echoes, notifications) is drained and handled as usual.
-    fn upload_macro(&mut self, cx: &Ctx, frames: &[Frame]) -> Result<(), String> {
+    fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
+        let slots: Vec<_> = slots.iter().map(|m| m.as_ref().map(|m| m.events.clone()).unwrap_or_default()).collect();
+        let (pool, used) = p::build_macro_pool(&slots)?;
+        let frames = p::req_macro_upload(&pool, used);
         if frames.iter().any(|f| !p::allowed(f)) {
             return Err("frame macro tidak valid".into());
         }
         for f in frames {
             let Some(dev) = self.dev.as_mut() else { return Err("Mouse tidak terhubung.".into()) };
             let mut out = [0u8; 65];
-            out[1..].copy_from_slice(f);
+            out[1..].copy_from_slice(&f);
             if let Err(e) = dev.write(&out) {
                 self.drop_device(cx, format!("koneksi terputus: {e}"));
                 return Err(format!("upload macro: {e}"));
@@ -516,7 +631,7 @@ mod tests {
     /// Audit B (spirit 272): a stage notification above the stage count (or above 6) is not a DPI-button event.
     #[test]
     fn stage_notification_bounds() {
-        let mut s = Settings { rate_idx: 4, dpi_count: 4, active_stage: 1, dpi: [800; 6], scroll_reversed: false, debounce_ms: 4, extras: Default::default() };
+        let mut s = Settings { rate_idx: 4, dpi_count: 4, active_stage: 1, dpi: crate::protocol::stages([800; 6]), scroll_reversed: false, debounce_ms: 4, extras: Default::default() };
         assert!(stage_fits(1, Some(&s)) && stage_fits(4, Some(&s)));
         assert!(!stage_fits(5, Some(&s)) && !stage_fits(0, Some(&s)));
         s.dpi_count = 9; // a bogus count still stops at the 6 slots
@@ -538,6 +653,49 @@ mod tests {
         assert_eq!(merge_firmware(Some(fw("227")), Some(fw("220"))), Some(fw("220")));
         assert_eq!(merge_firmware(None, Some(fw(""))), Some(fw("")));
         assert_eq!(merge_firmware(Some(fw("220")), None), Some(fw("220")));
+    }
+
+    /// On the plugged-in Spirit: every profile in turn, one button changed in profile 2 only, then all put back.
+    /// Run by hand: `cargo test spirit_profiles_live -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn spirit_profiles_live() {
+        let cx = Ctx { shared: Default::default(), on_event: Box::new(|_, _| {}) };
+        let mut d = Spirit::default();
+        assert!(matches!(d.connect(&cx), Connect::Ok));
+        d.read_all(&cx);
+        let st = cx.state();
+        let (home, set) = (st.profile.expect("profile"), st.settings.expect("settings"));
+        println!("profile {home}, {set:?}");
+        let mut tables = Vec::new();
+        for n in 1..=p::PROFILES {
+            d.set_profile(&cx, n).unwrap();
+            let st = cx.state();
+            assert_eq!((st.profile, st.settings.as_ref()), (Some(n), Some(&set)));
+            tables.push(st.buttons.unwrap());
+        }
+        d.set_profile(&cx, 2).unwrap();
+        let mut t = tables[1];
+        t[3] = if t[3] == [0x20, 16, 0, 0] { [0x20, 8, 0, 0] } else { [0x20, 16, 0, 0] };
+        let wrote = d.apply_buttons(&cx, t);
+        let settings_kept = d.apply_settings(&cx, set.clone());
+        let still = cx.state().profile;
+        d.set_profile(&cx, 1).unwrap();
+        let first = cx.state().buttons;
+        d.set_profile(&cx, 2).unwrap();
+        let second = cx.state().buttons;
+        let back = d.apply_buttons(&cx, tables[1]);
+        println!("write {wrote:?}, settings {settings_kept:?}, put back {back:?}");
+        for n in 1..=p::PROFILES {
+            d.set_profile(&cx, n).unwrap();
+            assert_eq!(cx.state().buttons.unwrap(), tables[n as usize - 1], "profile {n} restored");
+        }
+        d.set_profile(&cx, home).unwrap();
+        let st = cx.state();
+        assert_eq!((st.profile, st.settings), (Some(home), Some(set)));
+        d.release();
+        assert_eq!((wrote, settings_kept, still), (Ok(()), Ok(()), Some(2)));
+        assert_eq!((first, second), (Some(tables[0]), Some(t)));
     }
 
     #[test]

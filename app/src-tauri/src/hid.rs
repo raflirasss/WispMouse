@@ -119,6 +119,12 @@ pub fn collection(path: &str) -> Option<Collection> {
     }
 }
 
+/// Every HID collection of `vid`/`pid` with its report lengths. Lists and queries only; nothing is sent.
+pub fn collections(vid: u16, pid: u16) -> Vec<(String, Collection)> {
+    let paths = list_paths(&[&format!("vid_{vid:04x}"), &format!("pid_{pid:04x}")]);
+    paths.into_iter().filter_map(|p| collection(&p).map(|c| (p, c))).collect()
+}
+
 /// HID product string of a path (query-only access), e.g. "USB Receiver", "SPIRIT", "ATLAS Lite".
 pub fn product_string(path: &str) -> Option<String> {
     unsafe {

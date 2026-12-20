@@ -9,24 +9,27 @@
 //! - settings in a flash image, each value stored as [v, 0x55 - v]; DPI records [x, y, flags, check].
 //! - the mouse is identified by GetMouseCIDMID (0x10), looked up in the hub's own CID/MID table.
 //!
-//! Differences from the Press Play driver: usage page FF04 (not FF02), up to 8 DPI slots, DPI encoding by sensor
-//! (PAW3950 Ultra: 10-DPI steps below 10000), LOD codes by sensor, and the hub writes whole blocks (10 bytes from
-//! address 0, two DPI stages = 8 bytes, 10 bytes from 169, 6 bytes from 181). Wispmouse writes the same blocks and
-//! keeps every byte it does not manage exactly as read.
+//! Differences from the Press Play driver: usage page FF04 (not FF02), 8 DPI slots, DPI encoding by sensor (PAW3950
+//! Ultra: 10-DPI steps below 10000), LOD codes by sensor, 12 macros, and the hub writes whole blocks (10 bytes from
+//! address 0, two DPI stages = 8 bytes, 10 bytes from 169, 6 bytes from 181, two stage colours = 8 bytes, 8 bytes of
+//! DPI light from 76). Wispmouse writes the same blocks and keeps every byte it does not manage exactly as read.
+//! Buttons, shortcuts and macros go out without any frame around them, as in the hub.
 //!
-//! What we send is limited by `allowed()`: online / battery / version / CID-MID queries, flash reads inside the
-//! settings image, and flash writes of those blocks only. Never factory reset (0x09), pairing (0x05/0x06/0x13),
-//! DownLoadData (0x01), DFU/upgrade (0x0D), profile select (0x0F), long range (0x16), dongle LEDs (0x14/0x18),
-//! buttons/macros/shortcuts, or any polling rate above 1000 Hz (the hub only offers 2K-8K after a connection-type
-//! query, cmd 0x01, that we do not send).
+//! Per mouse (CID/MID): no DPI light on `NO_LIGHT` mice, five buttons on `NO_BOTTOM_BUTTON` mice. Per connection: the
+//! hub offers 2000/4000 Hz by the connection type in the reply to cmd 0x01 (a 4-byte challenge), and so do we.
+//!
+//! What we send is limited by `allowed()`: online / battery / version / CID-MID / connection-type queries, profile
+//! read and select, flash reads inside the settings image and the button / macro blocks, and flash writes of the hub's
+//! blocks only. Never factory reset (0x09), pairing (0x05/0x06/0x13), driver status (0x02), DFU/upgrade (0x0D), long
+//! range (0x16), dongle LEDs (0x14/0x18), or 8000 Hz. Before the first button, light or macro write the mouse's
+//! original memory is saved to a file (`CompxBrand::backup`).
 //!
 //! Replies are matched on cmd only (the addr/len echo is not proven yet), so apply_settings reads the image twice
 //! and writes nothing unless both reads agree. One-field changes start from a fresh read (`fresh_settings`); a
 //! polling / profile status event re-reads the image; CID/MID is checked again before reads and writes, since a
 //! receiver is shared by all four groups. apply_settings writes nothing on top of a State known to be stale (a
 //! re-read pending or a status event not handled yet): it reads the image into State and asks to apply again.
-//! A polling above 1000 Hz, a stage beyond the 6 shown or a DPI record that does not decode is shown as 0 (`KEEP`);
-//! 0 in a request keeps the
+//! 8000 Hz, an unreadable stage or a DPI record that does not decode is shown as 0 (`KEEP`); 0 in a request keeps the
 //! stored value, 1..n is an explicit pick (see `Group::patch`).
 //!
 //! Not handled here (left for later, see the doc): mice with table-encoded DPI (PAW3311, PAW3315, PAW3395SE),
@@ -36,10 +39,19 @@ use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use super::{check_settings, Caps, Connect, Ctx, DpiRange, Driver, Extra, Limits, TOGGLE};
+use super::compx::{all_slots, save_backup};
+use super::compx_keys as keys;
+use super::{
+    check_settings, ButtonAction, Caps, Connect, Ctx, DpiRange, Driver, Extra, Lighting, Limits, Onboard, OTHER_PROFILE,
+    RAW_BUTTON, TOGGLE,
+};
 use crate::device::Event;
 use crate::hid;
-use crate::protocol::{Battery, Firmware, Settings};
+use crate::prefs::Macro;
+use crate::protocol::{
+    Battery, Button, Firmware, Light, MacroEvent, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD,
+    MACRO_MODE_TOGGLE,
+};
 
 const MODE_DONGLE: &str = "2.4 GHz";
 const MODE_CABLE: &str = "Kabel USB";
@@ -50,11 +62,18 @@ const ONLINE: u8 = 0x03;
 const BATTERY: u8 = 0x04;
 const FLASH_WRITE: u8 = 0x07;
 const FLASH_READ: u8 = 0x08;
-/// Unsolicited status event: byte 6 bit 0 = DPI stage changed, bit 1 = polling, bit 2 = profile, bit 6 = battery.
+/// Unsolicited status event: byte 6 bit 0 = DPI stage changed, bit 1 = polling, bit 2 = profile, bit 3 = DPI
+/// light, bit 6 = battery.
 const STATUS: u8 = 0x0A;
-/// STATUS bits that change settings (stage, polling, profile): while one is pending, State may be stale.
-const CHANGED: u8 = 0x07;
+/// STATUS bits that change settings (stage, polling, profile, light): while one is pending, State may be stale.
+const CHANGED: u8 = 0x0F;
 const CIDMID: u8 = 0x10;
+/// The hub's "DownLoadData": 4 bytes of its choice; the reply gives CID, MID and the connection type.
+const CONNECTION: u8 = 0x01;
+const CHALLENGE: [u8; 8] = [0x35, 0x9C, 0x4E, 0xD1, 0, 0, 0, 0];
+const PROFILE_READ: u8 = 0x0E;
+const PROFILE_SET: u8 = 0x0F;
+const PROFILES: u8 = 4;
 const VERSION: u8 = 0x12;
 const CHUNK: usize = 10;
 /// Bytes of the settings image we read: everything up to the sensor block (181..186) and the RF byte after it.
@@ -83,21 +102,41 @@ const A_ANGLE_SNAP: usize = 175; // "linearCorrection"
 const A_RIPPLE: usize = 177;
 const A_SENSOR_BLOCK: usize = 181; // sensorEnable, sensorTime, sensorModel
 const A_SENSOR_MODE: usize = 185; // "sensorModel": 0 basic, 1 competitive firmware
+const A_COLOR: usize = 44; // dpi1Color..dpi8Color, [r, g, b, check] each, two at a time like the DPI
+const A_EFFECT: usize = 76; // "dpiRGBLightingEffects": 1 steady, 2 breathing; [0, 0] while the light is off
+const A_BRIGHT: usize = 78;
+const A_SPEED: usize = 80;
+const A_LIGHT_ON: usize = 82; // "dpiRGBEnable"
 /// DPI slots in the image (the hub writes them two at a time at 12, 20, 28, 36).
-const SLOTS: usize = 8;
-/// Stages Wispmouse shows and may write (Settings holds 6); slots 7 and 8 are never touched.
-const SHOWN: usize = 6;
-/// `rate_idx` / `active_stage` of a stored value that cannot be shown: a polling code other than 125..1000 Hz
-/// (the hub set 2K/4K/8K) or a stage beyond the shown ones (7 or 8) / an unreadable byte. parse() and read_stage()
-/// put it in State; in a request it means "keep what the mouse has" (`Group::patch`).
+const SLOTS: usize = crate::protocol::STAGES;
+/// Stored brightness and speed of the hub's three levels.
+const BRIGHT: [u8; 3] = [16, 128, 255];
+const SPEED: [u8; 3] = [1, 3, 5];
+/// `rate_idx` / `active_stage` of a stored value that cannot be shown: 8000 Hz (set by the hub), or a polling or stage
+/// that cannot be read. parse() and read_stage() put it in State; in a request it means "keep what the mouse has"
+/// (`Group::patch`).
 const KEEP: u8 = 0;
-/// Block 0 would be written while it keeps a 2K/4K/8K polling code, which is never written back.
+/// Block 0 would be written while it keeps the 8000 Hz code, which is never written back.
 const POLL_HIGH: &str = "polling di mouse di atas 1000 Hz (diatur dari ATK HUB): pilih 125–1000 Hz dulu";
 /// Error of apply_settings when State was stale: it has just been read again, the user checks and applies again.
 const STALE: &str = "Setting di mouse baru berubah; cek lagi lalu terapkan.";
 
 /// The only (address, length) blocks we write, exactly as the hub's SetEEPROM frames.
-const BLOCKS: [(usize, usize); 7] = [(0, 10), (A_LOD, 2), (12, 8), (20, 8), (28, 8), (A_DEBOUNCE, 10), (A_SENSOR_BLOCK, 6)];
+const BLOCKS: [(usize, usize); 13] = [
+    (0, 10),
+    (A_LOD, 2),
+    (12, 8),
+    (20, 8),
+    (28, 8),
+    (36, 8),
+    (A_COLOR, 8),
+    (52, 8),
+    (60, 8),
+    (68, 8),
+    (A_EFFECT, 8),
+    (A_DEBOUNCE, 10),
+    (A_SENSOR_BLOCK, 6),
+];
 
 /// Debounce values the hub offers (ms); `no_zero_debounce` mice leave out 0.
 const DEBOUNCE: &[u8] = &[0, 1, 2, 4, 8, 15, 20];
@@ -128,6 +167,10 @@ pub struct Mouse {
 
 /// One driver instance: a set of mice with the same sensor class (so one `Caps`), on one brand's IDs.
 pub struct Group {
+    /// The caps of every mouse of the group, by what it lacks: [nothing, the bottom button, the light, both]. They
+    /// differ in nothing else.
+    variants: &'static [Caps; 4],
+    /// = variants[0], shown while the mouse is not known.
     pub caps: &'static Caps,
     sensor: Sensor,
     usage_page: u16,
@@ -193,6 +236,18 @@ static EXTRAS_12: [Extra; 6] = extras!(LOD_12);
 static EXTRAS_3950: [Extra; 6] = extras!(LOD_3950);
 static EXTRAS_ULTRA: [Extra; 6] = extras!(LOD_ULTRA);
 
+const RATES: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+
+const LIGHT: Lighting =
+    Lighting { stage_colors: true, effects: &[(0, "Mati"), (1, "Menyala"), (2, "Bernapas")], brightness: (1, 3), speed: (1, 3) };
+
+/// One `Caps` per combination of light / bottom button (`Group::variants`).
+macro_rules! variants {
+    ($($arg:expr),+ $(,)?) => {
+        [caps($($arg),+, true, true), caps($($arg),+, true, false), caps($($arg),+, false, true), caps($($arg),+, false, false)]
+    };
+}
+
 const fn caps(
     id: &'static str,
     name: &'static str,
@@ -201,6 +256,8 @@ const fn caps(
     dpi_ranges: &'static [DpiRange],
     extras: &'static [Extra],
     usb_ids: &'static [(u16, u16)],
+    light: bool,
+    bottom_button: bool,
 ) -> Caps {
     Caps {
         id,
@@ -211,21 +268,37 @@ const fn caps(
         dpi_min: dpi.0,
         dpi_max: dpi.1,
         dpi_step: dpi.2,
-        // 2000-8000 Hz only after a connection-type query we do not send; 8000 never
-        rates_hz: &[125, 250, 500, 1000],
+        // 2000 / 4000 Hz only where the connection takes it (State.limits, from `max_hz`); 8000 never
+        rates_hz: &RATES,
         debounce_max: 20,
         // the hub's list; `no_zero_debounce` mice leave out 0 (State.limits once the mouse is identified)
         debounce_opts: DEBOUNCE,
         dpi_ranges,
-        // DPI slots in the image (stage count 1..8 at address 2); the window shows the first 6
+        // DPI slots in the image (stage count 1..8 at address 2)
         max_stages: SLOTS as u8,
         scroll_reverse: false,
-        buttons: false,
-        macros: false,
+        buttons: true,
+        macros: true,
         onboard_autoclick: false,
         battery: true,
         extras,
         reset: false,
+        onboard: Onboard {
+            lighting: if light { Some(LIGHT) } else { None },
+            remappable: if bottom_button { &[1, 2, 3, 4, 5] } else { &[1, 2, 3, 4] },
+            button_actions: ACTIONS,
+            macro_slots: MACRO_SLOTS as u8,
+            macro_min_events: 2,
+            macro_max_events: keys::MACRO_MAX_EVENTS as u8,
+            macro_max_delay: u16::MAX,
+            macro_modes: &[MACRO_MODE_COUNT, MACRO_MODE_HOLD, MACRO_MODE_TOGGLE, keys::MACRO_MODE_ANY],
+            macro_max_count: REPEAT_MAX,
+            macro_whole_pool: false,
+            macro_readable: true,
+            combo_max_keys: 3,
+            profiles: PROFILES,
+            ..super::NO_ONBOARD
+        },
         official_app: None,
         official_msg: "App resmi mouse sedang terbuka",
         // the ATK HUB desktop client's process name is not proven yet; the web hub needs no exe
@@ -234,9 +307,9 @@ const fn caps(
     }
 }
 
-pub static CAPS_ATK_3395: Caps =
-    caps("atk-3395", "ATK / VXE (PAW3395)", NAMES_P3395, (100, 30000, 50), &[], &EXTRAS_12, USB_P3395);
-pub static CAPS_ATK_3950: Caps = caps(
+pub static CAPS_ATK_3395: [Caps; 4] =
+    variants!("atk-3395", "ATK / VXE (PAW3395)", NAMES_P3395, (100, 30000, 50), &[], &EXTRAS_12, USB_P3395);
+pub static CAPS_ATK_3950: [Caps; 4] = variants!(
     "atk-3950",
     "ATK / VXE (PAW3950)",
     NAMES_P3950,
@@ -245,9 +318,9 @@ pub static CAPS_ATK_3950: Caps = caps(
     &EXTRAS_3950,
     USB_P3950,
 );
-pub static CAPS_ATK_26K: Caps =
-    caps("atk-26k", "VXE (CORE26K)", NAMES_CORE26K, (50, 26000, 50), &[], &EXTRAS_12, USB_CORE26K);
-pub static CAPS_ATK_3950U: Caps = caps(
+pub static CAPS_ATK_26K: [Caps; 4] =
+    variants!("atk-26k", "VXE (CORE26K)", NAMES_CORE26K, (50, 26000, 50), &[], &EXTRAS_12, USB_CORE26K);
+pub static CAPS_ATK_3950U: [Caps; 4] = variants!(
     "atk-3950u",
     "ATK / VXE (PAW3950 Ultra)",
     NAMES_P3950ULTRA,
@@ -261,8 +334,9 @@ pub static CAPS_ATK_3950U: Caps = caps(
     USB_P3950ULTRA,
 );
 
-const fn atk(caps: &'static Caps, sensor: Sensor) -> Group {
-    Group { caps, sensor, usage_page: 0xFF04, usage: 2, ids: caps.usb_ids, receivers: ATK_RECEIVERS, mice: ATK_MICE }
+const fn atk(variants: &'static [Caps; 4], sensor: Sensor) -> Group {
+    let caps = &variants[0];
+    Group { variants, caps, sensor, usage_page: 0xFF04, usage: 2, ids: caps.usb_ids, receivers: ATK_RECEIVERS, mice: ATK_MICE }
 }
 pub static ATK_3395: Group = atk(&CAPS_ATK_3395, Sensor::P3395);
 pub static ATK_3950: Group = atk(&CAPS_ATK_3950, Sensor::P3950);
@@ -301,6 +375,16 @@ pub fn req_cidmid() -> [u8; LEN] {
 }
 pub fn req_read(addr: usize, len: usize) -> [u8; LEN] {
     frame(FLASH_READ, addr as u16, len as u8, &[])
+}
+fn req_connection() -> [u8; LEN] {
+    frame(CONNECTION, 0, 8, &CHALLENGE)
+}
+fn req_profile() -> [u8; LEN] {
+    frame(PROFILE_READ, 0, 0, &[])
+}
+/// `n` is 1-based.
+fn req_set_profile(n: u8) -> [u8; LEN] {
+    frame(PROFILE_SET, 0, 1, &[n - 1])
 }
 pub fn req_write(addr: usize, data: &[u8]) -> [u8; LEN] {
     frame(FLASH_WRITE, addr as u16, data.len() as u8, data)
@@ -341,14 +425,26 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
     let d = &f[6..16];
     let ok_pair = |i: usize| d[i + 1] == check(&d[i..i + 1]);
     match f[1] {
-        ONLINE | BATTERY | VERSION | CIDMID => addr == 0 && len == 0 && zero(6..16),
-        FLASH_READ => (1..=CHUNK).contains(&len) && addr + len <= IMAGE && zero(6..16),
+        ONLINE | BATTERY | VERSION | CIDMID | PROFILE_READ => addr == 0 && len == 0 && zero(6..16),
+        CONNECTION => addr == 0 && len == 8 && zero(10..16),
+        PROFILE_SET => addr == 0 && len == 1 && d[0] < PROFILES && zero(7..16),
+        FLASH_READ => {
+            let shortcuts = keys::shortcut_addr(0)..=keys::shortcut_addr(keys::KEY_COUNT);
+            let macros = keys::macro_addr(0)..=keys::macro_addr(MACRO_SLOTS);
+            (1..=CHUNK).contains(&len)
+                && zero(6..16)
+                && [0..=IMAGE, shortcuts, macros].iter().any(|r| r.contains(&addr) && r.contains(&(addr + len)))
+        }
+        // buttons, shortcuts, macros
+        FLASH_WRITE if (keys::KEYS_ADDR..A_DEBOUNCE).contains(&addr) || addr >= keys::shortcut_addr(0) => {
+            len <= CHUNK && zero(6 + len..16) && key_write_ok(addr, &d[..len])
+        }
         FLASH_WRITE => {
             if !BLOCKS.contains(&(addr, len)) || !zero(6 + len..16) {
                 return false;
             }
             match addr {
-                // polling 125..1000 Hz only (codes 8/4/2/1), stage count 1..8, stage below the count; 6..9 as read
+                // polling 125..4000 Hz only (never 8000), stage count 1..8, stage below the count; 6..9 as read
                 A_RATE => {
                     [0, 2, 4].iter().all(|&i| ok_pair(i))
                         && rate_idx(d[0]).is_some()
@@ -367,7 +463,12 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
                 }
                 // sensor sleep enable / time as read (valid pairs), sensor mode 0/1
                 A_SENSOR_BLOCK => [0, 2, 4].iter().all(|&i| ok_pair(i)) && d[4] <= 1,
-                // two DPI records, each with its own check byte
+                // on with an effect, or off with none ([0, 0], as the hub stores it); levels as read or the hub's
+                A_EFFECT => {
+                    [2, 4, 6].iter().all(|&i| ok_pair(i))
+                        && (d[6] == 1 && ok_pair(0) && (1..=2).contains(&d[0]) || d[6] == 0 && d[..2] == [0, 0])
+                }
+                // two DPI or colour records, each with its own check byte
                 _ => [0, 4].iter().all(|&i| d[i + 3] == check(&d[i..i + 3])),
             }
         }
@@ -452,9 +553,8 @@ impl Group {
     /// real value), only written when a value is picked.
     pub fn parse(&self, img: &[u8]) -> Settings {
         let s = self.sensor;
-        let count = pair(img, A_COUNT).filter(|c| (1..=SLOTS as u8).contains(c)).unwrap_or(SHOWN as u8);
-        let dpi_count = count.min(SHOWN as u8);
-        let mut dpi = [0u16; 6];
+        let dpi_count = pair(img, A_COUNT).filter(|c| (1..=SLOTS as u8).contains(c)).unwrap_or(SLOTS as u8);
+        let mut dpi = [0u16; SLOTS];
         for (n, d) in dpi.iter_mut().enumerate() {
             let a = A_DPI + 4 * n;
             // a record that does not decode is KEEP (0): nothing shown, kept as read unless a DPI is typed
@@ -477,18 +577,17 @@ impl Group {
 
     /// `img` with `new` written in: only fields that differ from what `img` shows are touched.
     ///
-    /// Polling and stage are compared with the STORED values, not with what is shown, since two stored values
-    /// cannot be shown (parse gives `KEEP` = 0 for them): a polling code above 1000 Hz (2K/4K/8K, set by the hub)
-    /// and a stage beyond the 6 shown (7 or 8).
-    /// - `rate_idx` 0 keeps the stored code exactly as read; 1..4 is a pick, written when its code differs from the
-    ///   stored one (1000 Hz on a 4K mouse writes code 1).
+    /// Polling and stage are compared with the STORED values, not with what is shown, since a stored value that cannot
+    /// be shown is `KEEP` = 0 there.
+    /// - `rate_idx` 0 keeps the stored code exactly as read; 1..6 is a pick, written when its code differs from the
+    ///   stored one. What the connection takes is checked in apply_settings.
     /// - `active_stage` 0 keeps the stored stage; 1..dpi_count is a pick, written when it differs from the stored one.
-    /// - block 0 (polling + stage) is refused when it has to be written while its polling code is above 1000 Hz and
-    ///   the request keeps it: that code may never be written back (the whitelist forbids it too).
+    /// - block 0 (polling + stage) is refused when it has to be written while its polling code is 8000 Hz and the
+    ///   request keeps it: that code may never be written back (the whitelist forbids it too).
     pub fn patch(&self, img: &[u8], new: &Settings, mouse: &Mouse) -> Result<Vec<u8>, String> {
         let cur = self.parse(img);
         let mut out = img.to_vec();
-        for n in 0..SHOWN {
+        for n in 0..SLOTS {
             if new.dpi[n] != KEEP as u16 && new.dpi[n] != cur.dpi[n] {
                 if !self.sensor.dpi_ok(new.dpi[n]) {
                     return Err(self.sensor.dpi_error(new.dpi[n]));
@@ -518,7 +617,7 @@ impl Group {
         // block 0: polling and stage, 0 = keep as stored, any other value = an explicit pick
         if new.rate_idx != KEEP {
             let hz = *self.caps.rates_hz.get(new.rate_idx as usize - 1).ok_or("polling rate tidak valid")?;
-            let code = (1000 / hz) as u8;
+            let code = rate_code(hz);
             if pair(img, A_RATE) != Some(code) {
                 put_pair(&mut out, A_RATE, code);
             }
@@ -531,7 +630,7 @@ impl Group {
                 put_pair(&mut out, A_STAGE, new.active_stage - 1);
             }
         }
-        let high = matches!(pair(&out, A_RATE), Some(16 | 32 | 64));
+        let high = pair(&out, A_RATE) == Some(64);
         if high && out[A_RATE..A_RATE + 10] != img[A_RATE..A_RATE + 10] {
             return Err(POLL_HIGH.into());
         }
@@ -563,9 +662,76 @@ impl Group {
             .collect()
     }
 
-    /// What the identified mouse takes beyond its caps: no 0 ms debounce on `no_zero_debounce` mice.
-    pub fn limits(mouse: &Mouse) -> Option<Limits> {
-        mouse.no_zero_debounce.then(|| Limits { debounce_opts: Some(debounce_list(mouse)), ..Limits::default() })
+    /// What the identified mouse takes beyond its caps: no 0 ms debounce on `no_zero_debounce` mice, and polling up to
+    /// `max_hz` (the connection).
+    pub fn limits(mouse: &Mouse, max_hz: u16) -> Option<Limits> {
+        Some(Limits {
+            rates_hz: Some(RATES.into_iter().filter(|&hz| hz <= max_hz).collect()),
+            debounce_opts: mouse.no_zero_debounce.then(|| debounce_list(mouse)),
+            ..Limits::default()
+        })
+    }
+
+    /// The DPI light in the image; a value the hub does not know is None.
+    pub fn parse_light(img: &[u8]) -> Light {
+        let level = |a: usize, t: &[u8; 3]| pair(img, a).and_then(|v| t.iter().position(|&x| x == v)).map(|i| i as u8 + 1);
+        Light {
+            colors: (0..SLOTS)
+                .map(|n| {
+                    let c = &img[A_COLOR + 4 * n..A_COLOR + 4 * n + 4];
+                    (c[3] == check(&c[..3])).then(|| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+                })
+                .collect(),
+            effect: match (pair(img, A_LIGHT_ON), pair(img, A_EFFECT)) {
+                (Some(0), _) => Some(0),
+                (Some(1), Some(e @ 1..=2)) => Some(e),
+                _ => None,
+            },
+            brightness: level(A_BRIGHT, &BRIGHT),
+            speed: level(A_SPEED, &SPEED),
+        }
+    }
+
+    /// `img` with the parts of `new` that differ from what it shows. The hub writes the four light values as one block.
+    pub fn patch_light(&self, img: &[u8], new: &Light) -> Result<Vec<u8>, String> {
+        let cur = Self::parse_light(img);
+        let mut out = img.to_vec();
+        if new.colors.len() > SLOTS {
+            return Err(format!("warna lampu maksimal {SLOTS} stage"));
+        }
+        for (n, c) in new.colors.iter().enumerate() {
+            let Some(c) = c else { continue };
+            let hex = c.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()));
+            let v = hex.and_then(|h| u32::from_str_radix(h, 16).ok()).ok_or_else(|| format!("warna {c} tidak valid"))?;
+            let [_, r, g, b] = v.to_be_bytes();
+            out[A_COLOR + 4 * n..A_COLOR + 4 * n + 4].copy_from_slice(&[r, g, b, check(&[r, g, b])]);
+        }
+        for (name, want, cur, a, levels) in
+            [("kecerahan", new.brightness, cur.brightness, A_BRIGHT, BRIGHT), ("kecepatan", new.speed, cur.speed, A_SPEED, SPEED)]
+        {
+            let Some(l) = want.filter(|_| want != cur) else { continue };
+            let v = levels.get((l as usize).wrapping_sub(1)).ok_or_else(|| format!("{name} lampu harus 1..3"))?;
+            put_pair(&mut out, a, *v);
+        }
+        match new.effect {
+            Some(e) if Some(e) == cur.effect => {}
+            Some(0) => put_pair(&mut out, A_LIGHT_ON, 0),
+            Some(e @ 1..=2) => {
+                put_pair(&mut out, A_EFFECT, e);
+                put_pair(&mut out, A_LIGHT_ON, 1);
+            }
+            Some(e) => return Err(format!("efek lampu {e} tidak dikenal")),
+            None => {}
+        }
+        let block = A_EFFECT..A_EFFECT + 8;
+        if out[block.clone()] != img[block] && pair(&out, A_LIGHT_ON) == Some(0) {
+            // off: the hub stores no effect
+            out[A_EFFECT..A_EFFECT + 2].copy_from_slice(&[0, 0]);
+        }
+        if self.diff(img, &out).iter().any(|(a, b)| !allowed(&req_write(*a, b))) {
+            return Err("Pilih efek, kecerahan, dan kecepatan lampu dulu: yang tersimpan di mouse tidak dikenal.".into());
+        }
+        Ok(out)
     }
 
     /// Battery reply: [6] percent, [7] 1 = charging (hub: `batteryLevel`, `batteryCharge`).
@@ -579,15 +745,28 @@ fn debounce_list(mouse: &Mouse) -> Vec<u8> {
     DEBOUNCE.iter().copied().filter(|&v| !(mouse.no_zero_debounce && v == 0)).collect()
 }
 
-/// Polling code -> 1-based index into [125, 250, 500, 1000]. 2000+ Hz codes are not shown (parse gives `KEEP`)
-/// and never written; `Group::patch` replaces them only when 125-1000 Hz is picked.
+/// Polling code -> 1-based index into `RATES`. 8000 Hz (64) is not shown (parse gives `KEEP`) and never written;
+/// `Group::patch` replaces it only when another rate is picked.
 fn rate_idx(code: u8) -> Option<u8> {
-    match code {
-        8 => Some(1),
-        4 => Some(2),
-        2 => Some(3),
-        1 => Some(4),
-        _ => None,
+    RATES.iter().position(|&hz| rate_code(hz) == code).map(|i| i as u8 + 1)
+}
+
+/// 1000 / 500 / 250 / 125 Hz = 1 / 2 / 4 / 8, 2000 / 4000 Hz = 16 / 32.
+fn rate_code(hz: u16) -> u8 {
+    if hz > 1000 {
+        (hz / 125) as u8
+    } else {
+        (1000 / hz) as u8
+    }
+}
+
+/// Fastest polling the hub offers on a connection (its type in the reply to `CONNECTION`), without 8000 Hz: the 8K
+/// receiver, the 8K cable and the 4K receiver take 4000, the 2K receiver 2000, everything else 1000.
+fn max_hz(connection: u8) -> u16 {
+    match connection {
+        1 | 3 | 5 => 4000,
+        4 => 2000,
+        _ => 1000,
     }
 }
 
@@ -646,6 +825,251 @@ fn on_cable(present: &[(u16, u16)], receivers: &[(u16, u16)], seen: &[((u16, u16
 static IDENT: Mutex<Vec<(String, Option<(u8, u8)>, Instant)>> = Mutex::new(Vec::new());
 const IDENT_TTL: Duration = Duration::from_secs(5);
 
+// ---------- buttons and macros ----------
+// Records, shortcut blocks and macro blocks sit where compx_keys.rs has them, and a macro's events are the same bytes.
+// Other than there: 12 macros, "disable" is 01 00 00, a profile can be picked directly, keys are released in the order
+// they were pressed, and a macro block starts with fixed bytes instead of a name (the hub skips them when reading).
+
+const MACRO_SLOTS: usize = 12;
+const REPEAT_MAX: u8 = 250;
+const SHORTCUT: [u8; 3] = [5, 0, 0];
+const SHORTCUT_LEN: usize = 2 * CHUNK;
+const MACRO_COUNT: usize = 31; // event count, after the fixed bytes
+
+const fn action(group: &'static str, label: &'static str, code: Button) -> ButtonAction {
+    ButtonAction { group, label, code }
+}
+
+/// Every choice in the hub's button list for this family (key combinations and macros are chosen elsewhere).
+const ACTIONS: &[ButtonAction] = &[
+    action("Mouse", "Klik kiri", [0x20, 1, 0, 0]),
+    action("Mouse", "Klik kanan", [0x20, 2, 0, 0]),
+    action("Mouse", "Klik tengah", [0x20, 4, 0, 0]),
+    action("Mouse", "Back", [0x20, 8, 0, 0]),
+    action("Mouse", "Forward", [0x20, 16, 0, 0]),
+    action("Mouse", "Scroll atas", [0x21, 0x38, 1, 0]),
+    action("Mouse", "Scroll bawah", [0x21, 0x38, 0xFF, 0]),
+    action("Mouse", "Scroll kiri", [RAW_BUTTON, 3, 1, 0]),
+    action("Mouse", "Scroll kanan", [RAW_BUTTON, 3, 2, 0]),
+    action("Mouse", "Nonaktif", [0, 0, 0, 0]),
+    action("DPI", "Ganti stage DPI", [0x21, 0x55, 0, 0]),
+    action("DPI", "DPI +", [0xF0, 1, 1, 0]),
+    action("DPI", "DPI −", [0xF0, 1, 2, 0]),
+    // interval in ms (3..255), clicks (1..3, 0 = while held)
+    action("Fire key", "Fire key (ditahan, 20 ms)", [RAW_BUTTON, 4, 20, 0]),
+    action("Fire key", "Fire key (ditahan, 50 ms)", [RAW_BUTTON, 4, 50, 0]),
+    action("Fire key", "Fire key (ditahan, 100 ms)", [RAW_BUTTON, 4, 100, 0]),
+    action("Fire key", "Fire key (2×, 50 ms)", [RAW_BUTTON, 4, 50, 2]),
+    action("Fire key", "Fire key (3×, 50 ms)", [RAW_BUTTON, 4, 50, 3]),
+    action("Media", "Pemutar media", [0x30, 0x83, 1, 0]),
+    action("Media", "Play / Pause", [0x30, 0xCD, 0, 0]),
+    action("Media", "Lagu berikutnya", [0x30, 0xB5, 0, 0]),
+    action("Media", "Lagu sebelumnya", [0x30, 0xB6, 0, 0]),
+    action("Media", "Stop", [0x30, 0xB7, 0, 0]),
+    action("Media", "Mute", [0x30, 0xE2, 0, 0]),
+    action("Media", "Volume +", [0x30, 0xE9, 0, 0]),
+    action("Media", "Volume −", [0x30, 0xEA, 0, 0]),
+    action("Media", "Kecerahan layar +", [0x30, 0x6F, 0, 0]),
+    action("Media", "Kecerahan layar −", [0x30, 0x70, 0, 0]),
+    action("Media", "Email", [0x30, 0x8A, 1, 0]),
+    action("Media", "Kalkulator", [0x30, 0x92, 1, 0]),
+    action("Media", "Komputer Saya", [0x30, 0x94, 1, 0]),
+    action("Media", "Browser: cari", [0x30, 0x21, 2, 0]),
+    action("Media", "Browser: beranda", [0x30, 0x23, 2, 0]),
+    action("Media", "Browser: kembali", [0x30, 0x24, 2, 0]),
+    action("Media", "Browser: maju", [0x30, 0x25, 2, 0]),
+    action("Media", "Browser: berhenti", [0x30, 0x26, 2, 0]),
+    action("Media", "Browser: muat ulang", [0x30, 0x27, 2, 0]),
+    action("Media", "Browser: favorit", [0x30, 0x2A, 2, 0]),
+    action("Khusus", "Ganti profil", [RAW_BUTTON, 9, 0xFF, 0]),
+    action("Khusus", "Profil 1", [RAW_BUTTON, 9, 0xA1, 0]),
+    action("Khusus", "Profil 2", [RAW_BUTTON, 9, 0xA2, 0]),
+    action("Khusus", "Profil 3", [RAW_BUTTON, 9, 0xA3, 0]),
+    action("Khusus", "Profil 4", [RAW_BUTTON, 9, 0xA4, 0]),
+];
+
+fn offered(code: &Button) -> bool {
+    ACTIONS.iter().any(|a| a.code == *code)
+}
+
+/// Every key (type 0 modifier mask, 1 keyboard, 2 media; 16-bit value) pressed, then released in the same order: the
+/// hub's block, event count first, zeros up to whole frames.
+fn press_release(ks: &[(u8, u16)]) -> Vec<u8> {
+    let mut b = vec![2 * ks.len() as u8];
+    for flag in [0x80, 0x40] {
+        for &(kind, v) in ks {
+            b.extend([flag | kind, v as u8, (v >> 8) as u8]);
+        }
+    }
+    b.push(check(&b));
+    b.resize(b.len().next_multiple_of(CHUNK), 0);
+    b
+}
+
+/// Modifiers (a HID mask) and a HID keyboard usage, at most three keys (the hub reads no more than 6 events).
+fn combo(mods: u8, usage: u8) -> Result<Vec<u8>, String> {
+    if mods > 0x0F || !(4..=231).contains(&usage) {
+        return Err("tombol keyboard tidak dikenal".into());
+    }
+    let (mask, key) = if usage >= 224 { (mods | 1 << (usage - 224), None) } else { (mods, Some(usage)) };
+    let mut ks: Vec<(u8, u16)> = (0..8).map(|i| 1u16 << i).filter(|m| mask as u16 & m != 0).map(|m| (0, m)).collect();
+    ks.extend(key.map(|k| (1, k as u16)));
+    if ks.len() > 3 {
+        return Err("kombinasi tombol maksimal 3 tombol".into());
+    }
+    Ok(press_release(&ks))
+}
+
+/// The app's code for a shortcut block; None when it is not one the hub's button list makes.
+fn decode_shortcut(b: &[u8]) -> Option<Button> {
+    let n = *b.first()? as usize;
+    if !matches!(n, 2 | 4 | 6) {
+        return None;
+    }
+    let ks: Vec<(u8, u16)> =
+        b.get(1..1 + 3 * n / 2)?.chunks_exact(3).map(|e| (e[0] & 0x0F, e[1] as u16 | (e[2] as u16) << 8)).collect();
+    let code = if let [(2, v)] = ks[..] {
+        [0x30, v as u8, (v >> 8) as u8, 0]
+    } else {
+        let mut mask = ks.iter().filter(|k| k.0 == 0).fold(0u8, |a, k| a | k.1 as u8);
+        let usage = match ks.iter().find(|k| k.0 == 1) {
+            Some(k) => k.1 as u8,
+            None => {
+                // modifiers only: the highest one is "the key"
+                let top = mask.checked_ilog2()? as u8;
+                mask &= !(1 << top);
+                224 + top
+            }
+        };
+        [0x10, mask, usage, 0]
+    };
+    let again = encode_button(&code).ok()?.1?;
+    (b.get(..3 * n + 2) == again.get(..3 * n + 2)).then_some(code)
+}
+
+/// The button of a record (with its shortcut block, when the record points at one).
+fn decode_record(rec: &[u8], shortcut: &[u8]) -> Button {
+    if rec[3] != check(&rec[..3]) {
+        // with the top bit set a damaged record never looks like an action that can be chosen
+        return [RAW_BUTTON, rec[0] | 0x80, rec[1], rec[2]];
+    }
+    let v = [rec[0], rec[1], rec[2]];
+    let known = match v {
+        [0, 0, 0] => Some([0, 0, 0, 0]),
+        SHORTCUT => decode_shortcut(shortcut),
+        [6, slot, n] if (slot as usize) < MACRO_SLOTS => match n {
+            1..=REPEAT_MAX => Some([0x70, slot, n, MACRO_MODE_COUNT]),
+            0xFE => Some([0x70, slot, 1, MACRO_MODE_HOLD]),
+            0xFD => Some([0x70, slot, 1, MACRO_MODE_TOGGLE]),
+            0xFF => Some([0x70, slot, 1, keys::MACRO_MODE_ANY]),
+            _ => None,
+        },
+        _ => ACTIONS.iter().map(|a| a.code).find(|c| encode_button(c).is_ok_and(|(r, _)| r[..3] == v)),
+    };
+    known.unwrap_or([RAW_BUTTON, v[0], v[1], v[2]])
+}
+
+/// Record, and the shortcut block for keyboard and media keys.
+fn encode_button(b: &Button) -> Result<([u8; 4], Option<Vec<u8>>), String> {
+    let mut block = None;
+    let v = match *b {
+        [0, 0, 0, 0] => [1, 0, 0],
+        [0x20, m, 0, 0] if offered(b) => [1, m, 0],
+        [0x21, 0x55, 0, 0] => [2, 1, 0],
+        [0xF0, 1, d @ 1..=2, 0] => [2, d + 1, 0],
+        [0x21, 0x38, 1, 0] => [11, 1, 0],
+        [0x21, 0x38, 0xFF, 0] => [11, 2, 0],
+        [RAW_BUTTON, t, p1, p2] if offered(b) => [t, p1, p2],
+        [0x30, lo, hi, 0] if offered(b) => {
+            block = Some(press_release(&[(2, lo as u16 | (hi as u16) << 8)]));
+            SHORTCUT
+        }
+        [0x10, mods, usage, 0] => {
+            block = Some(combo(mods, usage)?);
+            SHORTCUT
+        }
+        [0x70, slot, ..] if slot as usize >= MACRO_SLOTS => return Err(format!("mouse ini hanya punya {MACRO_SLOTS} slot macro")),
+        [0x70, slot, n @ 1..=REPEAT_MAX, MACRO_MODE_COUNT] => [6, slot, n],
+        [0x70, slot, 1, MACRO_MODE_HOLD] => [6, slot, 0xFE],
+        [0x70, slot, 1, MACRO_MODE_TOGGLE] => [6, slot, 0xFD],
+        [0x70, slot, 1, keys::MACRO_MODE_ANY] => [6, slot, 0xFF],
+        [0x70, ..] => return Err(format!("pengulangan macro harus 1..{REPEAT_MAX} kali")),
+        _ => return Err("aksi tombol tidak dikenal".into()),
+    };
+    Ok(([v[0], v[1], v[2], check(&v)], block))
+}
+
+fn decode_buttons(records: &[u8], shortcuts: &[Vec<u8>; keys::KEY_COUNT]) -> [Button; keys::KEY_COUNT] {
+    std::array::from_fn(|i| decode_record(&records[4 * i..4 * i + 4], &shortcuts[i]))
+}
+
+/// The frames (10 bytes each, from `addr`) of `new` that `old` does not hold already.
+fn pieces(addr: usize, old: &[u8], new: &[u8]) -> Vec<keys::Write> {
+    let mut out = Vec::new();
+    for (i, c) in new.chunks(CHUNK).enumerate() {
+        let at = i * CHUNK;
+        if old.get(at..at + c.len()) != Some(c) {
+            out.push((addr + at, c.to_vec()));
+        }
+    }
+    out
+}
+
+/// Writes for the buttons of `new` that differ: the shortcut block first, then the record, the hub's order. Err (nothing
+/// to write) for the left button or an action without a proven encoding.
+fn button_writes(
+    records: &[u8],
+    shortcuts: &[Vec<u8>; keys::KEY_COUNT],
+    new: &[Button; keys::KEY_COUNT],
+) -> Result<Vec<keys::Write>, String> {
+    let cur = decode_buttons(records, shortcuts);
+    let mut out = Vec::new();
+    for i in (0..keys::KEY_COUNT).filter(|&i| new[i] != cur[i]) {
+        if i == 0 {
+            return Err("tombol kiri tidak boleh diubah".into());
+        }
+        let (rec, block) = encode_button(&new[i]).map_err(|e| format!("tombol {}: {e}", i + 1))?;
+        if let Some(b) = block {
+            out.extend(pieces(keys::shortcut_addr(i), &shortcuts[i], &b));
+        }
+        out.extend(pieces(keys::KEYS_ADDR + 4 * i, &records[4 * i..4 * i + 4], &rec));
+    }
+    Ok(out)
+}
+
+/// The hub's macro block: fixed bytes, event count, events of at least 1 ms, check, zeros up to whole frames (inside the
+/// slot: the hub's last frame of a 70-event macro runs into the next one).
+fn encode_macro(events: &[MacroEvent]) -> Result<Vec<u8>, String> {
+    let mut events = events.to_vec();
+    for e in &mut events {
+        e.delay = e.delay.max(1);
+    }
+    let body = keys::encode_macro("", &events)?;
+    let mut b = vec![8, 2, 2, 2, 2, 2, 2, 2, 2];
+    b.resize(MACRO_COUNT, 0xFF);
+    b.extend_from_slice(&body[MACRO_COUNT..]);
+    b.resize(b.len().next_multiple_of(CHUNK).min(keys::MACRO_LEN), 0);
+    Ok(b)
+}
+
+/// Whitelist for writes to the buttons (never the left one), shortcuts and macros: whole frames where the hub puts them.
+fn key_write_ok(addr: usize, d: &[u8]) -> bool {
+    if (keys::KEYS_ADDR + 4..keys::KEYS_ADDR + keys::KEYS_LEN).contains(&addr) {
+        return addr % 4 == 0
+            && d.len() == 4
+            && d[3] == check(&d[..3])
+            && (d[..3] == SHORTCUT || encode_button(&decode_record(d, &[])).is_ok_and(|(r, _)| r[..] == *d));
+    }
+    if (keys::shortcut_addr(1)..keys::shortcut_addr(keys::KEY_COUNT)).contains(&addr) {
+        return matches!(addr % 0x20, 0 | CHUNK) && d.len() == CHUNK;
+    }
+    if (keys::macro_addr(0)..keys::macro_addr(MACRO_SLOTS)).contains(&addr) {
+        let at = (addr - keys::macro_addr(0)) % keys::MACRO_LEN;
+        return at % CHUNK == 0 && d.len() == CHUNK.min(keys::MACRO_LEN - at);
+    }
+    false
+}
+
 // ---------- driver ----------
 
 pub struct CompxBrand {
@@ -662,6 +1086,38 @@ pub struct CompxBrand {
     fresh: Option<(Vec<u8>, Instant)>,
     /// A settings re-read after a status event was not answered: State may be stale, try again from then on.
     resync: Option<Instant>,
+    /// Fastest polling of the connection (`max_hz`), 1000 while it did not say.
+    max_hz: u16,
+    /// Button records State.buttons was decoded from; empty = decode again.
+    keys: Vec<u8>,
+    /// Memory already saved since the mouse was opened: (macros, profile). See `backup`.
+    saved: Vec<(bool, Option<u8>)>,
+    /// The macro memory as last saved or written here; empty = not known. What differs was put there by another program.
+    macros: Vec<u8>,
+    /// The one frame `roll_back` may send next to the whitelist: a button record exactly as the mouse had it.
+    undo_frame: Option<[u8; LEN]>,
+    /// A mouse in memory instead of a device, so the whole write order can be tested.
+    #[cfg(test)]
+    sim: Option<tests::Sim>,
+}
+
+/// What State shows of an image.
+struct Shown {
+    set: Settings,
+    light: Option<Light>,
+    /// None = the buttons did not change, State has them.
+    buttons: Option<[Button; 8]>,
+}
+
+impl Shown {
+    fn put(self, s: &mut crate::device::State) {
+        s.settings = Some(self.set);
+        s.light = self.light;
+        if self.buttons.is_some() {
+            s.buttons = self.buttons;
+        }
+        s.responding = true;
+    }
 }
 
 /// Another mouse answers on the open path (paired to the same receiver): it is identified again.
@@ -679,6 +1135,13 @@ impl CompxBrand {
             status: 0,
             fresh: None,
             resync: None,
+            max_hz: 1000,
+            keys: Vec::new(),
+            saved: Vec::new(),
+            macros: Vec::new(),
+            undo_frame: None,
+            #[cfg(test)]
+            sim: None,
         }
     }
 
@@ -693,8 +1156,12 @@ impl CompxBrand {
 
     /// Sends one whitelisted frame and waits for its reply (`tries` x `ms`).
     fn xfer_with(&mut self, f: &[u8; LEN], (tries, ms): (u32, u64)) -> Result<[u8; LEN], String> {
-        if !allowed(f) {
+        if !allowed(f) && self.undo_frame.as_ref() != Some(f) {
             return Err(format!("frame {f:02X?} tidak ada di whitelist {}", self.group.caps.name));
+        }
+        #[cfg(test)]
+        if let Some(sim) = self.sim.as_mut() {
+            return sim.answer(f);
         }
         let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
         let mut buf = [0u8; 65];
@@ -782,6 +1249,56 @@ impl CompxBrand {
         Ok(img)
     }
 
+    /// Never across a 256-byte page: the hub does not mind, the Press Play one for the same chip avoids it, and a read that
+    /// wrapped would spoil a backup without a sign.
+    fn read_flash(&mut self, addr: usize, len: usize) -> Result<Vec<u8>, String> {
+        let mut out = Vec::with_capacity(len);
+        while out.len() < len {
+            let a = addr + out.len();
+            let n = CHUNK.min(len - out.len()).min(256 - (a & 0xFF));
+            let r = self.xfer(&req_read(a, n))?;
+            out.extend_from_slice(&r[6..6 + n]);
+        }
+        Ok(out)
+    }
+
+    /// Active onboard profile, 1-based; None when the mouse does not say.
+    fn read_profile(&mut self, t: (u32, u64)) -> Option<u8> {
+        let r = self.xfer_with(&req_profile(), t).ok()?;
+        (r[6] < PROFILES).then_some(r[6] + 1)
+    }
+
+    /// The shortcut blocks of the buttons whose record points at one.
+    fn read_shortcuts(&mut self, records: &[u8]) -> Result<[Vec<u8>; keys::KEY_COUNT], String> {
+        let mut out: [Vec<u8>; keys::KEY_COUNT] = Default::default();
+        for k in keys::needs_shortcut(records) {
+            out[k] = self.read_flash(keys::shortcut_addr(k), SHORTCUT_LEN)?;
+        }
+        Ok(out)
+    }
+
+    /// What State shows of `img`, which makes State current. The buttons are decoded again when their records changed; a
+    /// shortcut that cannot be read makes a re-read pending.
+    fn shown(&mut self, img: &[u8]) -> Shown {
+        self.resync = None;
+        let records = img[keys::KEYS_ADDR..keys::KEYS_ADDR + keys::KEYS_LEN].to_vec();
+        let mut buttons = None;
+        if records != self.keys {
+            match self.read_shortcuts(&records) {
+                Ok(sc) => {
+                    buttons = Some(all_slots(&decode_buttons(&records, &sc)));
+                    self.keys = records;
+                }
+                Err(_) => {
+                    self.keys.clear();
+                    self.resync = Some(Instant::now() + RESYNC_EVERY);
+                }
+            }
+        }
+        let light = self.caps().onboard.lighting.is_some().then(|| Group::parse_light(img));
+        Shown { set: self.group.parse(img), light, buttons }
+    }
+
     /// Reads the image State is about to be set from. Settings status events that came before the read are in it,
     /// so their bits are cleared first; one that arrives during the read stays pending. A failed read leaves them.
     fn read_for_state(&mut self, t: (u32, u64)) -> Result<Vec<u8>, String> {
@@ -807,16 +1324,166 @@ impl CompxBrand {
             Ok(i) => i,
             Err(e) => return format!("baca setting gagal: {e}"),
         };
-        let set = self.group.parse(&img);
-        cx.update_event(
-            |st| {
-                st.settings = Some(set);
-                st.responding = true;
-            },
-            Event::Changed,
-        );
-        self.resync = None;
+        let new = self.shown(&img);
+        cx.update(|st| new.put(st));
         STALE.into()
+    }
+
+    /// The image a change is built on: the same mouse, on the profile State shows. When State is known to be stale
+    /// nothing may be written on top of it (it is read again and the user applies again). Two reads must agree: replies
+    /// echo only cmd, so a late one (or the ATK HUB web page reading the same mouse) could put another address's bytes
+    /// into a block that is written back.
+    fn fresh_image(&mut self, cx: &Ctx) -> Result<Vec<u8>, String> {
+        // the image fresh_settings just read (State was set from it, a one-field change was built from it)
+        let fresh = self.fresh.take().filter(|(_, t)| t.elapsed() < FRESH_TTL).map(|(i, _)| i);
+        self.right_mouse(cx)?;
+        if self.stale() {
+            return Err(self.catch_up(cx));
+        }
+        let img = self.read_image().map_err(|e| format!("baca setting gagal: {e}"))?;
+        let again = match fresh {
+            Some(i) => i,
+            None => self.read_image().map_err(|e| format!("baca setting gagal: {e}"))?,
+        };
+        // a status event that arrived during the reads (xfer_with keeps its bits): the mouse changed meanwhile
+        if self.stale() {
+            return Err(self.catch_up(cx));
+        }
+        if again != img {
+            return Err("setting mouse berubah saat dibaca (ATK HUB web terbuka?), coba lagi".into());
+        }
+        Ok(img)
+    }
+
+    /// Before anything is built on State: still the identified mouse, and on the profile State shows.
+    fn right_mouse(&mut self, cx: &Ctx) -> Result<(), String> {
+        match self.same_mouse(FULL) {
+            Some(true) => {}
+            Some(false) => return Err(OTHER_MOUSE.into()),
+            None => return Err("mouse tidak menjawab".into()),
+        }
+        let shown = cx.state().profile;
+        match self.read_profile(if shown.is_some() { FULL } else { QUICK }) {
+            Some(p) if Some(p) != shown => {
+                self.read_all(cx);
+                Err(OTHER_PROFILE.into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Write the blocks that differ between `img` and `want`, read the image back into State and compare.
+    fn write_image(&mut self, cx: &Ctx, img: &[u8], want: &[u8]) -> Result<(), String> {
+        self.write_blocks(self.group.diff(img, want))?;
+        let after = self.read_for_state(FULL).map_err(|e| {
+            // blocks were written but State still shows the old values: re-read it before the next apply
+            self.resync = Some(Instant::now());
+            format!("read-back gagal: {e}")
+        })?;
+        let ok = after == want;
+        let new = self.shown(&after);
+        cx.update(|s| {
+            new.put(s);
+            s.error = None;
+        });
+        if ok {
+            Ok(())
+        } else {
+            Err("read-back tidak cocok dengan yang ditulis".into())
+        }
+    }
+
+    /// Saves what the mouse holds before Wispmouse changes its light, buttons (`macros` false) or macros (true) for the
+    /// first time since it was opened. No file, no write.
+    fn backup(&mut self, cx: &Ctx, macros: bool) -> Result<(), String> {
+        let shown = cx.state().profile;
+        if self.saved.contains(&(macros, shown)) {
+            return Ok(());
+        }
+        let m = self.mouse.ok_or("model mouse belum dikenali")?;
+        let areas = if macros {
+            vec![(keys::macro_addr(0), keys::MACRO_LEN * MACRO_SLOTS)]
+        } else {
+            vec![(0, IMAGE), (keys::shortcut_addr(0), 0x20 * keys::KEY_COUNT)]
+        };
+        let mut flash = Vec::new();
+        for (a, n) in areas {
+            let b = self.read_flash(a, n);
+            flash.push((a, b.map_err(|e| format!("gagal menyimpan cadangan isi mouse, tidak ada yang diubah: {e}"))?));
+        }
+        if macros {
+            self.macros = flash[0].1.clone();
+        }
+        save_backup(&format!("{}-{}-{}", self.group.caps.id, m.cid, m.mid), shown, macros, &flash)?;
+        self.saved.push((macros, shown));
+        Ok(())
+    }
+
+    /// Whether the mouse holds `data` at `addr`. Asked after a write without a reply: on a wireless link the reply alone
+    /// can get lost. A mouse that does not answer this either did not take the write as far as we know.
+    fn landed(&mut self, addr: usize, data: &[u8]) -> bool {
+        match self.read_flash(addr, data.len()) {
+            Ok(b) if b == data => true,
+            Ok(_) => {
+                sleep(Duration::from_millis(300));
+                self.read_flash(addr, data.len()).is_ok_and(|b| b == data)
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Takes the old macros off the "already saved" list when one of them is not what was last saved or written here (the
+    /// official app changed it since), so that `backup` saves them again.
+    fn check_macros(&mut self, before: &[keys::Write]) {
+        let known = |(a, d): &keys::Write| {
+            let at = a - keys::macro_addr(0);
+            self.macros.get(at..at + d.len()) == Some(&d[..])
+        };
+        if !before.iter().all(known) {
+            self.saved.retain(|(macros, _)| !macros);
+        }
+    }
+
+    /// Keeps `macros` in step with what was written.
+    fn wrote_macros(&mut self, writes: &[keys::Write]) {
+        for (a, d) in writes {
+            let at = a - keys::macro_addr(0);
+            if let Some(b) = self.macros.get_mut(at..at + d.len()) {
+                b.copy_from_slice(d);
+            }
+        }
+    }
+
+    /// The written pieces, read back.
+    fn verify(&mut self, writes: &[keys::Write]) -> Result<(), String> {
+        for (a, d) in writes {
+            let mut b = self.read_flash(*a, d.len());
+            if b.as_ref() != Ok(d) {
+                sleep(Duration::from_millis(300));
+                b = self.read_flash(*a, d.len());
+            }
+            if b.map_err(|e| format!("read-back gagal: {e}"))? != *d {
+                return Err("read-back tidak cocok dengan yang ditulis".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// After button or macro writes that failed half way: the old bytes back, last one first, so no button is left
+    /// pointing at a broken shortcut or macro. Best effort: a mouse that stopped answering keeps what it has.
+    fn roll_back(&mut self, old: &[keys::Write]) {
+        for (a, d) in old.iter().rev() {
+            let f = req_write(*a, d);
+            // a button record the app cannot name is put back too, exactly as it was read a moment ago
+            let record = d.len() == 4 && (keys::KEYS_ADDR + 4..keys::KEYS_ADDR + keys::KEYS_LEN).contains(a);
+            self.undo_frame = record.then_some(f);
+            let ok = self.xfer(&f).is_ok();
+            self.undo_frame = None;
+            if !ok && !self.landed(*a, d) {
+                return;
+            }
+            sleep(Duration::from_millis(40));
+        }
     }
 
     /// The changed blocks, one SetEEPROM each. A write that is not answered may leave the blocks before it written
@@ -825,6 +1492,9 @@ impl CompxBrand {
     fn write_blocks(&mut self, blocks: Vec<(usize, Vec<u8>)>) -> Result<(), String> {
         for (addr, bytes) in blocks {
             if let Err(e) = self.xfer(&req_write(addr, &bytes)) {
+                if self.landed(addr, &bytes) {
+                    continue;
+                }
                 self.resync = Some(Instant::now());
                 return Err(format!("tulis setting gagal: {e}"));
             }
@@ -861,17 +1531,11 @@ impl CompxBrand {
                 return;
             }
         };
-        self.resync = None;
-        let set = self.group.parse(&img);
-        // a stage beyond the shown ones (KEEP) gets no stage popup
-        let ev = if stage_event && set.active_stage != KEEP { Event::DpiButton(set.active_stage) } else { Event::Changed };
-        cx.update_event(
-            |st| {
-                st.settings = Some(set);
-                st.responding = true;
-            },
-            ev,
-        );
+        let new = self.shown(&img);
+        // a stage that cannot be shown (KEEP) gets no stage popup
+        let stage = new.set.active_stage;
+        let ev = if stage_event && stage != KEEP { Event::DpiButton(stage) } else { Event::Changed };
+        cx.update_event(|st| new.put(st), ev);
     }
 
     fn read_stage(&mut self, cx: &Ctx) {
@@ -880,9 +1544,9 @@ impl CompxBrand {
             self.resync = Some(Instant::now());
             return;
         };
-        let count = cx.state().settings.map_or(SHOWN as u8, |s| s.dpi_count);
+        let count = cx.state().settings.map_or(SLOTS as u8, |s| s.dpi_count);
         if s >= count {
-            // a stage beyond the shown ones (7 or 8): State shows what parse shows for it (KEEP), no stage popup
+            // not one of its stages: State shows what parse shows for it (KEEP), no stage popup
             cx.update(|st| {
                 if let Some(set) = st.settings.as_mut() {
                     set.active_stage = KEEP;
@@ -905,8 +1569,10 @@ impl CompxBrand {
 }
 
 impl Driver for CompxBrand {
+    /// The group's caps without what the connected mouse does not have.
     fn caps(&self) -> &'static Caps {
-        self.group.caps
+        let lacks = |l: &[(u8, u8)]| self.mouse.is_some_and(|m| l.contains(&(m.cid, m.mid))) as usize;
+        &self.group.variants[2 * lacks(NO_LIGHT) + lacks(NO_BOTTOM_BUTTON)]
     }
 
     fn connect(&mut self, cx: &Ctx) -> Connect {
@@ -951,7 +1617,10 @@ impl Driver for CompxBrand {
                         self.status = 0;
                         self.fresh = None;
                         self.resync = None;
-                        let limits = Group::limits(mouse);
+                        self.max_hz = 1000;
+                        self.keys.clear();
+                        self.saved.clear();
+                        let limits = Group::limits(mouse, self.max_hz);
                         cx.update(|s| {
                             s.limits = limits;
                             s.connected = true;
@@ -1016,7 +1685,13 @@ impl Driver for CompxBrand {
             }
         }
         let version = self.xfer(&req_version()).ok().map(|r| (r[6] as u16) << 8 | r[7] as u16);
+        // 2000 / 4000 Hz only when the connection says it takes them
+        if let Ok(r) = self.xfer_with(&req_connection(), QUICK) {
+            self.max_hz = max_hz(r[12]);
+        }
+        let limits = self.mouse.and_then(|m| Group::limits(m, self.max_hz));
         let bat = self.battery(cx, FULL);
+        let profile = self.read_profile(FULL);
         let img = match self.read_for_state(FULL) {
             Ok(i) => i,
             Err(e) => {
@@ -1027,8 +1702,8 @@ impl Driver for CompxBrand {
                 return;
             }
         };
-        self.resync = None;
-        let set = self.group.parse(&img);
+        self.keys.clear();
+        let new = self.shown(&img);
         let caps = self.group.caps;
         let model = self.mouse.map_or(caps.name, |m| m.name);
         cx.update(|s| {
@@ -1045,8 +1720,9 @@ impl Driver for CompxBrand {
             if bat.is_some() {
                 s.battery = bat;
             }
-            s.settings = Some(set);
-            s.responding = true;
+            s.limits = limits;
+            s.profile = profile;
+            new.put(s);
             s.error = None;
         });
     }
@@ -1071,14 +1747,10 @@ impl Driver for CompxBrand {
     /// State is set from this image, so pending status events before it are handled (not stale for apply_settings).
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {
         let img = self.read_for_state(FULL).map_err(|e| format!("baca setting gagal: {e}"))?;
-        let set = self.group.parse(&img);
+        let new = self.shown(&img);
         self.fresh = Some((img, Instant::now()));
-        let shown = set.clone();
-        cx.update(|s| {
-            s.settings = Some(shown);
-            s.responding = true;
-        });
-        self.resync = None;
+        let set = new.set.clone();
+        cx.update(|s| new.put(s));
         Ok(Some(set))
     }
 
@@ -1094,8 +1766,11 @@ impl Driver for CompxBrand {
             }
         }
         let status = std::mem::take(&mut self.status);
-        if status & 0x06 != 0 {
-            // polling (bit 1) or profile (bit 2) changed on the mouse: any field may differ, read them all again
+        if status & 0x04 != 0 {
+            // another profile: everything differs, and State has to show which one
+            self.read_all(cx);
+        } else if status & 0x0A != 0 {
+            // polling (bit 1) or DPI light (bit 3) changed on the mouse: read the settings again
             self.resync(cx, FULL, status & 0x01 != 0);
         } else if status & 0x01 != 0 {
             self.read_stage(cx);
@@ -1112,57 +1787,153 @@ impl Driver for CompxBrand {
     fn apply_settings(&mut self, cx: &Ctx, new: Settings) -> Result<(), String> {
         let g = self.group;
         let mouse = self.mouse.ok_or("model mouse belum dikenali")?;
-        // the image fresh_settings just read (State was set from it, a one-field change was built from it)
-        let fresh = self.fresh.take().filter(|(_, t)| t.elapsed() < FRESH_TTL).map(|(i, _)| i);
-        match self.same_mouse(FULL) {
-            Some(true) => {}
-            Some(false) => return Err(OTHER_MOUSE.into()),
-            None => return Err("mouse tidak menjawab".into()),
-        }
-        // `new` was built from State: when State is known to be stale, nothing is written on top of it
-        if self.stale() {
-            return Err(self.catch_up(cx));
-        }
-        let img = self.read_image().map_err(|e| format!("baca setting gagal: {e}"))?;
-        // Replies echo only cmd: a late reply (or the ATK HUB web page reading the same mouse) could put another
-        // address's bytes into a block that is written back. Two reads must agree before anything is written.
-        let again = match fresh {
-            Some(i) => i,
-            None => self.read_image().map_err(|e| format!("baca setting gagal: {e}"))?,
-        };
-        // a status event that arrived during the reads (xfer_with keeps its bits): the mouse changed meanwhile
-        if self.stale() {
-            return Err(self.catch_up(cx));
-        }
-        if again != img {
-            return Err("setting mouse berubah saat dibaca (ATK HUB web terbuka?), coba lagi".into());
-        }
+        let img = self.fresh_image(cx)?;
         let cur = g.parse(&img);
         check_settings(g.caps, g.caps.dpi_max, &for_check(&new, g.caps), &cur)?;
+        let hz = (new.rate_idx as usize).checked_sub(1).map_or(0, |i| RATES[i]);
+        if hz > self.max_hz && new.rate_idx != cur.rate_idx {
+            return Err(format!("polling {hz} Hz tidak didukung receiver atau kabel ini"));
+        }
         let want = g.patch(&img, &new, mouse)?;
-        self.write_blocks(g.diff(&img, &want))?;
-        let after = self.read_for_state(FULL).map_err(|e| {
-            // blocks were written but State still shows the old values: re-read it before the next apply
-            self.resync = Some(Instant::now());
-            format!("read-back gagal: {e}")
-        })?;
-        let ok = after == want;
-        let set = g.parse(&after);
-        cx.update(|s| {
-            s.settings = Some(set);
-            s.responding = true;
-            s.error = None;
-        });
-        self.resync = None;
-        if ok {
-            Ok(())
+        self.write_image(cx, &img, &want)
+    }
+
+    fn apply_light(&mut self, cx: &Ctx, new: &Light) -> Result<(), String> {
+        if self.caps().onboard.lighting.is_none() {
+            return Err("Mouse ini belum mendukung atur lampu.".into());
+        }
+        let img = self.fresh_image(cx)?;
+        let want = self.group.patch_light(&img, new)?;
+        if want != img {
+            self.backup(cx, false)?;
+        }
+        self.write_image(cx, &img, &want)
+    }
+
+    fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+        if new[keys::KEY_COUNT..] != DEFAULT_BUTTONS[keys::KEY_COUNT..] {
+            return Err("tombol scroll tidak boleh diubah".into());
+        }
+        let img = self.fresh_image(cx)?;
+        let records = &img[keys::KEYS_ADDR..keys::KEYS_ADDR + keys::KEYS_LEN];
+        let shortcuts = self.read_shortcuts(records).map_err(|e| format!("baca tombol gagal: {e}"))?;
+        let cur = decode_buttons(records, &shortcuts);
+        let want: [Button; keys::KEY_COUNT] = std::array::from_fn(|i| new[i]);
+        let can = self.caps().onboard.remappable;
+        if let Some(i) = (1..keys::KEY_COUNT).find(|i| want[*i] != cur[*i] && !can.contains(i)) {
+            return Err(format!("mouse ini tidak punya tombol {}", i + 1));
+        }
+        let writes = button_writes(records, &shortcuts, &want)?;
+        for (b, _) in want.iter().zip(&cur).filter(|(b, c)| b[0] == 0x70 && b != c) {
+            let a = keys::macro_addr(b[1] as usize);
+            let mut block = self.read_flash(a, 32).map_err(|e| format!("baca macro gagal: {e}"))?;
+            let len = keys::macro_read_len(&block);
+            if len > 0 {
+                block.extend(self.read_flash(a + 32, len - 32).map_err(|e| format!("baca macro gagal: {e}"))?);
+            }
+            if !matches!(keys::decode_macro(&block), keys::MacroBlock::Known { .. }) {
+                return Err("Slot macro itu kosong di mouse. Simpan macro ke mouse dulu.".into());
+            }
+        }
+        if writes.is_empty() {
+            return Ok(());
+        }
+        self.backup(cx, false)?;
+        // from here State may be older than the mouse until it is read again
+        let mut r = self.write_blocks(writes.clone()).and_then(|_| self.verify(&writes));
+        if r.is_err() {
+            // what each piece held before; a shortcut block that was not in use was not read and stays
+            let mut old = Vec::new();
+            for (a, d) in &writes {
+                let (held, at) = match a.checked_sub(keys::shortcut_addr(0)) {
+                    Some(o) => (&shortcuts[o / 0x20][..], o % 0x20),
+                    None => (&img[..], *a),
+                };
+                old.extend(held.get(at..at + d.len()).map(|b| (*a, b.to_vec())));
+            }
+            self.roll_back(&old);
+        }
+        self.keys.clear();
+        match self.read_for_state(FULL) {
+            Ok(after) => {
+                let new = self.shown(&after);
+                cx.update(|s| new.put(s));
+            }
+            Err(e) => {
+                self.resync = Some(Instant::now());
+                r = r.and(Err(format!("read-back gagal: {e}")));
+            }
+        }
+        r
+    }
+
+    /// Each slot is compared first and only the frames that differ are written. A slot without a macro here is left as
+    /// the mouse has it.
+    fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], keep: &[u8]) -> Result<(), String> {
+        self.right_mouse(cx)?;
+        let (mut writes, mut before) = (Vec::new(), Vec::new());
+        for (slot, m) in slots.iter().enumerate() {
+            let Some(m) = m else { continue };
+            if slot >= MACRO_SLOTS {
+                return Err(format!("maksimal {MACRO_SLOTS} macro"));
+            }
+            // refuse a bad macro before anything is read or written
+            let new = encode_macro(&m.events)?;
+            let a = keys::macro_addr(slot);
+            let old = self.read_flash(a, new.len()).map_err(|e| format!("baca macro gagal: {e}"))?;
+            let w = pieces(a, &old, &new);
+            if !w.is_empty() && keep.contains(&(slot as u8)) {
+                return Err(format!("Slot macro {} di mouse berisi macro lain yang dipakai tombol lain. Simpan macro lagi untuk menggantinya.", slot + 1));
+            }
+            before.extend(w.iter().map(|(p, d)| (*p, old[p - a..][..d.len()].to_vec())));
+            writes.extend(w);
+        }
+        if writes.is_empty() {
+            return Ok(());
+        }
+        self.check_macros(&before);
+        self.backup(cx, true)?;
+        let r = self.write_blocks(writes.clone()).and_then(|_| self.verify(&writes));
+        if r.is_err() {
+            self.roll_back(&before);
         } else {
-            Err("read-back tidak cocok dengan yang ditulis".into())
+            self.wrote_macros(&writes);
+        }
+        r.map_err(|e| format!("simpan macro gagal: {e}"))
+    }
+
+    fn set_profile(&mut self, cx: &Ctx, n: u8) -> Result<(), String> {
+        if !(1..=PROFILES).contains(&n) {
+            return Err("Mouse ini tidak punya profil onboard.".into());
+        }
+        let sent = self.xfer(&req_set_profile(n));
+        // the hub waits 500 ms before it reads everything again
+        sleep(Duration::from_millis(500));
+        let now = self.read_profile(FULL);
+        self.read_all(cx);
+        sent.map_err(|e| format!("ganti profil gagal: {e}"))?;
+        match now {
+            Some(p) if p == n => Ok(()),
+            Some(p) => Err(format!("Mouse tetap di profil {p}.")),
+            None => Err("Mouse tidak mengonfirmasi ganti profil.".into()),
         }
     }
 }
 
 // ---------- tables (generated from the hub's filter list, see docs/compx-brands-protocol.md) ----------
+
+/// (CID, MID) of the mice the hub shows no DPI light for (`dpiRgb: false`).
+const NO_LIGHT: &[(u8, u8)] = &[
+    (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 12), (1, 13), (1, 15), (1, 21), (1, 27), (1, 28),
+    (1, 33), (1, 37), (1, 38), (1, 85), (2, 42), (2, 45), (2, 50), (2, 83), (2, 85), (2, 87), (2, 108),
+    (2, 115),
+];
+
+/// (CID, MID) of the mice without the sixth (bottom) button (`bottomButton: false`).
+const NO_BOTTOM_BUTTON: &[(u8, u8)] = &[
+    (1, 4), (1, 7), (1, 8), (1, 9), (1, 10), (1, 13), (1, 22), (1, 26), (1, 85), (2, 42), (2, 45), (2, 46),
+    (2, 47), (2, 49), (2, 50), (2, 54), (2, 55), (2, 56), (2, 133),
+];
 
 /// (CID, MID) -> mouse, from the ATK hub table `CompxFiltersCustomMap` (last entry wins, as in the hub).
 pub static ATK_MICE: &[Mouse] = &[
@@ -1396,6 +2167,185 @@ mod tests {
             hex(&req_write(169, &[8, 0x4D, 1, 0x54, 6, 0x4F, 0, 0x55, 1, 0x54])),
             "08 07 00 00 A9 0A 08 4D 01 54 06 4F 00 55 01 54 EA"
         );
+        assert_eq!(hex(&req_connection()), "08 01 00 00 00 08 35 9C 4E D1 00 00 00 00 00 00 54");
+        assert_eq!(hex(&req_profile()), "08 0E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 3F");
+        assert_eq!(hex(&req_set_profile(3)), "08 0F 00 00 00 01 02 00 00 00 00 00 00 00 00 00 3B");
+        for f in [req_connection(), req_profile(), req_set_profile(1), req_set_profile(4)] {
+            assert!(allowed(&f), "{}", hex(&f));
+        }
+        assert!(!allowed(&req_set_profile(5)) && !allowed(&frame(CONNECTION, 0, 0, &[])));
+    }
+
+    fn sent(w: &[keys::Write]) -> Vec<String> {
+        let f: Vec<_> = w.iter().map(|(a, d)| req_write(*a, d)).collect();
+        assert!(f.iter().all(allowed));
+        f.iter().map(|f| hex(f)).collect()
+    }
+
+    /// Button frames from a line-by-line copy of the hub's setKey / setShortcutAction, in its order.
+    #[test]
+    fn button_frames_match_hub() {
+        let records: Vec<u8> = STOCK.iter().flat_map(|v| [v[0], v[1], v[2], check(v)]).collect();
+        let none: [Vec<u8>; 6] = Default::default();
+        let stock = decode_buttons(&records, &none);
+        assert_eq!(stock[..], DEFAULT_BUTTONS[..6]);
+        let cases: &[(usize, Button, &[&str])] = &[
+            (3, [RAW_BUTTON, 9, 0xA1, 0], &["08 07 00 00 6C 04 09 A1 00 AB 00 00 00 00 00 00 81"]),
+            (4, [RAW_BUTTON, 9, 0xFF, 0], &["08 07 00 00 70 04 09 FF 00 4D 00 00 00 00 00 00 7D"]),
+            (1, [0, 0, 0, 0], &["08 07 00 00 64 04 01 00 00 54 00 00 00 00 00 00 89"]),
+            (5, [0x70, 11, 3, MACRO_MODE_COUNT], &["08 07 00 00 74 04 06 0B 03 41 00 00 00 00 00 00 79"]),
+            (3, [0x70, 2, 1, MACRO_MODE_HOLD], &["08 07 00 00 6C 04 06 02 FE 4F 00 00 00 00 00 00 81"]),
+            (2, [RAW_BUTTON, 4, 50, 3], &["08 07 00 00 68 04 04 32 03 1C 00 00 00 00 00 00 85"]),
+            // Ctrl + Shift + A
+            (4, [0x10, 3, 4, 0], &[
+                "08 07 00 01 80 0A 06 80 01 00 80 02 00 81 04 00 2D",
+                "08 07 00 01 8A 0A 40 01 00 40 02 00 41 04 00 FF EA",
+                "08 07 00 00 70 04 05 00 00 50 00 00 00 00 00 00 7D",
+            ]),
+            // F5, screen brightness down
+            (3, [0x10, 0, 62, 0], &["08 07 00 01 60 0A 02 81 3E 00 41 3E 00 15 00 00 86", "08 07 00 00 6C 04 05 00 00 50 00 00 00 00 00 00 81"]),
+            (1, [0x30, 112, 0, 0], &["08 07 00 01 20 0A 02 82 70 00 42 70 00 AF 00 00 C6", "08 07 00 00 64 04 05 00 00 50 00 00 00 00 00 00 89"]),
+        ];
+        for (i, code, frames) in cases {
+            let mut new = stock;
+            new[*i] = *code;
+            let w = button_writes(&records, &none, &new).unwrap();
+            assert_eq!(&sent(&w), frames, "{code:X?}");
+        }
+        // every action round-trips, and nothing is written for what is already there
+        for a in ACTIONS.iter().map(|a| a.code).chain([[0x10, 0, 224, 0], [0x10, 1, 225, 0], [0x10, 12, 5, 0]]) {
+            let (rec, block) = encode_button(&a).unwrap();
+            assert_eq!(decode_record(&rec, &block.clone().unwrap_or_default()), a, "{a:X?}");
+            assert!(key_write_ok(100, &rec), "{a:X?}");
+        }
+        // refused: the left button, four keys, slot 13, 251 times, actions of other mice (polling switch, DPI light)
+        for (i, bad) in [
+            (0, [0x20, 2, 0, 0]),
+            (1, [0x10, 7, 4, 0]),
+            (1, [0x70, 12, 1, 0]),
+            (1, [0x70, 0, 251, 0]),
+            (1, [RAW_BUTTON, 7, 0, 0]),
+            (1, [RAW_BUTTON, 8, 1, 0]),
+            (1, [RAW_BUTTON, 4, 2, 9]),
+        ] {
+            let mut new = stock;
+            new[i] = bad;
+            assert!(button_writes(&records, &none, &new).is_err(), "{bad:X?}");
+        }
+        // unknown records are shown as they are, and never look like a choice
+        assert_eq!(decode_record(&[10, 15, 0, check(&[10, 15])], &[]), [RAW_BUTTON, 10, 15, 0]);
+        assert_eq!(decode_record(&[1, 2, 0, 0], &[]), [RAW_BUTTON, 0x81, 2, 0]);
+        assert!(!key_write_ok(100, &[10, 15, 0, check(&[10, 15])]) && !key_write_ok(100, &[7, 0, 0, check(&[7])]));
+        // a shortcut the list does not make (released in reverse, 8 events, broken check)
+        let mut odd = press_release(&[(0, 1), (1, 4)]);
+        odd.swap(8, 11);
+        assert_eq!(decode_record(&[5, 0, 0, 0x50], &odd), [RAW_BUTTON, 5, 0, 0]);
+        assert_eq!(decode_record(&[5, 0, 0, 0x50], &[8; 20]), [RAW_BUTTON, 5, 0, 0]);
+        assert_eq!(decode_record(&[5, 0, 0, 0x50], &[]), [RAW_BUTTON, 5, 0, 0]);
+    }
+
+    /// Macro frames from a line-by-line copy of the hub's setMacro: A down 20 ms, up 300 ms, left click.
+    #[test]
+    fn macro_frames_match_hub() {
+        use crate::protocol::MacroKind::{Key, Mouse};
+        let ev = |kind, code, down, delay| MacroEvent { kind, code, down, delay };
+        let m = [ev(Key, 4, true, 20), ev(Key, 4, false, 300), ev(Mouse, 1, true, 0), ev(Mouse, 1, false, 0)];
+        let b = encode_macro(&m).unwrap();
+        assert_eq!(
+            sent(&pieces(keys::macro_addr(8), &[], &b)),
+            [
+                "08 07 00 0F 00 0A 08 02 02 02 02 02 02 02 02 FF 16",
+                "08 07 00 0F 0A 0A FF FF FF FF FF FF FF FF FF FF 2D",
+                "08 07 00 0F 14 0A FF FF FF FF FF FF FF FF FF FF 23",
+                "08 07 00 0F 1E 0A FF 04 81 04 00 00 14 41 04 00 2E",
+                "08 07 00 0F 28 0A 01 2C 84 01 00 00 01 44 01 00 0D",
+                "08 07 00 0F 32 0A 00 01 7A 00 00 00 00 00 00 00 80",
+            ]
+        );
+        assert!(pieces(keys::macro_addr(8), &b, &b).is_empty());
+        assert_eq!(keys::macro_read_len(&b), 32 + 4 * 5 + 1);
+        assert!(matches!(keys::decode_macro(&b), keys::MacroBlock::Known { .. }));
+        // 70 events end inside the slot, also the last one
+        let long: Vec<MacroEvent> = (0..70u8).map(|i| ev(Key, 4, i % 2 == 0, 10)).collect();
+        let b = encode_macro(&long).unwrap();
+        assert_eq!(b.len(), keys::MACRO_LEN);
+        let w = pieces(keys::macro_addr(11), &[], &b);
+        sent(&w);
+        assert_eq!(w.last().map(|(a, d)| a + d.len()), Some(keys::macro_addr(12)));
+        assert!(encode_macro(&[&long[..], &m].concat()).is_err() && encode_macro(&long[..1]).is_err());
+    }
+
+    /// Light and colour frames from a line-by-line copy of the hub's Jt / qt classes.
+    #[test]
+    fn light_frames_match_hub() {
+        let g = &ATK_3395;
+        let img = image(g.sensor);
+        let l = Group::parse_light(&img);
+        assert_eq!((l.effect, l.brightness, l.speed, l.colors.len()), (Some(1), Some(2), Some(2), 8));
+        assert_eq!(l.colors[0].as_deref(), Some("#ff0000"));
+        assert!(g.diff(&img, &g.patch_light(&img, &l).unwrap()).is_empty());
+        let frames = |l: &Light| sent(&g.diff(&img, &g.patch_light(&img, l).unwrap()));
+        let on = Light { effect: Some(2), brightness: Some(3), speed: Some(3), ..l.clone() };
+        assert_eq!(frames(&on), ["08 07 00 00 4C 08 02 53 FF 56 05 50 01 54 00 00 9E"]);
+        let off = Light { effect: Some(0), brightness: Some(1), speed: Some(1), ..l.clone() };
+        assert_eq!(frames(&off), ["08 07 00 00 4C 08 00 00 10 45 01 54 00 55 00 00 F3"]);
+        let mut c = l.clone();
+        (c.colors[2], c.colors[3]) = (Some("#ff8000".into()), Some("#0000FF".into()));
+        assert_eq!(frames(&c), ["08 07 00 00 34 08 FF 80 00 D6 00 00 FF 56 00 00 60"]);
+        // off and on again
+        let dark = g.patch_light(&img, &off).unwrap();
+        assert_eq!(Group::parse_light(&dark).effect, Some(0));
+        assert!(g.diff(&dark, &g.patch_light(&dark, &Group::parse_light(&dark)).unwrap()).is_empty());
+        assert_eq!(Group::parse_light(&g.patch_light(&dark, &on).unwrap()), on);
+        for bad in [
+            Light { effect: Some(3), ..l.clone() },
+            Light { brightness: Some(4), ..l.clone() },
+            Light { speed: Some(0), ..l.clone() },
+            Light { colors: vec![Some("ff0000".into())], ..l.clone() },
+            Light { colors: vec![None; 9], ..l.clone() },
+        ] {
+            assert!(g.patch_light(&img, &bad).is_err(), "{bad:?}");
+        }
+        // a level the hub does not have is not shown and goes back as read; a broken one is never written back
+        let mut odd = img.clone();
+        put_pair(&mut odd, A_SPEED, 4);
+        let o = Group::parse_light(&odd);
+        assert_eq!(o.speed, None);
+        assert_eq!(pair(&g.patch_light(&odd, &Light { effect: Some(2), ..o }).unwrap(), A_SPEED), Some(4));
+        odd[A_SPEED + 1] ^= 1;
+        assert!(g.patch_light(&odd, &Light { effect: Some(2), ..Group::parse_light(&odd) }).is_err());
+    }
+
+    /// What each mouse lacks, from the hub's table, and the polling of each connection type.
+    #[test]
+    fn per_mouse_and_connection() {
+        let caps_of = |g: &'static Group, c, m| {
+            let mut d = CompxBrand::new(g);
+            d.mouse = Some(g.mouse(c, m).unwrap());
+            d.caps()
+        };
+        // VXE R1 PRO: light, six buttons. ATK A9 Ultimate: no light. ATK Z1 PRO MAX..: no bottom button. ZERO EX: neither
+        for (g, c, m, light, buttons) in [(&ATK_3395, 2, 7, true, 5), (&ATK_3950U, 1, 3, false, 5), (&ATK_3950U, 1, 4, false, 4)] {
+            let k = caps_of(g, c, m);
+            assert_eq!((k.onboard.lighting.is_some(), k.onboard.remappable.len()), (light, buttons), "{c},{m}");
+            assert_eq!(k.id, g.caps.id);
+        }
+        let (c, m) = NO_BOTTOM_BUTTON.iter().find(|id| !NO_LIGHT.contains(id)).copied().unwrap();
+        let g = [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U].into_iter().find(|g| g.mouse(c, m).is_some()).unwrap();
+        let k = caps_of(g, c, m);
+        assert_eq!((k.onboard.lighting.is_some(), k.onboard.remappable.len()), (true, 4));
+        for (l, n) in [(NO_LIGHT, 24), (NO_BOTTOM_BUTTON, 19)] {
+            assert_eq!(l.len(), n);
+            assert!(l.iter().all(|id| ATK_MICE.iter().any(|m| (m.cid, m.mid) == *id)));
+        }
+        assert!(std::ptr::eq(CompxBrand::new(&ATK_3395).caps(), ATK_3395.caps));
+
+        // 0 / 2 / 6 / 7 = 1K receiver, 1K / 2K / 4K cable: the hub offers nothing above 1000 Hz there
+        let hz: Vec<u16> = (0..=9).map(max_hz).collect();
+        assert_eq!(hz, [1000, 4000, 1000, 4000, 2000, 4000, 1000, 1000, 1000, 1000]);
+        let m = mouse(&ATK_3395);
+        assert_eq!(Group::limits(m, 2000).unwrap().rates_hz, Some(vec![125, 250, 500, 1000, 2000]));
+        assert_eq!(RATES.map(rate_code), [8, 4, 2, 1, 16, 32]);
     }
 
     /// DPI records from the hub's encoders (Ua = PAW3395/3950, Oa = CORE26K, Ia = PAW3950 Ultra).
@@ -1437,27 +2387,60 @@ mod tests {
 
     #[test]
     fn whitelist() {
-        // never: DownLoadData, driver status, pairing, factory reset, DFU, profiles, 4K RGB, long range, dongle LEDs
-        for cmd in [0x00, 0x01, 0x02, 0x05, 0x06, 0x09, 0x0D, 0x0E, 0x0F, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1D] {
+        // never: driver status, pairing, factory reset, DFU, 4K RGB, long range, dongle LEDs, dongle version, upgrade
+        for cmd in [0x00, 0x02, 0x05, 0x06, 0x09, 0x0B, 0x0C, 0x0D, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1D, 0x5A, 0x5B] {
             assert!(!allowed(&frame(cmd, 0, 0, &[])), "cmd {cmd:02X}");
+            assert!(!allowed(&frame(cmd, 0, 1, &[1])), "cmd {cmd:02X}");
         }
-        // 2000 / 4000 / 8000 Hz codes are never written
-        for code in [16u8, 32, 64] {
-            assert!(!allowed(&req_write(0, &[code, 0x55 - code, 4, 0x51, 1, 0x54, 0, 0x55, 0, 0x55])));
-        }
+        // 8000 Hz is never written
+        assert!(!allowed(&req_write(0, &[64, 0x15, 4, 0x51, 1, 0x54, 0, 0x55, 0, 0x55])));
+        assert_eq!(
+            hex(&req_write(0, &[32, 0x35, 8, 0x4D, 7, 0x4E, 0, 0x55, 0, 0x55])),
+            "08 07 00 00 00 0A 20 35 08 4D 07 4E 00 55 00 55 93"
+        );
+        assert!(allowed(&req_write(0, &[32, 0x35, 8, 0x4D, 7, 0x4E, 0, 0x55, 0, 0x55])));
         assert!(allowed(&req_write(0, &[8, 0x4D, 4, 0x51, 1, 0x54, 0, 0, 0, 0])), "bytes 6..9 go back as read");
-        // only whole hub blocks: no single field, no button / colour / shortcut / macro areas, no 3rd/4th pair of 8
+        // only whole hub blocks: no single field, never the left button (96) or its shortcut (256), no decoration light
+        // (160), RF time (187), angle (189), turn-around (195), wheel debounce (227), no macro 13 or PAW3955 area (6912)
         for bad in [
             req_write(0, &[1, 0x54]),
             req_write(169, &[8, 0x4D]),
-            req_write(36, &[7, 7, 0, 0x47, 7, 7, 0, 0x47]),
-            req_write(44, &[0, 0, 0, 0x55, 0, 0, 0, 0x55]),
+            req_write(36, &[7, 7, 0, 0x46, 7, 7, 0, 0x47]),
+            req_write(44, &[0, 0, 0, 0x54, 0, 0, 0, 0x55]),
+            req_write(44, &[0, 0, 0, 0x55]),
+            req_write(76, &[0, 0x55, 16, 0x45, 1, 0x54, 1, 0x54]),
+            req_write(76, &[3, 0x52, 16, 0x45, 1, 0x54, 1, 0x54]),
+            req_write(82, &[1, 0x54]),
             req_write(96, &[1, 1, 0, 0x53, 1, 2, 0, 0x52]),
+            req_write(96, &[1, 2, 0, 0x52]),
+            req_write(100, &[1, 2, 0, 0x53]),
+            req_write(101, &[1, 2, 0, 0x52]),
+            req_write(120, &[1, 2, 0, 0x52]),
+            req_write(160, &[0, 0, 0, 0, 0, 0, 0x55]),
             req_write(187, &[1, 0x54]),
+            req_write(189, &[5, 0x50, 1, 0x54]),
+            req_write(195, &[0; 5]),
             req_write(227, &[10, 0x4B]),
-            req_write(256, &[0]),
+            req_write(256, &[0; 10]),
+            req_write(0x121, &[0; 10]),
+            req_write(0x120, &[0; 9]),
+            req_write(0x134, &[0; 10]),
+            req_write(0x1C0, &[0; 10]),
+            req_write(0x2F6, &[0; 10]),
+            req_write(0x305, &[0; 10]),
+            req_write(0x300 + 380, &[0; 10]),
+            req_write(keys::macro_addr(12), &[0; 10]),
+            req_write(6912, &[0; 6]),
         ] {
             assert!(!allowed(&bad), "{}", hex(&bad));
+        }
+        let mut long = req_write(0x120, &[0; 10]);
+        long[5] = 200;
+        long[16] = check(&long[..16]);
+        assert!(!allowed(&long), "a length that does not fit the frame");
+        assert!(allowed(&req_read(0x100, 10)) && allowed(&req_read(keys::macro_addr(12) - 4, 4)));
+        for (a, n) in [(189, 2), (0xF8, 10), (0x1BA, 10), (0x2FA, 10), (keys::macro_addr(12) - 4, 10), (6912, 6)] {
+            assert!(!allowed(&req_read(a, n)), "{a:X}");
         }
         assert!(allowed(&req_read(180, 10)) && !allowed(&req_read(185, 10)) && !allowed(&req_read(0, 11)));
         // block content: bad pairs, debounce over 20, sensor mode 2 (gated by the hub) are refused
@@ -1484,8 +2467,20 @@ mod tests {
         assert!(!allowed(&bad));
     }
 
+    /// Button records of a mouse as it comes: left, right, middle, back, forward, DPI.
+    const STOCK: [[u8; 3]; 6] = [[1, 1, 0], [1, 2, 0], [1, 4, 0], [1, 8, 0], [1, 16, 0], [2, 1, 0]];
+
     fn image(s: Sensor) -> Vec<u8> {
         let mut img = vec![0xFFu8; IMAGE];
+        for (i, v) in STOCK.iter().enumerate() {
+            img[96 + 4 * i..100 + 4 * i].copy_from_slice(&[v[0], v[1], v[2], check(v)]);
+        }
+        for n in 0..8 {
+            img[A_COLOR + 4 * n..A_COLOR + 4 * n + 4].copy_from_slice(&[255, 0, 0, check(&[255])]);
+        }
+        for (a, v) in [(A_EFFECT, 1), (A_BRIGHT, 128), (A_SPEED, 3), (A_LIGHT_ON, 1)] {
+            put_pair(&mut img, a, v);
+        }
         put_pair(&mut img, A_RATE, 1);
         put_pair(&mut img, A_COUNT, 4);
         put_pair(&mut img, A_STAGE, 1);
@@ -1516,7 +2511,7 @@ mod tests {
         let img = image(g.sensor);
         let s = g.parse(&img);
         assert_eq!((s.rate_idx, s.dpi_count, s.active_stage, s.debounce_ms), (4, 4, 2, 8));
-        assert_eq!(s.dpi, [400, 800, 1600, 3200, 6400, 12800]);
+        assert_eq!(s.dpi, [400, 800, 1600, 3200, 6400, 12800, 400, 800]);
         assert_eq!(s.extras.get("lod"), Some(&1));
         assert_eq!(s.extras.get("sleep"), Some(&6));
         assert!(g.diff(&img, &g.patch(&img, &s, m).unwrap()).is_empty(), "nothing changed, nothing written");
@@ -1598,11 +2593,13 @@ mod tests {
             let img = image(g.sensor);
             let cur = g.parse(&img);
             for m in g.mice.iter().filter(|m| m.sensor == g.sensor) {
-                let lim = Group::limits(m);
-                let opts: Vec<u8> = match &lim {
+                let lim = Group::limits(m, 1000).unwrap();
+                assert_eq!(lim.rates_hz.as_deref(), Some(&RATES[..4]));
+                assert!(lim.dpi_ranges.is_none());
+                let opts: Vec<u8> = match &lim.debounce_opts {
                     Some(l) => {
-                        assert!(m.no_zero_debounce && l.rates_hz.is_none() && l.dpi_ranges.is_none());
-                        l.debounce_opts.clone().unwrap()
+                        assert!(m.no_zero_debounce);
+                        l.clone()
                     }
                     None => {
                         assert!(!m.no_zero_debounce);
@@ -1645,25 +2642,26 @@ mod tests {
         let mut l = g3.parse(&image(g3.sensor));
         l.extras.insert("lod".into(), 3);
         assert!(g3.patch(&image(g3.sensor), &l, mouse(g3)).is_err());
-        assert!(CAPS_ATK_3950.extras[0].options.iter().any(|(v, _)| *v == 3));
-        // 8 stages stored: 6 shown, slots 7 and 8 never written
-        let mut eight = image(Sensor::P3395);
-        put_pair(&mut eight, A_COUNT, 8);
-        put_pair(&mut eight, A_STAGE, 7);
-        let p = ATK_3395.parse(&eight);
-        assert_eq!((p.dpi_count, p.active_stage), (6, KEEP));
-        for (a, _) in ATK_3395.diff(&eight, &ATK_3395.patch(&eight, &p, mouse(&ATK_3395)).unwrap()) {
-            assert!(a < 36, "slots 7/8 are never written");
-        }
+        assert!(CAPS_ATK_3950[0].extras[0].options.iter().any(|(v, _)| *v == 3));
     }
 
-    /// The hub set 2000/4000/8000 Hz (codes 16/32/64): shown as KEEP (no rate selected), never written back;
-    /// 1..4 is always an explicit pick, compared with the stored code.
+    /// 2000 / 4000 Hz are rates like the others. The hub set 8000 Hz (code 64): shown as KEEP (no rate selected), never
+    /// written back; 1..6 is always an explicit pick, compared with the stored code.
     #[test]
     fn polling_above_1000() {
         let g = &ATK_3395;
         let m = mouse(g);
-        for code in [16u8, 32, 64] {
+        for (code, idx) in [(16u8, 5u8), (32, 6)] {
+            let mut img = image(g.sensor);
+            put_pair(&mut img, A_RATE, code);
+            let mut s = g.parse(&img);
+            assert_eq!(s.rate_idx, idx);
+            s.active_stage = 3;
+            let runs = g.diff(&img, &g.patch(&img, &s, m).unwrap());
+            assert_eq!(runs, vec![(0, vec![code, 0x55 - code, 4, 0x51, 2, 0x53, 0, 0, 0x81, 0xD4])]);
+        }
+        {
+            let code = 64u8;
             let mut img = image(g.sensor);
             put_pair(&mut img, A_RATE, code);
             let s = g.parse(&img);
@@ -1722,44 +2720,323 @@ mod tests {
         assert_eq!(g.patch(&img, &s, m).unwrap()[..2], [4, 0x51]);
     }
 
-    /// The mouse is on stage 7 or 8 (count 7/8, 6 shown): shown as KEEP (no stage selected), kept unless picked.
+    /// All eight stages are shown, picked and written; the stage count is only read.
     #[test]
-    fn stage_beyond_shown() {
+    fn eight_stages() {
         let g = &ATK_3395;
         let m = mouse(g);
         let mut img = image(g.sensor);
         put_pair(&mut img, A_COUNT, 8);
         put_pair(&mut img, A_STAGE, 6);
         let s = g.parse(&img);
-        assert_eq!((s.dpi_count, s.active_stage, s.rate_idx), (6, KEEP, 4));
-        // an apply that changes nothing keeps stage 7: nothing written
+        assert_eq!((s.dpi_count, s.active_stage, s.dpi[6], s.dpi[7]), (8, 7, 400, 800));
         assert!(g.diff(&img, &g.patch(&img, &s, m).unwrap()).is_empty());
-        // tray SetStage(1) / a pick of stage 1 in the window: explicitly written
-        let mut one = s.clone();
-        one.active_stage = 1;
-        let runs = g.diff(&img, &g.patch(&img, &one, m).unwrap());
-        assert_eq!(runs, vec![(0, vec![1, 0x54, 8, 0x4D, 0, 0x55, 0, 0, 0x81, 0xD4])]);
-        // another stage: written
+        let mut n = s.clone();
+        n.active_stage = 8;
+        n.dpi[7] = 1600;
+        let runs = g.diff(&img, &g.patch(&img, &n, m).unwrap());
+        assert_eq!(
+            runs,
+            vec![
+                (0, vec![1, 0x54, 8, 0x4D, 7, 0x4E, 0, 0, 0x81, 0xD4]),
+                (36, vec![0x07, 0x07, 0x00, 0x47, 0x1F, 0x1F, 0x00, 0x17])
+            ]
+        );
+        assert!(runs.iter().all(|(a, b)| allowed(&req_write(*a, b))));
+        assert!(check_settings(g.caps, g.caps.dpi_max, &for_check(&n, g.caps), &s).is_ok());
+        n.active_stage = 9;
+        assert_eq!(g.patch(&img, &n, m).unwrap_err(), "stage aktif harus 1..8");
+        // the stored stage is not below the count: shown as none, kept unless picked
+        put_pair(&mut img, A_COUNT, 4);
+        let s = g.parse(&img);
+        assert_eq!((s.dpi_count, s.active_stage), (4, KEEP));
         let mut p = s.clone();
+        p.dpi[2] = 1650;
+        assert!(g.diff(&img, &g.patch(&img, &p, m).unwrap()).iter().all(|(a, _)| *a != 0));
         p.active_stage = 3;
         assert_eq!(g.patch(&img, &p, m).unwrap()[4..6], [2, 0x53]);
-        // stage 7 itself cannot be picked (6 shown)
-        p.active_stage = 7;
-        assert_eq!(g.patch(&img, &p, m).unwrap_err(), "stage aktif harus 1..6");
-        // a polling change (tray SetRate, built from the fresh read) keeps stage 7 as read; the block passes
-        let mut r = s.clone();
-        r.rate_idx = 2;
-        let runs = g.diff(&img, &g.patch(&img, &r, m).unwrap());
-        assert_eq!(runs, vec![(0, vec![4, 0x51, 8, 0x4D, 6, 0x4F, 0, 0, 0x81, 0xD4])]);
-        assert!(allowed(&req_write(0, &runs[0].1)));
-        // tray SetRate on the polling it already has: nothing written
-        r.rate_idx = 4;
-        assert!(g.diff(&img, &g.patch(&img, &r, m).unwrap()).is_empty());
-        // a DPI change does not touch the stage either
-        let mut d = s.clone();
-        d.dpi[2] = 1650;
-        assert!(g.diff(&img, &g.patch(&img, &d, m).unwrap()).iter().all(|(a, _)| *a != 0));
-        assert!(check_settings(g.caps, g.caps.dpi_max, &for_check(&d, g.caps), &s).is_ok());
+    }
+
+    /// A mouse in memory: four profiles of flash, the hub's queries, and writes that can fail.
+    pub struct Sim {
+        flash: Vec<Vec<u8>>,
+        profile: usize,
+        id: (u8, u8),
+        connection: u8,
+        log: Vec<[u8; LEN]>,
+        /// This flash write from now is not answered, the ones after it are.
+        skip: Option<usize>,
+        /// This flash write from now is done, but its reply is lost.
+        lost: Option<usize>,
+    }
+
+    impl Sim {
+        pub fn answer(&mut self, f: &[u8; LEN]) -> Result<[u8; LEN], String> {
+            self.log.push(*f);
+            let mut r = *f;
+            let (a, n) = ((f[3] as usize) << 8 | f[4] as usize, f[5] as usize);
+            let flash = &mut self.flash[self.profile];
+            match f[1] {
+                FLASH_READ => r[6..6 + n].copy_from_slice(&flash[a..a + n]),
+                FLASH_WRITE => {
+                    let left = self.skip.take();
+                    if left == Some(0) {
+                        return Err("mouse tidak menjawab".into());
+                    }
+                    self.skip = left.map(|n| n - 1);
+                    flash[a..a + n].copy_from_slice(&f[6..6 + n]);
+                    let left = self.lost.take();
+                    if left == Some(0) {
+                        return Err("mouse tidak menjawab".into());
+                    }
+                    self.lost = left.map(|n| n - 1);
+                }
+                PROFILE_READ => r[6] = self.profile as u8,
+                PROFILE_SET => self.profile = f[6] as usize,
+                CIDMID => (r[6], r[7]) = self.id,
+                CONNECTION => (r[10], r[11], r[12]) = (self.id.0, self.id.1, self.connection),
+                ONLINE => r[6] = 1,
+                _ => {}
+            }
+            r[16] = check(&r[..16]);
+            Ok(r)
+        }
+    }
+
+    /// `g`'s mouse `id` on `connection`, read into State.
+    fn sim(g: &'static Group, id: (u8, u8), connection: u8) -> (CompxBrand, Ctx) {
+        let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
+        let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
+        let mut img = image(g.sensor);
+        img.resize(keys::macro_addr(MACRO_SLOTS), 0xFF);
+        let mut flash = vec![img; 4];
+        put_pair(&mut flash[1], A_STAGE, 0); // profile 2 is on stage 1
+        let mut d = CompxBrand::new(g);
+        d.mouse = g.mouse(id.0, id.1);
+        d.sim = Some(Sim { flash, profile: 0, id, connection, log: vec![], skip: None, lost: None });
+        d.read_all(&cx);
+        d.sim.as_mut().unwrap().log.clear();
+        (d, cx)
+    }
+
+    /// Addresses written since the last call; nothing but the hub's commands was sent.
+    fn written(d: &mut CompxBrand) -> Vec<usize> {
+        let log = std::mem::take(&mut d.sim.as_mut().unwrap().log);
+        assert!(log.iter().all(|f| [ONLINE, BATTERY, FLASH_WRITE, FLASH_READ, CIDMID, VERSION, CONNECTION, PROFILE_READ, PROFILE_SET].contains(&f[1])));
+        log.iter().filter(|f| f[1] == FLASH_WRITE).map(|f| (f[3] as usize) << 8 | f[4] as usize).collect()
+    }
+
+    fn backups(name: &str) -> Vec<std::path::PathBuf> {
+        let dir = super::super::CONFIG_DIR.get().unwrap().join("mouse-backup");
+        let all = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+        all.filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(name)).collect()
+    }
+
+    /// The whole path on a simulated VXE R1 PRO (CID/MID 2,7) behind an 8K receiver.
+    #[test]
+    fn simulated_mouse() {
+        let (mut d, cx) = sim(&ATK_3395, (2, 7), 5);
+        for f in backups("atk-3395-2-7-") {
+            let _ = std::fs::remove_file(f);
+        }
+        let st = cx.state();
+        assert_eq!((st.profile, st.buttons, st.settings.as_ref().unwrap().active_stage), (Some(1), Some(DEFAULT_BUTTONS), 2));
+        assert_eq!(st.limits.unwrap().rates_hz, Some(RATES.to_vec()));
+
+        // settings: 4000 Hz
+        let mut s = st.settings.unwrap();
+        s.rate_idx = 6;
+        d.apply_settings(&cx, s.clone()).unwrap();
+        assert_eq!((written(&mut d), cx.state().settings.unwrap().rate_idx), (vec![0], 6));
+        assert!(backups("atk-3395-2-7-").is_empty(), "settings need no copy");
+
+        // light: one block, the original is on disk once
+        let l = Light { effect: Some(0), ..st.light.unwrap() };
+        d.apply_light(&cx, &l).unwrap();
+        assert_eq!((written(&mut d), cx.state().light), (vec![76], Some(l.clone())));
+        let copy = backups("atk-3395-2-7-profil1-setting-");
+        let text = std::fs::read_to_string(&copy[0]).unwrap();
+        let j: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(&j["flash"]["0000"].as_str().unwrap()[2 * 76..2 * 84], "015480D503520154");
+        d.apply_light(&cx, &l).unwrap();
+        assert!(written(&mut d).is_empty());
+
+        // a macro button needs its macro in the mouse first; slot 12 is the last one
+        let mut b = DEFAULT_BUTTONS;
+        b[3] = [0x70, 11, 1, MACRO_MODE_HOLD];
+        assert!(d.apply_buttons(&cx, b).unwrap_err().contains("kosong"));
+        let ev = |down| MacroEvent { kind: crate::protocol::MacroKind::Key, code: 4, down, delay: 20 };
+        let mac = |n: usize| Some(Macro { name: "Uji".into(), events: [ev(true), ev(false)].repeat(n) });
+        let slots = |n| [vec![None; 11], vec![mac(n)]].concat();
+        d.upload_macro(&cx, &slots(2), &[]).unwrap();
+        let a = keys::macro_addr(11);
+        // frames 2 and 3 are all FF, which is what the empty slot already holds
+        assert_eq!(written(&mut d), [a, a + 30, a + 40, a + 50]);
+        d.upload_macro(&cx, &slots(2), &[11]).unwrap();
+        assert!(written(&mut d).is_empty(), "already there");
+        assert!(d.upload_macro(&cx, &slots(3), &[11]).unwrap_err().contains("tombol lain"));
+        assert!(d.upload_macro(&cx, &[slots(2), vec![mac(2)]].concat(), &[]).is_err(), "13 macros");
+        b[4] = [0x10, 1, 6, 0];
+        d.apply_buttons(&cx, b).unwrap();
+        assert_eq!(written(&mut d), [108, 0x180, 0x18A, 112]);
+        assert_eq!(cx.state().buttons, Some(b));
+        // another shortcut on the same button: its record stays, State still follows
+        b[4] = [0x10, 1, 0x19, 0];
+        d.apply_buttons(&cx, b).unwrap();
+        assert!(!written(&mut d).contains(&112));
+        assert_eq!(cx.state().buttons, Some(b));
+        for i in [0, 6] {
+            let mut bad = b;
+            bad[i] = [0x20, 2, 0, 0];
+            assert!(d.apply_buttons(&cx, bad).is_err(), "{i}");
+        }
+        assert_eq!(backups("atk-3395-2-7-profil1-setting-"), copy);
+        assert_eq!(std::fs::read_to_string(&copy[0]).unwrap(), text);
+        assert_eq!(backups("atk-3395-2-7-profil1-macro-").len(), 1);
+
+        // only the reply of a write is lost: the read-back shows it landed, and the rest is written too
+        for lost in 0..2 {
+            for code in [[0x10, 1, 5, 0], b[2]] {
+                let mut want = b;
+                (want[2], want[5]) = (code, if code == b[2] { b[5] } else { [0, 0, 0, 0] });
+                d.sim.as_mut().unwrap().lost = Some(lost);
+                d.apply_buttons(&cx, want).unwrap();
+                assert_eq!((cx.state().buttons, d.sim.as_ref().unwrap().lost, d.resync), (Some(want), None, None), "{lost}");
+            }
+        }
+        for lost in 0..3 {
+            d.sim.as_mut().unwrap().lost = Some(lost);
+            d.upload_macro(&cx, &slots(6 + lost), &[]).unwrap();
+            assert_eq!((d.sim.as_ref().unwrap().lost, d.resync), (None, None));
+            d.upload_macro(&cx, &slots(6 + lost), &[11]).unwrap(); // all of it is there
+        }
+        // a write that is lost, and then the reply of one that puts the old bytes back
+        let old = d.sim.as_ref().unwrap().flash[0].clone();
+        for lost in 2..4 {
+            (d.sim.as_mut().unwrap().skip, d.sim.as_mut().unwrap().lost) = (Some(2), Some(lost));
+            assert!(d.upload_macro(&cx, &slots(20), &[]).is_err());
+            assert_eq!(d.sim.as_ref().unwrap().lost, None);
+            assert!(d.sim.as_ref().unwrap().flash[0] == old, "{lost}");
+            d.resync = None;
+        }
+
+        // writes that fail half way are put back: a new shortcut and its record, and a macro
+        let old = d.sim.as_ref().unwrap().flash[0].clone();
+        let mut half = b;
+        half[4] = [0x10, 2, 9, 0];
+        half[5] = [RAW_BUTTON, 9, 0xFF, 0];
+        d.sim.as_mut().unwrap().skip = Some(2);
+        assert!(d.apply_buttons(&cx, half).is_err());
+        assert!(d.sim.as_ref().unwrap().flash[0] == old);
+        assert_eq!(cx.state().buttons, Some(b));
+        d.sim.as_mut().unwrap().skip = Some(2);
+        assert!(d.upload_macro(&cx, &slots(20), &[]).is_err());
+        assert!(d.sim.as_ref().unwrap().flash[0] == old);
+        d.resync = None;
+        // ... and so is a record the app cannot name
+        let lock = [10, 15, 0, check(&[10, 15])];
+        d.sim.as_mut().unwrap().flash[0][100..104].copy_from_slice(&lock);
+        d.read_all(&cx);
+        let mut half = cx.state().buttons.unwrap();
+        assert_eq!(half[1], [RAW_BUTTON, 10, 15, 0]);
+        (half[1], half[2]) = ([0, 0, 0, 0], [0, 0, 0, 0]);
+        d.sim.as_mut().unwrap().skip = Some(1);
+        assert!(d.apply_buttons(&cx, half).is_err());
+        assert_eq!(d.sim.as_ref().unwrap().flash[0][100..104], lock);
+        d.resync = None;
+        written(&mut d);
+
+        // profile 2: everything is read again; switched on the mouse itself, nothing is written on top
+        d.set_profile(&cx, 2).unwrap();
+        let st = cx.state();
+        assert_eq!((st.profile, st.buttons, st.settings.clone().unwrap().active_stage), (Some(2), Some(DEFAULT_BUTTONS), 1));
+        assert!(d.set_profile(&cx, 5).is_err());
+        d.sim.as_mut().unwrap().profile = 0;
+        assert_eq!(d.apply_settings(&cx, st.settings.unwrap()).unwrap_err(), OTHER_PROFILE);
+        assert_eq!(d.apply_buttons(&cx, DEFAULT_BUTTONS).map(|_| cx.state().profile), Ok(Some(1)));
+        d.set_profile(&cx, 2).unwrap();
+        d.sim.as_mut().unwrap().profile = 0;
+        assert_eq!(d.upload_macro(&cx, &slots(5), &[]).unwrap_err(), OTHER_PROFILE);
+        written(&mut d);
+        // another mouse behind the same receiver: nothing is written
+        d.sim.as_mut().unwrap().id = (1, 2);
+        assert_eq!(d.upload_macro(&cx, &slots(5), &[]).unwrap_err(), OTHER_MOUSE);
+        assert!(written(&mut d).is_empty());
+    }
+
+    /// Macros only the official app makes (wheel events), up to the last byte of the slot.
+    fn foreign(slot: u8) -> Vec<u8> {
+        let mut b = vec![3, b'X', b'Y', b'0' + slot];
+        b.resize(31, 0xFF);
+        b.push(70);
+        for i in 0..70u8 {
+            b.extend([if i % 2 == 0 { 0x86 } else { 0x46 }, slot, i, 1, i]);
+        }
+        b.push(check(&b[31..]));
+        b.resize(keys::MACRO_LEN, 0xA0 + slot);
+        b
+    }
+
+    fn saved_macros(file: &std::path::Path) -> Vec<u8> {
+        let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let hex = j["flash"]["0300"].as_str().unwrap();
+        (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap()).collect()
+    }
+
+    /// Every byte of every macro is saved before the first one is replaced, and the copy can be written back as it was.
+    #[test]
+    fn macros_can_be_put_back() {
+        let (mut d, cx) = sim(&ATK_3395, (1, 11), 0);
+        let files = || backups("atk-3395-1-11-profil1-macro-");
+        files().iter().for_each(|f| std::fs::remove_file(f).unwrap());
+        let all: Vec<u8> = (0..12).flat_map(foreign).collect();
+        let (from, to) = (keys::macro_addr(0), keys::macro_addr(MACRO_SLOTS));
+        d.sim.as_mut().unwrap().flash[0][from..to].copy_from_slice(&all);
+        let ev = |down| MacroEvent { kind: crate::protocol::MacroKind::Key, code: 4, down, delay: 20 };
+        let mac = |n: usize| [None, Some(Macro { name: "Baru".into(), events: [ev(true), ev(false)].repeat(n) })];
+        d.upload_macro(&cx, &mac(35), &[]).unwrap();
+        assert_eq!(files().len(), 1);
+        assert!(saved_macros(&files()[0]) == all);
+        // our own macro edited: no new copy. Changed by another program since: one more, with that macro
+        d.upload_macro(&cx, &mac(5), &[]).unwrap();
+        assert_eq!(files().len(), 1);
+        let at = keys::macro_addr(1);
+        d.sim.as_mut().unwrap().flash[0][at..at + keys::MACRO_LEN].copy_from_slice(&foreign(13));
+        d.upload_macro(&cx, &mac(10), &[]).unwrap();
+        assert_eq!(files().len(), 2);
+        assert!(files().iter().any(|f| saved_macros(f)[keys::MACRO_LEN..2 * keys::MACRO_LEN] == foreign(13)));
+        // the first copy goes back with frames the whitelist takes, and is what the mouse had
+        for slot in 0..MACRO_SLOTS {
+            let w = pieces(keys::macro_addr(slot), &[], &all[slot * keys::MACRO_LEN..][..keys::MACRO_LEN]);
+            d.write_blocks(w).unwrap();
+        }
+        assert!(d.read_flash(from, to - from).unwrap() == all);
+        // no read crosses a 256-byte page
+        let log = &d.sim.as_ref().unwrap().log;
+        assert!(log.iter().filter(|f| f[1] == FLASH_READ && f[3] >= 3).all(|f| f[4] as usize + f[5] as usize <= 256));
+    }
+
+    /// ATK ZERO EX (1,4) on a 1K cable: no light, five buttons, no 2000 / 4000 Hz.
+    #[test]
+    fn simulated_mouse_without_extras() {
+        let (mut d, cx) = sim(&ATK_3950U, (1, 4), 2);
+        let st = cx.state();
+        assert_eq!((st.light, st.limits.unwrap().rates_hz), (None, Some(RATES[..4].to_vec())));
+        assert!(d.apply_light(&cx, &Light { colors: vec![], effect: Some(0), brightness: None, speed: None }).is_err());
+        let mut b = st.buttons.unwrap();
+        b[5] = [0, 0, 0, 0];
+        assert_eq!(d.apply_buttons(&cx, b).unwrap_err(), "mouse ini tidak punya tombol 6");
+        let mut s = st.settings.unwrap();
+        s.rate_idx = 5;
+        assert_eq!(d.apply_settings(&cx, s.clone()).unwrap_err(), "polling 2000 Hz tidak didukung receiver atau kabel ini");
+        assert!(written(&mut d).is_empty());
+        // the rate a faster receiver left in the mouse is kept when something else changes
+        put_pair(&mut d.sim.as_mut().unwrap().flash[0], A_RATE, 16);
+        s.rate_idx = 5;
+        s.active_stage = 1;
+        d.read_all(&cx);
+        d.apply_settings(&cx, s).unwrap();
+        assert_eq!(written(&mut d), [0]);
     }
 
     /// apply_settings' stale guard: pending flags are cleared only once State has been read again.
@@ -1770,7 +3047,7 @@ mod tests {
         assert!(!d.stale());
         d.status = 0x40; // battery only
         assert!(!d.stale());
-        for bit in [0x01u8, 0x02, 0x04] {
+        for bit in [0x01u8, 0x02, 0x04, 0x08] {
             d.status = 0x40 | bit;
             assert!(d.stale(), "status bit {bit:#X}");
         }
@@ -1859,7 +3136,7 @@ mod tests {
         for g in [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U] {
             assert!(g.mice.iter().any(|m| m.sensor == g.sensor));
             assert!(g.caps.models.len() > 1 || g.sensor == Sensor::Core26k);
-            assert!(!g.caps.verified && !g.caps.rates_hz.contains(&8000) && !g.caps.rates_hz.contains(&2000));
+            assert!(!g.caps.verified && !g.caps.rates_hz.contains(&8000));
             for r in g.receivers {
                 assert!(g.ids.contains(r));
             }

@@ -69,11 +69,12 @@ App mencari dua koleksi HID per perangkat (`FindDev`, struktur per path berisi p
 | 03 | GetConnectStatus | `03 00 ..` | [6] online | kirim |
 | 04 | GetBattery | `04 00 ..` | [6] level, [7] charging | kirim |
 | 07 | WriteEEPROM | `07 00 aH aL len data` (potongan ≤ 10) | status | kirim, hanya field di bawah |
-| 08 | ReadEEPROM | `08 00 aH aL len` (≤ 10) | data di [6..] | kirim, 0..189 |
+| 08 | ReadEEPROM | `08 00 aH aL len` (≤ 10) | data di [6..] | kirim: 0..189, 0x100..0x1BF (combo), 0x300..0xBFF (macro) |
 | 09 | SendCMD 9 (dipanggil saat "restore") | | | **tidak pernah** (reset pabrik) |
 | 0A | event dari mouse | | [6] bit, [7] stage, [8] polling, [10] profil | dibaca |
-| 0E | GetCurProfile | | | tidak |
-| 0F, 10 | perintah lain (0x10 = tulis 1 byte, arti tidak diketahui) | | | **tidak** |
+| 0E | GetCurProfile | `0E 00 ..` | [6] profil 0..3 (> 3 diabaikan) | kirim |
+| 10 | SetCurProfile (`0x4518F0`) | `10 00 00 00 01 p`, p = 0..3 | status | kirim |
+| 0F | perintah profil di app Press Play, tidak dipakai app ini | | | **tidak** |
 
 Indeks jawaban di atas memakai indeks report lengkap (byte 0 = ID 9), sama seperti `compx`.
 
@@ -89,21 +90,22 @@ Setiap nilai `[v, 0x55 - v]`. App membaca 181 byte dalam potongan 10 (jadi 0..18
 | Addr | Isi | Nilai di app | Wispmouse |
 |---|---|---|---|
 | 0x00 | polling | 1 = 1000, 2 = 500, 4 = 250, 8 = 125 Hz; kode lain = profil dianggap rusak | baca/tulis |
-| 0x02 | jumlah stage | 1..8 | baca saja |
+| 0x02 | jumlah stage | 1..`DM` (6 untuk X1) | baca/tulis |
 | 0x04 | stage aktif (mulai 0) | ≤ 8 | baca/tulis |
 | 0x0A | LOD | radio 1 / 2 (default = nilai `ShowLOD` = 1) | baca/tulis |
 | 0x0C + 4n | DPI n (8 slot): `[x, y, flags, check]` | lihat bawah | stage 1..6 |
-| 0x2C.. 0x4B | warna DPI | | tidak |
-| 0x4C, 0x54, 0x58, 0xA0 | efek DPI / lampu | | tidak |
-| 0x60..0x9F | tombol | | tidak |
+| 0x2C + 4n | warna DPI stage n: `[r, g, b, check]` | | baca/tulis, stage 1..6 |
+| 0x4C, 0x4E, 0x50 | lampu DPI: efek, kecerahan, kecepatan | lihat "Lampu DPI" | baca/tulis |
+| 0x54, 0x58, 0xA0 | lampu logo / utama | disembunyikan untuk X1 (`ShowMainEffect=0`, logo default 0) | tidak |
+| 0x60 + 4n | tombol n (0..5) | lihat "Tombol" | baca/tulis, kecuali tombol kiri |
 | 0xA9 | debounce (ms) | 0..30 (`DebounceRange` default 0x1E00), default 8 | baca/tulis |
 | 0xAB | motion sync | ditulis app, tapi `ShowMotionSync` default 0 → disembunyikan untuk Inno X1 | tidak |
 | 0xAD | sleep (detik / 10) | 10, 30, 60, 300, 600, 900, 1200, 1500, 1800, 2100, 2400 s | baca/tulis |
 | 0xAF | angle snapping ("FixLine") | 0/1 | baca/tulis |
 | 0xB1 | ripple control | 0/1 | baca/tulis |
-| 0xB3 | lampu mati saat bergerak | | tidak |
+| 0xB3 | lampu mati saat bergerak ("移动关灯光", `tc_adv_str23`, tampil bersama sleep) | 0/1 | baca/tulis |
 | 0xB5, 0xB7 | (default 6 dan 1, arti tidak diketahui) | | tidak |
-| 0x100+, 0x300+ | combo key, macro | | tidak |
+| 0x100 + 0x20n, 0x300 + 0x180n | combo key, macro tombol n | lihat "Combo" dan "Macro" | baca/tulis, n = 1..5 |
 
 Label UI (TERBUKTI, `en\text.xml`): "LOD", "Ripple control", "Angle snapping", "Motion sync", "Dormancy time",
 "Debounce", "Polling Rate". Label mm untuk LOD tidak ada di text.xml; "1 mm / 2 mm" diambil dari ATK hub
@@ -127,13 +129,62 @@ jadi encoder itu dipakai ulang. Wispmouse memakai 100..26000: 50 DPI tidak ditam
 Catatan: cabang "semua stage" app (`ebx = 0xFF`) menaruh bit tinggi X tanpa geser 2 (kelihatannya bug vendor untuk
 DPI > 12800). Wispmouse hanya memakai cabang satu-stage.
 
+## Tombol, combo, macro, lampu, profil (TERBUKTI, 2026-12-16; codec `driver/inno_keys.rs`)
+
+Semua byte cek = `0x55 - jumlah`. App menulis potongan 10 byte dihitung dari awal blok, jeda 10 ms, tanpa frame pembuka.
+
+**Tombol** (`0x60 + 4n`, encoder `0x410B80`, satu tulisan 4 byte): `[tipe, p1, p2, cek]`. n: 0 kiri, 1 kanan, 2 tengah,
+3 back, 4 forward, 5 DPI (Cfg.ini `KM=12` = 6 tombol).
+
+| Record | Arti | | Record | Arti |
+|---|---|---|---|---|
+| `00 00 00` | nonaktif | | `05 00 00` | combo / media (isi di blok combo) |
+| `01 m 00` | klik, m = 1/2/4/8/16 | | `06 n rep` | macro |
+| `02 01/02/03 00` | ganti stage / DPI+ / DPI− | | `07 00 00` | ganti polling |
+| `04 i n` | fire key, i = 3..255, n = 0 ditahan, 1..3 kali | | `09 00 00` | ganti profil |
+| `0A v 00` | kunci DPI, v = DPI / 50 − 1 (daftar app: 100..1100) | | | |
+
+Menu app untuk X1 (`0x415500`) **tidak** punya scroll, klik ganda, atau saklar lampu: record itu tampil "Kustom" dan
+tidak pernah ditulis.
+
+**Combo** (`0x100 + 0x20n`, `0x410E20`): `[jumlah, jumlah x [80 tekan | 40 lepas + jenis, lo, hi], cek]`; jenis 0 modifier
+(bitmask), 1 tombol, 2 media. Urutan lepas: **modifier dulu, baru tombol** (app Press Play kebalikannya, jadi
+`compx_keys` tidak bisa dipakai apa adanya).
+
+**Macro** (`0x300 + 0x180n`, `0x411350`, `0x4117ED`): `[panjang nama byte, nama UTF-16LE 30 byte, jumlah event,
+event x [80|40 + jenis, v, 0, jeda hi, jeda lo], cek(jumlah + event), 00 00 00]`, maksimal 70 event; jenis 0 modifier,
+1 tombol, 4 tombol mouse. `rep`: 1.. = jumlah ulang, FE = selama ditahan, FF = sampai tombol apa pun ditekan. Mode "tekan
+lagi untuk berhenti" tidak ada di app ini. **App selalu menyimpan macro tombol n di blok n** (nomor slot = nomor tombol),
+jadi Wispmouse menolak pasangan lain. Boleh dilonggarkan kalau nanti terbukti di mouse asli.
+
+**Lampu DPI** (`0x411CDC`): efek 0 mati, 1 menyala, 2 bernapas; kecerahan level 1..10 =
+`10 1E 3C 5A 80 96 B4 D2 E6 FF`; kecepatan 1..5. "Mati" hanya menulis pasangan efek di 0x4C (2 byte), selain itu ketiga
+pasangan ditulis sekaligus (6 byte). Tidak ada flag nyala di 0x52 seperti di Spirit Pro.
+
+**Profil**: 4, baca `0E`, ganti `10`. Isi flash yang dibaca setelah itu milik profil aktif.
+
+Alur tulis: model dan mouse sama → profil di mouse = profil yang tampil → dua bacaan sama → cadangan sekali per profil di
+`mouse-backup` (`inno-x1-profil{n}-{setting|macro}-{waktu}.json`) → tulis → baca balik → kalau gagal, byte lama
+ditulis kembali apa adanya. Dites lewat mouse simulasi (`simulated_mouse`), belum di mouse asli.
+
+Fitur app yang tidak dibuat: fire key dengan angka bebas (hanya beberapa pilihan tetap), macro gerakan kursor (jenis 5),
+reset pabrik (`09`, dilarang), DPI pemrosesan gambar / setting
+kursor Windows (bukan isi mouse).
+
+**Jumlah stage** (TERBUKTI, 2026-12-16): daftar pilihan di halaman DPI berisi 1..`DM` (`0x407F21`). Saat diganti, app
+menulis flag 0x80 = hanya pasangan di 0x02 (`0x40888E`, `0x411FD5`). Stage aktif baru ikut direset kalau
+`SyncChangeDpiLevel=1`; X1 tidak memakainya. Wispmouse memindahkan stage aktif ke stage terakhir kalau stage lamanya
+tidak dipakai lagi (tulisan 0x04 biasa). Record DPI di luar jumlah itu tidak disentuh.
+
 ## Yang dikirim Wispmouse (whitelist `allowed()`)
 
 - `03`, `04`: addr 0, len 0, data nol.
 - `01`: addr 0, len 8, 4 byte tantangan 1..100, sisanya nol.
-- `08`: len 1..10, addr + len ≤ 190, data nol.
-- `07`: hanya (addr, len) di `FIELDS`: 0x00/2, 0x04/2, 0x0A/2, 0x0C..0x20/4 (stage 1..6), 0xA9/2, 0xAD/2, 0xAF/2,
-  0xB1/2. Isinya dicek: pasangan valid, polling 1/2/4/8, stage < 6, LOD 1/2, debounce ≤ 30, sleep dari daftar,
+- `0E`: addr 0, len 0. `10`: addr 0, len 1, nilai 0..3.
+- `08`: len 1..10, seluruhnya di 0..189, 0x100..0x1BF atau 0x300..0xBFF, data nol.
+- `07`: hanya (addr, len) di `FIELDS`: 0x00/2, 0x02/2 (1..6), 0x04/2, 0x0A/2, 0x0C..0x20/4 (stage 1..6), 0xA9/2, 0xAD/2, 0xAF/2,
+  0xB1/2, 0xB3/2, ditambah yang dilewatkan `inno_keys::write_allowed` (tombol 1..5, blok combo / macro 1..5, warna stage
+  1..6, lampu 0x4C). Isinya dicek: pasangan valid, polling 1/2/4/8, stage < 6, LOD 1/2, debounce ≤ 30, sleep dari daftar,
   toggle 0/1, record DPI harus persis hasil encoder (x = y, 100..26000), sisa frame nol.
 - Semua frame lewat `allowed()` tepat sebelum `set_feature` (di `xfer_with`).
 
@@ -160,7 +211,8 @@ DPI > 12800). Wispmouse hanya memakai cabang satu-stage.
 - Apakah firmware butuh CheckPsd sebelum perintah lain (Wispmouse tetap mengirimnya, seperti app).
 - Usage koleksi FF01 = 0 dibaca dari offset struktur app; kalau Windows melaporkan usage lain, mouse tidak ditemukan
   (aman: tidak ada yang dikirim).
-- Arti bit 6 / 7 / 5 event 0A, field 0xB5 / 0xB7, perintah 0x0F / 0x10.
+- Arti bit 6 / 7 / 5 event 0A, field 0xB5 / 0xB7.
+- Apakah tiap profil punya blok combo dan macro sendiri (cadangan dibuat per profil untuk berjaga-jaga).
 
 ---
 
@@ -230,6 +282,10 @@ koleksi 0x000B/0x000A sama dengan **Beken** (`atlas3315.rs`, Ignix V2 "BK HUB").
 
 ## Keputusan
 
+- Fitur app resmi X2 (TERBUKTI dari XML antarmukanya, 2026-12-16): 8 stage DPI + warna, polling, lampu (mode, kecerahan,
+  kecepatan, warna), tombol (juga klik ganda, fire button, scroll, tilt, combo), macro (ulang n kali / sampai tombol apa pun
+  / ditahan), sleep, bangun saat digerakkan, LOD, debounce, ripple, angle snap, motion sync. Profilnya disimpan di PC, bukan
+  di mouse. Semuanya hanya bisa ditulis buta: tidak bisa dicadangkan, dibaca balik, atau dikembalikan, jadi syarat `audit-fitur-semua-mouse.md` tidak terpenuhi.
 - X2 **terdeteksi saja** (`settings: false`): app resmi hanya menulis blok utuh dari profil lokal dan tidak pernah
   membaca, jadi aturan Wispmouse "tulis hanya setelah baca di apply yang sama" tidak bisa dipenuhi dengan bukti X2 sendiri.
 - Zip resmi **Inno X2 V2** (`01KRNAV9E5JMR3KWCXKTGFSHF1.zip`) identik byte-per-byte (sha256 sama) dengan zip Inno X2:

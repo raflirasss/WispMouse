@@ -6,26 +6,39 @@
 
 pub mod spirit;
 pub mod atlas3315;
+pub mod atlas_keys;
 pub mod compx;
 pub mod compx_brands;
+pub mod compx_keys;
 pub mod dell;
 pub mod fantech;
 pub mod icarus;
+pub mod icarus_keys;
 pub mod inno;
+pub mod inno_keys;
 pub mod irisv2;
+pub mod irisv2_keys;
 pub mod logitech;
 pub mod noir;
 pub mod razer;
+pub mod razer_keys;
 pub mod spiritpro8k;
+pub mod spiritpro8k_keys;
 pub mod steelseries;
+pub mod vortex_ignix2;
+pub mod vortex_ignix2_keys;
+pub mod vortex_x3pro;
+pub mod vortex_xtreme;
 pub mod yjx;
+pub mod yjx_keys;
 
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
 use crate::device::{Event, State};
-use crate::protocol::{Battery, Button, Frame, Settings};
+use crate::prefs::Macro;
+use crate::protocol::{Battery, Button, Light, Settings};
 
 /// What a mouse can do. Sent to the window (`State.caps`) so it only shows controls the mouse has.
 /// Settings use the shared model in protocol.rs; `Settings.rate_idx` is a 1-based index into `rates_hz`.
@@ -65,6 +78,9 @@ pub struct Caps {
     pub extras: &'static [Extra],
     /// "Reset to factory settings" with proven setting writes.
     pub reset: bool,
+    /// Lighting, button choices, macros and profiles the mouse stores itself.
+    #[serde(flatten)]
+    pub onboard: Onboard,
     /// Short name of the official app, for the "official app is open" text in the window ("SPIRIT").
     pub official_app: Option<&'static str>,
     /// Same message for Rust (tray, errors); must be a key of i18n.rs.
@@ -77,6 +93,190 @@ pub struct Caps {
     #[serde(skip)]
     pub usb_ids: &'static [(u16, u16)],
 }
+
+/// What the mouse keeps on board besides its settings; `NO_ONBOARD` for a mouse where none of it is proven.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Onboard {
+    /// DPI light (`State.light`, command apply_light); None = no control.
+    pub lighting: Option<Lighting>,
+    /// Button slots that can be remapped.
+    pub remappable: &'static [usize],
+    /// Every action the mouse takes; empty = the window's own list (Spirit).
+    pub button_actions: &'static [ButtonAction],
+    /// User macro slots, events per macro, ms per event, and the play modes / repeat count of a macro button.
+    pub macro_slots: u8,
+    pub macro_min_events: u8,
+    pub macro_max_events: u8,
+    pub macro_max_delay: u16,
+    pub macro_modes: &'static [u8],
+    pub macro_max_count: u8,
+    /// Saving macros replaces the whole macro memory, so a slot that is not saved becomes empty.
+    pub macro_whole_pool: bool,
+    /// The macros in the mouse can be read (kept, compared, put back). False = saving over them needs the user's
+    /// consent first, per slot (all slots with `macro_whole_pool`), see `prefs::Prefs::macro_slots_ok`.
+    pub macro_readable: bool,
+    /// Keys held at the same time inside a macro; 0 = no limit.
+    pub macro_max_held: u8,
+    /// Macros take keyboard keys only, no mouse buttons.
+    pub macro_keys_only: bool,
+    /// (total, per macro, per event) when all macros on buttons share a small memory:
+    /// the sum of `per macro + events * per event` stays within `total`.
+    pub macro_budget: Option<(u16, u16, u16)>,
+    /// A saved macro goes into the mouse only once a button plays it.
+    pub macro_needs_button: bool,
+    /// A button only plays the macro in the slot with its own number (button slot 3 = macro slot 3).
+    pub macro_slot_is_button: bool,
+    /// The play mode is kept with the macro: every button on that slot plays it the same way.
+    pub macro_one_mode: bool,
+    /// Settings written here are, or may be, gone once the mouse is switched off.
+    pub settings_volatile: bool,
+    /// Buttons that can play a macro at the same time; 0 = no limit.
+    pub macro_max_buttons: u8,
+    /// Names of the 8 button slots when they differ from the usual ones; "" = this mouse has no such button.
+    pub button_labels: &'static [&'static str],
+    /// The wheel slots (6, 7) take no DPI action and cannot be disabled.
+    pub wheel_limited: bool,
+    /// The wheel slots take no macro that repeats while held.
+    pub wheel_no_hold: bool,
+    /// Keys in a keyboard shortcut, modifiers included; 0 = no limit.
+    pub combo_max_keys: u8,
+    /// Buttons take no keyboard key directly.
+    pub no_key_combos: bool,
+    /// The user can change the number of DPI stages, 1..=`max_stages` (`Settings.dpi_count`).
+    pub stages_editable: bool,
+    /// Onboard profiles (`State.profile`, command set_profile); 0 = none.
+    pub profiles: u8,
+    /// A profile holds only the buttons; DPI and the other settings are the same in every profile.
+    pub profiles_buttons_only: bool,
+    /// Switching may write over the settings of the profile switched to, which cannot be read before: only with the
+    /// user's consent, never on its own.
+    pub profile_may_overwrite: bool,
+    /// Button choices live on the PC, not in the mouse: they work only while Wispmouse runs (Dell MS900).
+    pub buttons_on_pc: bool,
+    /// The mouse has a command that stores the current settings in its flash (`Driver::save_to_mouse`), offered only
+    /// as its own button ("Simpan permanen di mouse").
+    pub save_permanent: bool,
+}
+
+pub const NO_ONBOARD: Onboard = Onboard {
+    lighting: None,
+    remappable: &[],
+    button_actions: &[],
+    macro_slots: 0,
+    macro_min_events: 1,
+    macro_max_events: 0,
+    macro_max_delay: 0,
+    macro_modes: &[],
+    macro_max_count: 0,
+    macro_whole_pool: false,
+    macro_readable: false,
+    macro_max_held: 0,
+    macro_keys_only: false,
+    macro_budget: None,
+    macro_needs_button: false,
+    macro_max_buttons: 0,
+    macro_slot_is_button: false,
+    macro_one_mode: false,
+    settings_volatile: false,
+    button_labels: &[],
+    wheel_limited: false,
+    wheel_no_hold: false,
+    combo_max_keys: 0,
+    no_key_combos: false,
+    stages_editable: false,
+    profiles: 0,
+    profiles_buttons_only: false,
+    profile_may_overwrite: false,
+    buttons_on_pc: false,
+    save_permanent: false,
+};
+
+/// The DPI light of the mouse.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Lighting {
+    /// One colour per DPI stage.
+    pub stage_colors: bool,
+    /// (value, Indonesian label)
+    pub effects: &'static [(u8, &'static str)],
+    /// Lowest and highest level.
+    pub brightness: (u8, u8),
+    pub speed: (u8, u8),
+}
+
+/// One choice for a button.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ButtonAction {
+    pub group: &'static str,
+    /// Indonesian label (the window translates it).
+    pub label: &'static str,
+    pub code: Button,
+}
+
+/// First byte of a button code that is the mouse's own record, not a Wispmouse action.
+pub const RAW_BUTTON: u8 = 0xC0;
+/// A button nothing is known about: shown as "?", never written.
+pub const UNKNOWN_BUTTON: Button = [RAW_BUTTON, 0xFF, 0xFF, 0xFF];
+
+/// The buttons to store with a setup. `read`: the mouse's caps have buttons (`Caps::buttons`); a mouse whose buttons Wispmouse cannot read shows
+/// the stock layout as a stand-in, which must not be written once it can (then each button stays as the mouse has it).
+pub fn stored_buttons(read: bool, b: [Button; 8]) -> [Button; 8] {
+    if read { b } else { [UNKNOWN_BUTTON; 8] }
+}
+
+/// The (static) caps of the driver a stored setup came from; "" = the old Spirit-only app.
+pub fn caps_of(driver: &str) -> Option<&'static Caps> {
+    let id = if driver.is_empty() { "spirit" } else { driver };
+    caps_all().into_iter().find(|c| c.id == id)
+}
+
+/// Polling rates of the mouse with caps id `driver` ("" = the old Spirit-only app).
+fn rates_of(driver: &str) -> &'static [u16] {
+    caps_of(driver).map_or(&[], |c| c.rates_hz)
+}
+
+/// `rate_idx` of a setup from `driver`, in Hz. Stored next to the index, whose meaning changes with the driver's list.
+pub fn rate_hz_of(driver: &str, rate_idx: u8) -> Option<u16> {
+    rates_of(driver).get((rate_idx as usize).checked_sub(1)?).copied()
+}
+
+/// The index in today's list of a setup loaded from a file, and its Hz. Files without `hz` mean the list the driver had
+/// then. 0 (keep what the mouse has) when the driver no longer offers that rate: never the nearest one.
+pub fn loaded_rate(driver: &str, rate_idx: u8, hz: Option<u16>) -> (u8, Option<u16>) {
+    let then: &[u16] = if driver == "razer" { &[125, 250, 500, 1000] } else { rates_of(driver) };
+    let Some(hz) = hz.or_else(|| then.get((rate_idx as usize).checked_sub(1)?).copied()) else { return (rate_idx, None) };
+    (rates_of(driver).iter().position(|&r| r == hz).map_or(0, |i| i as u8 + 1), Some(hz))
+}
+
+/// The debounce of a setup loaded from a file. The Noir M1 driver stored 0 before it could read it (`own`: the file is
+/// newer than that): never written, the mouse keeps its own.
+pub fn loaded_debounce(driver: &str, own: bool, ms: u8) -> u8 {
+    if !own && matches!(driver, "noir-m1nex" | "noir-m1lite") { compx::DEB_KEEP } else { ms }
+}
+
+/// The buttons of a setup loaded from a file. Files from before `own` was stored hold stand-ins for every mouse but the
+/// Spirit ("" = the old Spirit-only app), whose buttons were the only ones read then.
+pub fn loaded_buttons(driver: &str, own: bool, b: [Button; 8]) -> [Button; 8] {
+    if own || matches!(driver, "" | "spirit") {
+        b
+    } else {
+        [UNKNOWN_BUTTON; 8]
+    }
+}
+
+impl Caps {
+    /// The number of DPI stages can be set to `n`.
+    pub fn takes_stages(&self, n: u8) -> bool {
+        self.onboard.stages_editable && (1..=self.max_stages).contains(&n)
+    }
+
+    /// A record of the mouse this app cannot name ("Kustom"): shown, but never written.
+    pub fn unknown_button(&self, b: &Button) -> bool {
+        b[0] == RAW_BUTTON && !self.onboard.button_actions.iter().any(|a| a.code == *b)
+    }
+}
+
+/// App config folder (set at start), where a driver keeps the mouse's original memory before its first change.
+pub static CONFIG_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
 /// One DPI range with its own step: valid values are min, min+step, ... up to max.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -111,16 +311,69 @@ pub struct Limits {
     pub rates_hz: Option<Vec<u16>>,
     pub dpi_ranges: Option<Vec<DpiRange>>,
     pub debounce_opts: Option<Vec<u8>>,
+    /// Button slots this model remaps, when fewer than `Onboard::remappable`.
+    pub remappable: Option<Vec<usize>>,
 }
 
 /// One mouse-specific setting shown in the "Sensor" panel, stored in `Settings.extras[key]`.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Extra {
     pub key: &'static str,
     /// Indonesian label (the window translates it).
     pub label: &'static str,
-    /// (wire value, label) choices; a toggle is [(0, "Mati"), (1, "Nyala")].
+    /// (wire value, label) choices; a toggle is [(0, "Mati"), (1, "Nyala")]. Empty = a slider, with its range in
+    /// `SLIDERS` by `key`.
     pub options: &'static [(u16, &'static str)],
+}
+
+/// A slider setting. Its value in `Settings.extras` is the i16 bits (`v as i16`; -30 = 65506), a plain number in JSON.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Slider {
+    pub min: i16,
+    pub max: i16,
+    pub step: i16,
+    pub unit: &'static str,
+}
+
+/// Every slider setting by its `Extra::key`; a key means the same on every mouse.
+pub const SLIDERS: &[(&str, Slider)] = &[
+    ("angle_tune", Slider { min: -30, max: 30, step: 1, unit: "°" }),
+    ("angle", Slider { min: -90, max: 90, step: 1, unit: "°" }),
+];
+
+pub fn slider(key: &str) -> Option<Slider> {
+    SLIDERS.iter().find(|(k, _)| *k == key).map(|(_, s)| *s)
+}
+
+impl Extra {
+    /// `v` is one of the choices, or on the slider.
+    pub fn accepts(&self, v: u16) -> bool {
+        if !self.options.is_empty() {
+            return self.options.iter().any(|(w, _)| *w == v);
+        }
+        slider(self.key).is_some_and(|s| (s.min..=s.max).contains(&(v as i16)) && (v as i16 - s.min) % s.step == 0)
+    }
+}
+
+impl Serialize for Extra {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        #[derive(Serialize)]
+        struct Kind {
+            r#type: &'static str,
+            #[serde(flatten)]
+            range: Slider,
+        }
+        let kind = slider(self.key).filter(|_| self.options.is_empty()).map(|range| Kind { r#type: "slider", range });
+        let mut s = ser.serialize_struct("Extra", 3 + kind.is_some() as usize)?;
+        s.serialize_field("key", self.key)?;
+        s.serialize_field("label", self.label)?;
+        s.serialize_field("options", self.options)?;
+        if let Some(k) = &kind {
+            s.serialize_field("kind", k)?;
+        }
+        s.end()
+    }
 }
 
 pub const TOGGLE: &[(u16, &str)] = &[(0, "Mati"), (1, "Nyala")];
@@ -155,6 +408,9 @@ impl Ctx {
     }
 }
 
+/// Error when the mouse is on another onboard profile than the one a change was made for.
+pub const OTHER_PROFILE: &str = "Profil di mouse baru berganti; cek lagi lalu terapkan.";
+
 pub enum Connect {
     Ok,
     /// None of this driver's interfaces is plugged in.
@@ -176,12 +432,20 @@ pub trait Driver: Send {
     /// Firmware, battery, settings, buttons into State.
     fn read_all(&mut self, cx: &Ctx);
     fn read_battery(&mut self, cx: &Ctx) -> Option<Battery>;
+    /// Stores what the mouse runs now in its flash (`Onboard::save_permanent`). Only from the user's own button, never
+    /// from presets, app rules, the battery saver, undo or apply. The driver reads the mouse again, keeps a backup and
+    /// refuses when the mouse holds something else than State shows.
+    fn save_to_mouse(&mut self, _cx: &Ctx) -> Result<(), String> {
+        Err("Mouse ini tidak punya simpan permanen.".into())
+    }
     /// Called on the battery tick while the mouse answers: ask for the model again if it was not known.
     fn refresh_model(&mut self, _cx: &Ctx) {}
     /// Read the settings again right before a one-field change (tray stage/polling, battery saver). Drivers that
     /// do not hear the mouse's DPI button return what the mouse has now (and put it in State). Ok(None) = State is
     /// current, use it; Err = the re-read was not answered, so the change is dropped (State may be stale and would
     /// write back a stage the user did not pick).
+    /// Every driver that writes whole settings needs this: the worker uses it to keep what changed on the mouse since
+    /// the window last saw it (`device::rebase`).
     fn fresh_settings(&mut self, _cx: &Ctx) -> Result<Option<Settings>, String> {
         Ok(None)
     }
@@ -192,8 +456,18 @@ pub trait Driver: Send {
     fn apply_buttons(&mut self, _cx: &Ctx, _new: [Button; 8]) -> Result<(), String> {
         Err("Mouse ini belum mendukung atur tombol.".into())
     }
-    fn upload_macro(&mut self, _cx: &Ctx, _frames: &[Frame]) -> Result<(), String> {
+    /// Puts the saved macros (index = slot) in the mouse. A slot in `keep` that holds another macro is not replaced
+    /// (Err): another button plays it.
+    fn upload_macro(&mut self, _cx: &Ctx, _slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
         Err("Mouse ini belum mendukung macro.".into())
+    }
+    /// Write the DPI light; a None field stays as it is.
+    fn apply_light(&mut self, _cx: &Ctx, _new: &Light) -> Result<(), String> {
+        Err("Mouse ini belum mendukung atur lampu.".into())
+    }
+    /// Switch to onboard profile `n` (1-based) and read everything again.
+    fn set_profile(&mut self, _cx: &Ctx, _n: u8) -> Result<(), String> {
+        Err("Mouse ini tidak punya profil onboard.".into())
     }
 }
 
@@ -201,8 +475,8 @@ pub trait Driver: Send {
 /// and every extra value must be one of its listed options. `max_dpi` is the model's limit (firmware or caps).
 /// Drivers call this first in `apply_settings` (and may check more themselves).
 pub fn check_settings(c: &Caps, max_dpi: u16, new: &Settings, cur: &Settings) -> Result<(), String> {
-    if new.dpi_count != cur.dpi_count {
-        return Err("jumlah stage DPI tidak boleh diubah".into());
+    if new.dpi_count != cur.dpi_count && !c.takes_stages(new.dpi_count) {
+        return Err(if c.onboard.stages_editable { format!("jumlah stage DPI harus 1..{}", c.max_stages) } else { "jumlah stage DPI tidak boleh diubah".into() });
     }
     if new.active_stage < 1 || new.active_stage > new.dpi_count {
         return Err(format!("stage aktif harus 1..{}", new.dpi_count));
@@ -227,7 +501,7 @@ pub fn check_settings(c: &Caps, max_dpi: u16, new: &Settings, cur: &Settings) ->
     }
     for (k, v) in &new.extras {
         let Some(x) = c.extras.iter().find(|x| x.key == k) else { return Err(format!("setting {k} tidak dikenal")) };
-        if !x.options.iter().any(|(w, _)| w == v) {
+        if !x.accepts(*v) {
             return Err(format!("nilai {v} tidak valid untuk {}", x.label));
         }
     }
@@ -254,6 +528,11 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(fantech::Fantech::new(&fantech::NOIR_M1NEX)),
         Box::new(fantech::Fantech::new(&fantech::NOIR_M1LITE)),
         Box::new(inno::Inno::default()),
+        Box::new(vortex_x3pro::X3Pro::default()),
+        Box::new(vortex_ignix2::IgnixV2::new(&vortex_ignix2::V2)),
+        Box::new(vortex_ignix2::IgnixV2::new(&vortex_ignix2::PRO)),
+        Box::new(vortex_xtreme::Xtreme::new(&vortex_xtreme::P3950)),
+        Box::new(vortex_xtreme::Xtreme::new(&vortex_xtreme::P3341)),
         Box::new(yjx::Yjx::new(&yjx::NOVA)),
         Box::new(yjx::Yjx::new(&yjx::ATLAS)),
         Box::new(atlas3315::Atlas3315::default()),
@@ -263,7 +542,10 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(irisv2::IrisV2::default()),
         Box::new(logitech::Logitech::default()),
         Box::new(razer::Razer::new(&razer::PROVEN)),
+        Box::new(razer::Razer::new(&razer::VIPER_HS)),
+        Box::new(razer::Razer::new(&razer::BASILISK)),
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME)),
+        Box::new(steelseries::SteelSeries::new(&steelseries::PRIME_PLUS)),
         Box::new(steelseries::SteelSeries::new(&steelseries::AEROX3_GEN2)),
         Box::new(dell::Dell::new(dell::Model::Ms900)),
         Box::new(dell::Dell::new(dell::Model::Receiver)),
@@ -294,12 +576,30 @@ pub struct Supported {
     pub verified: bool,
     /// Settings can be changed (false = detected only).
     pub settings: bool,
+    /// Its setups hold a real debounce (`debounce_max` > 0). 255 in one is still "keep what the mouse has".
+    pub debounce: bool,
+    /// Its setups hold a real scroll direction (`Caps::scroll_reverse`).
+    pub scroll_reverse: bool,
+    /// Never opened now (`HIDDEN`): shown only as "not supported yet", not counted.
+    pub hidden: bool,
 }
+
+/// Drivers that never open a mouse now, marked `hidden` in the "supported mice" list: AERO shares 3554:FB35/FB36
+/// with the Ignix Xtreme and nothing proven tells them apart (compx.rs returns Absent, device.rs `NEVER_OPENED`).
+pub const HIDDEN: &[&str] = &["aero"];
 
 pub fn supported() -> Vec<Supported> {
     caps_all()
         .into_iter()
-        .flat_map(|c| c.models.iter().map(move |m| Supported { name: m, driver: c.id, verified: c.verified, settings: c.settings }))
+        .flat_map(|c| c.models.iter().map(move |m| Supported {
+            name: m,
+            driver: c.id,
+            verified: c.verified,
+            settings: c.settings,
+            debounce: c.debounce_max > 0,
+            scroll_reverse: c.scroll_reverse,
+            hidden: HIDDEN.contains(&c.id),
+        }))
         .collect()
 }
 
@@ -314,15 +614,17 @@ mod tests {
             return None;
         }
         let mut s = crate::protocol::DEFAULT_SETTINGS;
-        // as many stages as the mouse has (the window shows up to 6)
+        // as many stages as the mouse has (`Settings` holds 8)
         let stages = c.max_stages.clamp(1, s.dpi.len() as u8);
         s.dpi_count = stages;
+        (s.dpi[6], s.dpi[7]) = (16000, 20000);
         s.active_stage = s.active_stage.min(stages);
         for d in s.dpi.iter_mut() {
             let v = (*d).clamp(c.dpi_min, c.dpi_max.max(c.dpi_min));
             // the nearest valid value at or below v
             *d = (c.dpi_min..=v).rev().find(|&x| dpi_valid(c, c.dpi_ranges, c.dpi_max, x)).unwrap_or(c.dpi_min);
         }
+        s.dpi[stages as usize..].fill(0);
         if !c.rates_hz.is_empty() {
             s.rate_idx = c.rates_hz.iter().position(|&r| r == 1000).unwrap_or(c.rates_hz.len() - 1) as u8 + 1;
         }
@@ -330,7 +632,7 @@ mod tests {
         if let Some(&d) = c.debounce_opts.iter().rev().find(|&&d| d <= s.debounce_ms).or(c.debounce_opts.first()) {
             s.debounce_ms = d;
         }
-        s.extras = c.extras.iter().filter_map(|x| x.options.first().map(|(v, _)| (x.key.to_string(), *v))).collect();
+        s.extras = c.extras.iter().map(|x| (x.key.to_string(), x.options.first().map_or(0, |(v, _)| *v))).collect();
         Some(s)
     }
 
@@ -339,14 +641,18 @@ mod tests {
     #[test]
     #[ignore]
     fn export_mock_caps() {
+        // after the drivers: the caps a driver takes once it knows the model (`model`: its name; same id as its driver's row)
+        let variants = fantech::model_caps().into_iter().map(|(name, c)| (c, Some(name)));
         let rows: Vec<_> = caps_all()
             .into_iter()
-            .map(|c| {
+            .map(|c| (c, None))
+            .chain(variants)
+            .map(|(c, model): (&Caps, Option<&str>)| {
                 let s = sample_settings(c);
                 if let Some(s) = &s {
                     check_settings(c, c.dpi_max, s, s).unwrap_or_else(|e| panic!("{}: {e}", c.id));
                 }
-                serde_json::json!({ "caps": c, "sample_settings": s })
+                serde_json::json!({ "caps": c, "sample_settings": s, "hidden": HIDDEN.contains(&c.id), "model": model })
             })
             .collect();
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/mock-caps.json");
@@ -394,5 +700,32 @@ mod tests {
         // SteelSeries Prime (cable) and Aerox 3 Wireless Gen 2 dongle (driver::steelseries)
         assert!(is_supported_device_name(r"\\?\HID#VID_1038&PID_182E&MI_00#7&1"));
         assert!(is_supported_device_name(r"\\?\HID#VID_1038&PID_1890&MI_00#7&1"));
+    }
+
+    /// Lists every USB id more than one caps claims (run with --ignored --nocapture).
+    /// Every hidden id is a real driver, marked hidden in the list; the others are not.
+    #[test]
+    fn hidden_drivers_are_marked() {
+        for id in HIDDEN {
+            assert!(caps_all().iter().any(|c| c.id == *id), "{id}");
+        }
+        for m in supported() {
+            assert_eq!(m.hidden, HIDDEN.contains(&m.driver), "{}", m.driver);
+        }
+        assert!(supported().iter().any(|m| m.driver == "aero" && m.hidden));
+    }
+
+    #[test]
+    #[ignore]
+    fn list_shared_usb_ids() {
+        let mut by: std::collections::BTreeMap<(u16, u16), std::collections::BTreeSet<&str>> = Default::default();
+        for c in caps_all() {
+            for id in c.usb_ids {
+                by.entry(*id).or_default().insert(c.id);
+            }
+        }
+        for ((v, p), ids) in by.iter().filter(|(_, ids)| ids.len() > 1) {
+            println!("SHARED {v:04X}:{p:04X} {ids:?}");
+        }
     }
 }

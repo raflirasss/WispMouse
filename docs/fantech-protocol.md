@@ -77,7 +77,8 @@ Further fields:
 
 CS_ProtocolDataUpdate (0x10006D40) writes each changed field as its own frame. Pairs go with len 2 at
 0, 2, 4, 6, 8, 0x0A and 0xA9..0xB9. DPI records go with len 4 at 0x0C + 4n. LED blocks are written too.
-**Wispmouse writes only polling (0x00), stage (0x04) and DPI records**, each exactly as one of these frames.
+**On the Fantech mice Wispmouse writes only polling (0x00), stage (0x04) and DPI records**, each exactly as one of
+these frames. The two Noir M1 mice have more, see "Noir M1 Nex / M1 Lite: full settings" at the end.
 Polling is limited to 125..1000 Hz. Debounce and the extras are not written: the app's per-model option
 lists were not traced.
 
@@ -93,8 +94,8 @@ lists were not traced.
   GetSensorDPI walks the lines in order from Min[0] in Step[0] steps, so DPIList[k] = Min + k·Step and
   DPIValueList[k] = code. The record is x = y = code, flags 0. Wispmouse supports only this first range:
   PAW3311 50..10000 by 50, PAW3325 200..5000 by 100. The second DPIRange (PAW3311 10100..12000 with 0x22,
-  PAW3325 5200..10000 with 0x11) is not in the table and stays unsupported; such a record shows as unknown
-  and is never rewritten. The tables are the same in all 11 Compx installers (md5 checked); they are copied
+  PAW3325 5200..10000 with 0x11) is not in the table; before the model is known such a record shows as unknown
+  and is never rewritten. Once CID/MID names the model, its group writes that range too (see "Fantech models"). The tables are the same in all 11 Compx installers (md5 checked); they are copied
   into `T3311` and `T3325`.
 - **Decoding:** Wispmouse accepts a stored record only when its encoder gives back the same 4 bytes.
   Any other record is shown as 0 (`KEEP`) and kept.
@@ -170,3 +171,136 @@ Proven in this build:
 would need a PAW3370 codec in inno.rs. The transport of this OemDrv build (feature report 8 on FF02, input
 report 9 on FF01, CheckPsd) was compared with the Inno X1 build from its imports and strings, but not
 disassembled again.
+
+## Fantech models: full settings
+
+Source: the 11 Compx packages of fantechworld.com (Shopify CDN), read statically: Config.ini, driver_sensor.h, the
+English language file, the .NET app and HIDUsb.dll. Nothing was installed or run; the files were deleted afterwards.
+**Not tested on a real mouse** (`verified: false`).
+
+| Package | SHA-256 |
+|---|---|
+| Aria_E_XD7E_V1.0.0.43_240822.exe | `de939154c44d01ec…` |
+| Aria_II_Pro_XD7V2P_Software_V1.1_24110700.exe | `4d159937d65d0212…` |
+| Aria_II_XD7V2_Software_V1.0.0.43_24082200.exe | `ce07bfb282220076…` |
+| Blake_S_Wireless_WGC5S_Software_V1.0.0.4_24062900.exe | `65e5e7446d1f71e2…` |
+| Blake_Wireless_WGC5_Software_V1.0_230920.exe | `48110674897306c1…` |
+| Crypto_Wireless_WGC3_Software_V1.0_23121800.exe | `bfdfbdeec65330b4…` |
+| Helios_II_Pro_S_XD3V3_Software_V1.2.0.43_24103100.exe | `f9c533bf19af5f58…` |
+| Helios_II_Pro_XD3V3_Software_V1.0_23092700.exe | `a2718cfbe5b11f24…` |
+| Helios_II_XD3V3_Software_V1.0_23121900.setup.exe | `e8dabeee6c3c6dc9…` |
+| Kanata_S_Wireless_WG9S_Software_V1.0.0.42_24081600.exe | `fe868bc22604b7b3…` |
+| Teevolution_Teevolution_Helios_II_Pro_v1.0.0.4_2023.10.16_setup_1.exe | `da388b6109a1ddd0…` |
+
+### Same write path as Noir
+
+- HIDUsb.dll comes in three builds. The one in Blake S, Blake Wireless, Crypto Wireless, Helios II, Helios II Pro and
+  Teevolution is byte for byte the Noir M1 Lite library (x86 and x64). The Blake S .NET app is Noir M1 Lite's but
+  for one extra `set_Visible` call.
+- The other two builds (Aria E / Aria II / Aria II Pro / Helios II Pro S, and Kanata S) write the same fields in
+  CS_ProtocolDataCompareUpdate: the pairs 00, 02, 04, 06, 08, 0A, A9, AB (as 0/1), AD, AF, B1, B3, B5, B7, B9, the DPI
+  records 0x0C+4n and colours 0x2C+4n (4 bytes each, through a helper instead of inline), the light pairs 4C..52, the
+  buttons, shortcuts and 0x180-byte macro blocks. They also write a 7-byte light strip at 0xA0, which Wispmouse does not.
+- The button menu (types 00..07, 0A, 0B; no 08 light or 09 profile in the main list), the macro editor, debounce 0..20 ms
+  and the profile switch (`08 0E` / `08 0F`) are the same code and lists as Noir's.
+
+### Per model (Config.ini, driver_sensor.h, language file)
+
+| Model | Stages | Battery shown | Sensor page | LOD / motion sync | Angle, ripple, mode, performance | Time list | DPI light | DPI lock 100 |
+|---|---|---|---|---|---|---|---|---|
+| Helios II Pro, Teevolution | 4 | no | `_3In1` | yes | yes | old | yes | no |
+| Helios II | 4 | no | `_3In1` | yes | yes | old | yes | yes |
+| Helios II Pro S | 4 | no | `_3In1` | yes | yes | new | yes | yes |
+| Aria II, Aria II Pro | 4 | yes | `_3In1` | yes | yes | new | yes | yes |
+| Blake S | 7 | yes | `_3In1` | no | yes | 1 min only | yes | no |
+| Kanata S | 5 | yes | `_3In1` | no | yes | new | yes | yes |
+| Aria E | 4 | yes | `_3In1` | no | yes | new | yes | yes |
+| Blake Wireless | 7 | no | `_2In1` | no | no | - | yes | no |
+| Crypto Wireless | 5 | no | `_2In1` | no | no | - | colours only (`SensorUI[2] 0`) | no |
+
+- LOD (0x0A): 1 = 1 mm, 2 = 2 mm. The list also has 0.7 mm (3), but `_3In1.UpdateUI` removes it for every sensor except
+  a 3950, so it is never offered.
+- Performance time (0xB7), in 10 s units: new builds 3, 6, 12, 30, 60, 90; old (1.0.0.4) 3, 6, 30 .. 240; Blake S 6.
+- Sensor mode (0xB9) is locked on a cable and above 1000 Hz, as for Noir.
+- Upper DPIRange (Config.ini): Blake S, Kanata S, Aria E `50,10000,50,10100,12000,100,0x22`; Blake Wireless, Crypto
+  Wireless `200,5000,100,5200,10000,200,0x11`, the same as Noir M1 Nex / M1 Lite. `DPIControl.ValueToDPI` is the same
+  IL in all five apps for that range (the newer builds only add a PAW3950 branch), so these model groups use Noir's
+  `EXT_M1NEX` / `EXT_M1LITE`: up to 12000 (PAW3311) and 10000 (PAW3325).
+- Light-off timer `allLedOffTime` (0xAD, extra `light_off_time`, 10 s units: 1, 3, 6, 30, 60 .. 240, the same list
+  everywhere) and "light off while moving" `moveOffLedEnable` (0xB3, extra `light_off_moving`, 0/1). Both sit on the
+  light page, which `FormMain.UIInit` removes when `DisplayLight` is 0 (tab 3 = `tabPage_Light`). So: Crypto Wireless and
+  Kanata S have both; Aria E has the timer only (`CustomSetting.UpdateUI` puts `UC_Light` on the settings page when
+  `DisplayLight` is 0, newer builds); Blake S, Blake Wireless (old build) have neither. Aria II, Aria II Pro and
+  Helios II Pro S (newer builds) were not re-read for this, so they stay without the timer.
+- DPI lock: the record holds the sensor's code of the DPI the menu names (PAW3395: dpi/50 − 1).
+
+### Driver (fantech.rs)
+
+The registered groups `fantech-3395/3311/3325` stay; once CID/MID names the mouse, the driver switches to that model's
+group (`Group::model`), which has the caps above under the same id and USB ids. Before that, and for an unknown model,
+it writes polling, stage and DPI only, as before.
+
+### Not done
+
+- Light strip (0xA0..0xA7, `DisplayLight 1`: Crypto Wireless, Kanata S): a second light zone, which the Light contract
+  has no place for; the old and new libraries also write it with different lengths (8 / 7 bytes).
+- Light-off timer on Aria II, Aria II Pro, Helios II Pro S: not re-read (see above).
+- 2000 / 4000 Hz: shown only with a 2K/4K dongle (`SensorUI[0]` and the dongle type the app reads); how the dongle type
+  is read is not traced, so still KEEP, never written. 8000 Hz never.
+- The Aria E dongle F5D5 (clash with compx.rs).
+- Advanced page (long range, mousepad calibration, 4K dongle RGB): forbidden or not proven.
+
+## Noir M1 Nex / M1 Lite: full settings
+
+Source: Noir's own two packages from noirgear.com, read statically (never installed or run, deleted afterwards).
+
+| Package | Size | SHA-256 |
+|---|---|---|
+| M1 Nex | 5,801,803 | `366e85ee268c02608d63b60c63947db5e7f48d23417e4d44f5e268cf5d74f189` |
+| M1 Lite | 5,788,481 | `afb4231c27c21e41d5d0a801d775c6046dab1a8e20c74275ab55cf73eb7530bf` |
+
+Both are "Mouse Drive Beta" 1.0.0.4 (.NET) with their own HIDUsb.dll. The two libraries write the same addresses, and
+the handlers for buttons, stages and light in the two apps are identical. **Not tested on a real mouse.**
+
+### What each model has
+
+| | M1 Nex (PAW3311) | M1 Lite (PAW3325) |
+|---|---|---|
+| Stages (0x02) | 1..7 (`DPIMaxGrade 7`) | 1..7 |
+| Debounce (0xA9) | 0..20 ms | 0..20 ms |
+| Angle snap 0xAF, ripple 0xB1 | yes | no |
+| Sensor mode 0xB9 (0 LP, 1 HP) | yes, locked on a cable and above 1000 Hz | no |
+| Performance 0xB5, time 0xB7 (10 s units) | 3, 6, 30, 60 .. 240 | no control in its `_2In1` page |
+| DPI light | yes | yes |
+| Buttons, macros, profiles | yes | yes |
+| LOD 0x0A, motion sync 0xAB, light-off time 0xAD, light strip 0xA0 / 0xA7, move-off light 0xB3 | no control | no control |
+
+The app labels 0xB5 / 0xB7 "Sleep Mode" (Nex) or "Peak Performance" (Lite), but describes both as "sensor is in maximum
+performance mode". Wispmouse uses the second meaning, as `compx.rs` does for the same addresses.
+
+### Records
+
+- Pair: `[v, 0x55 - v]`, one frame each. Order in one update: settings, DPI, colours, light, button records, shortcuts, macros.
+- Stage colour: 0x2C + 4n, `[r, g, b, ck]`.
+- Light: 0x4C effect (1 steady, 2 "Flicker"), 0x4E brightness (levels 1..10 = 16, 30, 60, 90, 128, 150, 180, 210, 230, 255),
+  0x50 speed 1..5, 0x52 on/off. Off writes 0x52 only.
+- Button: 0x60 + 4 x key, `[type, p1, p2, ck]`; keys 0..5 = left, right, middle, back, forward, DPI. The menu has types 00, 01, 02, 03,
+  04 (fire key, 10..255 ms, 0..3 clicks), 05 (keys, media), 06 (macro), 07 (polling), 0A (DPI lock), 0B (wheel).
+  It has no 08 (light) and no 09 (profile), so Wispmouse offers neither.
+- DPI lock: `0A code 00`, code = the sensor table's code of that DPI. 200..1200 by 100. The Lite menu also lists 100, which is not
+  in its table (the app then writes nothing new), so it is left out.
+- Shortcut: 0x100 + 0x20 x key, and macro: 0x300 + 0x180 x slot. Same blocks as `compx_keys.rs`. The library cuts them in
+  10-byte frames from the start of the block and not at 256-byte pages; the last frame has the remaining length.
+- Macro: 2..70 events, repeat 1..250, or FD (until the same key), FE (while held), FF (until any key).
+
+### Profiles
+
+`08 0E` asks, reply [6] = current (0-based). `08 0F 00 00 00 01 n` switches. The app shows four profiles only when the
+0x0E reply carries data ([5] > 0); Wispmouse does the same and hides them otherwise. Status event [6] bit 2 = profile changed.
+
+### Open points
+
+- The app always stores the macro of key k in slot k. That the mouse takes the slot from p1 (so another button can play it)
+  follows from the record and from the other Compx mice, but this app does not prove it.
+- Which of the two mice answer 0x0E with data is only known from a real mouse.
+- The app sends `08 02` (driver status) on connect; nothing it writes was seen to depend on it, so it is not sent.

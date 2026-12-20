@@ -69,8 +69,12 @@ pub const DEFAULT_BUTTONS: [Button; 8] = [
     [0x21, 0x38, 0x01, 0],
     [0x21, 0x38, 0xFF, 0],
 ];
-/// Buttons the app lets the user remap: right, middle, back, forward (left/DPI/wheel stay as read).
+/// Buttons of the onboard autoclicker: right, middle, back, forward.
 pub const REMAPPABLE: [usize; 4] = [1, 2, 3, 4];
+/// Slots the Hub lets the user remap: those and the wheel (it locks 0 = left and hides 5 = DPI button).
+pub const REMAP_SLOTS: [usize; 6] = [1, 2, 3, 4, 6, 7];
+/// Onboard profiles. Each has its own button table; the settings block is one for all (seen on device 2026-12-16).
+pub const PROFILES: u8 = 5;
 
 // ---------------------------------------------------------------- encoding
 
@@ -90,7 +94,8 @@ pub fn frame(cmd: u8, typ: u8, payload: &[u8]) -> Frame {
 }
 
 pub fn allowed(f: &Frame) -> bool {
-    f[0] == 0x55 && (ALLOWED.contains(&(f[1], f[2])) || macro_frame_ok(f))
+    let profile_ok = !matches!(f[1], CMD_RD_BTN | CMD_WR_BTN) || f[7] < PROFILES;
+    f[0] == 0x55 && profile_ok && (ALLOWED.contains(&(f[1], f[2])) || macro_frame_ok(f))
 }
 
 /// Macro frames pass only in exactly the shape the official Hub builds them.
@@ -113,8 +118,8 @@ pub struct MacroEvent {
     pub kind: MacroKind,
     pub code: u8,
     pub down: bool,
-    /// ms to wait after this event (0..255)
-    pub delay: u8,
+    /// ms to wait after this event (the Spirit takes 0..255, see `Onboard::macro_max_delay`)
+    pub delay: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -168,7 +173,7 @@ pub fn build_macro_pool(slots: &[Vec<MacroEvent>]) -> Result<(Vec<u8>, usize), S
         }
         for (i, e) in ev.iter().enumerate() {
             let last = i == ev.len() - 1;
-            pool[n] = e.delay;
+            pool[n] = u8::try_from(e.delay).map_err(|_| format!("jeda macro maksimal 255 ms, bukan {}", e.delay))?;
             pool[n + 1] = 0;
             pool[n + 2] = event_type(e) | if last { 0x80 } else { 0 };
             pool[n + 3] = e.code;
@@ -208,8 +213,8 @@ pub fn macro_binding(slot: u8, mode: u8, count: u8) -> Button {
 /// The onboard autoclicker: press + release of `button` (1 left, 2 right, 4 middle), `period_ms` per click (0..510).
 pub fn autoclick_macro(button: u8, period_ms: u16) -> Vec<MacroEvent> {
     let period = period_ms.min(510);
-    let down = (period / 2) as u8;
-    let up = (period - period / 2) as u8;
+    let down = period / 2;
+    let up = period - period / 2;
     vec![
         MacroEvent { kind: MacroKind::Mouse, code: button, down: true, delay: down },
         MacroEvent { kind: MacroKind::Mouse, code: button, down: false, delay: up },
@@ -225,8 +230,9 @@ pub fn req_battery() -> Frame {
 pub fn req_settings() -> Frame {
     frame(CMD_RD_SET, READ, &[0x2E, 0, 0, 0])
 }
-pub fn req_buttons() -> Frame {
-    frame(CMD_RD_BTN, READ, &[0x20, 0, 0, 0])
+/// Button table of `profile` (1-based; d[7] is its 0-based index).
+pub fn req_buttons(profile: u8) -> Frame {
+    frame(CMD_RD_BTN, READ, &[0x20, 0, 0, profile.saturating_sub(1)])
 }
 pub fn req_write_settings(block: &Block) -> Frame {
     frame(CMD_WR_SET, WRITE, &block.0)
@@ -239,9 +245,9 @@ pub fn req_dpi_live(stage: u8, dpi: u16) -> Frame {
 pub fn req_rate(rate_idx: u8) -> Frame {
     frame(CMD_RATE, WRITE, &[3, 0, 0, 0, 0, 0, rate_idx])
 }
-/// 0x09 (type READ, as the official tools send it): d[4]=0x20, d[7]=profile 0, then 8 x 4 bytes.
-pub fn req_write_buttons(buttons: &[Button; 8]) -> Frame {
-    let mut p = vec![0x20, 0, 0, 0];
+/// 0x09 (type READ, as the official tools send it): d[4]=0x20, d[7]=profile index, then 8 x 4 bytes.
+pub fn req_write_buttons(profile: u8, buttons: &[Button; 8]) -> Frame {
+    let mut p = vec![0x20, 0, 0, profile.saturating_sub(1)];
     for b in buttons {
         p.extend_from_slice(b);
     }
@@ -322,18 +328,70 @@ pub fn parse_battery(r: &[u8]) -> Battery {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block(pub [u8; 60]);
 
+/// DPI stages a mouse can have at most; `Settings.dpi` is always this long, unused slots are 0.
+pub const STAGES: usize = 8;
+
+/// `d` with the slots after it 0.
+pub const fn stages<const N: usize>(d: [u16; N]) -> [u16; STAGES] {
+    let mut out = [0; STAGES];
+    let mut i = 0;
+    while i < N && i < STAGES {
+        out[i] = d[i];
+        i += 1;
+    }
+    out
+}
+
+/// `extras` as JSON numbers: a slider value holds i16 bits and can be negative (`driver::Slider`).
+mod extras {
+    use super::*;
+    pub fn serialize<S: serde::Serializer>(m: &BTreeMap<String, u16>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(m.iter().map(|(k, &v)| (k, if crate::driver::slider(k).is_some() { v as i16 as i32 } else { v as i32 })))
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, u16>, D::Error> {
+        let m = BTreeMap::<String, i32>::deserialize(d)?;
+        let bad = |v: i32| serde::de::Error::custom(format!("extra value {v}"));
+        m.into_iter().map(|(k, v)| if (-32768..=65535).contains(&v) { Ok((k, v as u16)) } else { Err(bad(v)) }).collect()
+    }
+}
+
+/// Files and windows from before there were 8 stages hold 6 values.
+fn read_stages<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[u16; STAGES], D::Error> {
+    let v = Vec::<u16>::deserialize(d)?;
+    if v.len() > STAGES {
+        return Err(serde::de::Error::custom(format!("{} DPI stages, at most {STAGES}", v.len())));
+    }
+    let mut out = [0; STAGES];
+    out[..v.len()].copy_from_slice(&v);
+    Ok(out)
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Settings {
     pub rate_idx: u8,
     pub dpi_count: u8,
     pub active_stage: u8,
-    pub dpi: [u16; 6],
+    #[serde(deserialize_with = "read_stages")]
+    pub dpi: [u16; STAGES],
     pub scroll_reversed: bool,
     pub debounce_ms: u8,
     /// Mouse-specific settings by key (LOD, motion sync, sleep, ...), described by `Caps.extras`.
     /// Empty for the Spirit. Old prefs/history files without it still load.
-    #[serde(default)]
+    #[serde(default, with = "extras")]
     pub extras: BTreeMap<String, u16>,
+}
+
+/// The mouse's DPI light. None = could not be read; sent back as None it stays as it is.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Light {
+    /// "#rrggbb" per DPI stage
+    pub colors: Vec<Option<String>>,
+    /// one of `Lighting::effects`
+    pub effect: Option<u8>,
+    /// levels, within `Lighting::brightness` / `speed`
+    pub brightness: Option<u8>,
+    pub speed: Option<u8>,
 }
 
 /// Factory settings of the Spirit (same evidence as DEFAULT_BUTTONS): 1000 Hz, 6 stages 400..12000, stage 3,
@@ -342,7 +400,7 @@ pub const DEFAULT_SETTINGS: Settings = Settings {
     rate_idx: 4,
     dpi_count: 6,
     active_stage: 3,
-    dpi: [400, 800, 1600, 3200, 6400, 12000],
+    dpi: stages([400, 800, 1600, 3200, 6400, 12000]),
     scroll_reversed: false,
     debounce_ms: 8,
     extras: BTreeMap::new(),
@@ -366,7 +424,7 @@ pub fn parse_settings(r: &[u8]) -> Result<(Block, Settings), String> {
         rate_idx: b[6],
         dpi_count: b[7],
         active_stage: b[8],
-        dpi: std::array::from_fn(|i| u16::from_le_bytes([b[9 + 2 * i], b[10 + 2 * i]])),
+        dpi: stages::<6>(std::array::from_fn(|i| u16::from_le_bytes([b[9 + 2 * i], b[10 + 2 * i]]))),
         scroll_reversed: b[44] == 1,
         debounce_ms: b[47],
         extras: BTreeMap::new(),
@@ -384,17 +442,28 @@ fn sane(s: &Settings) -> bool {
     s.dpi_count == 6
         && (1..=s.dpi_count).contains(&s.active_stage)
         && (1..=4).contains(&s.rate_idx)
-        && s.dpi.iter().all(|d| (50..=26000).contains(d))
+        && s.dpi[..6].iter().all(|d| (50..=26000).contains(d))
         && s.debounce_ms <= 50
 }
 
 impl Block {
+    /// Active onboard profile, 1-based (byte 4; byte 3 only echoes the index asked for).
+    pub fn profile(&self) -> Option<u8> {
+        (self.0[4] < PROFILES).then(|| self.0[4] + 1)
+    }
+
+    /// Make `n` (1-based) the active profile when the block is written: bytes 3 and 4, as the Hub's `activateProfile`.
+    pub fn set_profile(&mut self, n: u8) {
+        self.0[3] = n - 1;
+        self.0[4] = n - 1;
+    }
+
     /// Patch the proven fields; every other byte stays as read from the mouse.
     pub fn apply(&mut self, s: &Settings) {
         let b = &mut self.0;
         b[6] = s.rate_idx;
         b[8] = s.active_stage;
-        for (i, d) in s.dpi.iter().enumerate() {
+        for (i, d) in s.dpi[..6].iter().enumerate() {
             b[9 + 2 * i] = *d as u8;
             b[10 + 2 * i] = (*d >> 8) as u8;
         }
@@ -403,9 +472,13 @@ impl Block {
     }
 }
 
-pub fn parse_buttons(r: &[u8]) -> Result<[Button; 8], String> {
+/// The button table of `profile`; a reply for another profile is refused, as in the Hub.
+pub fn parse_buttons(profile: u8, r: &[u8]) -> Result<[Button; 8], String> {
     if !is_reply(r, CMD_RD_BTN) {
         return Err("not a button reply".into());
+    }
+    if r[7] != 0xFF && r[7] != profile.saturating_sub(1) {
+        return Err("mouse membalas tabel tombol profil lain (coba lagi)".into());
     }
     let b: [Button; 8] = std::array::from_fn(|i| [r[8 + 4 * i], r[9 + 4 * i], r[10 + 4 * i], r[11 + 4 * i]]);
     if b.iter().any(|x| *x == [0xFF; 4]) {
@@ -426,7 +499,7 @@ pub fn validate_settings(s: &Settings, current: &Settings, max_dpi: u16) -> Resu
     if s.active_stage < 1 || s.active_stage > s.dpi_count {
         return Err(format!("stage aktif harus 1..{}", s.dpi_count));
     }
-    for (i, d) in s.dpi.iter().enumerate() {
+    for (i, d) in s.dpi[..6].iter().enumerate() {
         if *d < DPI_MIN || *d > max_dpi || d % DPI_STEP != 0 {
             return Err(format!("DPI stage {} harus {}..{} kelipatan {}", i + 1, DPI_MIN, max_dpi, DPI_STEP));
         }
@@ -444,6 +517,8 @@ pub fn action_allowed(b: &Button) -> bool {
         [0, 0, 0, 0] => true,                                 // disabled
         [0x21, 0x55, 0, 0] => true,                           // DPI cycle (device default)
         [0xF0, 1, 1..=2, 0] => true,                          // DPI+ / DPI-
+        [0xF0, 2, 1..=3, 0] => true,                          // polling +, -, next
+        [0x21, 0x38, 1 | 0xFF, 0] => true,                    // wheel up / down
         [0x10, mods, key, 0] => *mods <= 0x0F && (4..=231).contains(key), // keyboard
         [0x30, code, 0, 0] => [0xE9, 0xEA, 0xE2, 0xCD].contains(code),  // vol+, vol-, mute, play/pause
         [0x70, slot, count, mode] => {
@@ -460,11 +535,18 @@ pub fn action_allowed(b: &Button) -> bool {
 
 pub fn validate_buttons(new: &[Button; 8], current: &[Button; 8]) -> Result<(), String> {
     for i in 0..8 {
-        if REMAPPABLE.contains(&i) {
+        if new[i] == current[i] {
+            continue; // goes back as read
+        }
+        if REMAP_SLOTS.contains(&i) {
             if !action_allowed(&new[i]) {
                 return Err(format!("aksi tombol {} tidak dikenal", i + 1));
             }
-        } else if new[i] != current[i] {
+            // the Hub offers neither for the wheel
+            if i >= 6 && matches!(new[i], [0xF0, 1, ..] | [0x21, 0x55, ..] | [0, ..]) {
+                return Err("Scroll tidak bisa dipakai untuk aksi DPI atau dinonaktifkan.".into());
+            }
+        } else {
             return Err(format!("tombol {} tidak boleh diubah", i + 1));
         }
     }
@@ -492,12 +574,40 @@ mod tests {
     const SET: &str = "aa 0e a5 3c 2e 00 00 00 00 06 04 06 03 90 01 20 03 40 06 80 0c 00 19 e0 2e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 30 08 14 01";
     const BTN: &str = "aa 08 a5 07 20 00 00 00 20 01 00 00 20 02 00 00 20 04 00 00 20 08 00 00 20 10 00 00 21 55 00 00 21 38 01 00 21 38 ff 00";
 
+    /// A slider value below 0 is a plain negative number for the window and in files, i16 bits for the drivers.
+    #[test]
+    fn negative_extras_round_trip() {
+        let mut s = DEFAULT_SETTINGS;
+        s.extras.insert("angle_tune".into(), -30i16 as u16);
+        s.extras.insert("sleep".into(), 65535);
+        let j = serde_json::to_value(&s).unwrap();
+        assert_eq!((&j["extras"]["angle_tune"], &j["extras"]["sleep"]), (&serde_json::json!(-30), &serde_json::json!(65535)));
+        assert_eq!(serde_json::from_value::<Settings>(j).unwrap(), s);
+        let x = crate::driver::Extra { key: "angle_tune", label: "x", options: &[] };
+        assert!(x.accepts(-30i16 as u16) && x.accepts(0) && x.accepts(30) && !x.accepts(31) && !x.accepts(-31i16 as u16));
+        let j = serde_json::to_value(&x).unwrap();
+        assert_eq!(j["kind"], serde_json::json!({ "type": "slider", "min": -30, "max": 30, "step": 1, "unit": "°" }));
+    }
+
+    /// Presets and history from before there were 8 stages hold 6 values; more than 8 is an error, not a cut.
+    #[test]
+    fn reads_settings_with_six_or_eight_stages() {
+        let json = |dpi: &str| format!(r#"{{"rate_idx":4,"dpi_count":6,"active_stage":3,"dpi":{dpi},"scroll_reversed":false,"debounce_ms":8}}"#);
+        let read = |dpi: &str| serde_json::from_str::<Settings>(&json(dpi));
+        assert_eq!(read("[400,800,1600,3200,6400,12000]").unwrap().dpi, [400, 800, 1600, 3200, 6400, 12000, 0, 0]);
+        let s = read("[1,2,3,4,5,6,7,8]").unwrap();
+        assert_eq!(s.dpi, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(serde_json::from_str::<Settings>(&serde_json::to_string(&s).unwrap()).unwrap(), s);
+        assert!(read("[1,2,3,4,5,6,7,8,9]").is_err());
+    }
+
     #[test]
     fn read_requests_match_frames_sent_to_device() {
         assert_eq!(req_firmware(), hexf("55 03 00 00"));
         assert_eq!(req_battery(), hexf("55 30 a5 2e 2e"));
         assert_eq!(req_settings(), hexf("55 0e a5 2e 2e"));
-        assert_eq!(req_buttons(), hexf("55 08 a5 20 20"));
+        assert_eq!(req_buttons(1), hexf("55 08 a5 20 20"));
+        assert_eq!(req_buttons(5), hexf("55 08 a5 24 20 00 00 04"));
     }
 
     #[test]
@@ -515,10 +625,10 @@ mod tests {
         let (_, s) = parse_settings(&hexf(SET)).unwrap();
         assert_eq!(
             s,
-            Settings { rate_idx: 4, dpi_count: 6, active_stage: 3, dpi: [400, 800, 1600, 3200, 6400, 12000],
+            Settings { rate_idx: 4, dpi_count: 6, active_stage: 3, dpi: stages([400, 800, 1600, 3200, 6400, 12000]),
                        scroll_reversed: false, debounce_ms: 8, extras: BTreeMap::new() }
         );
-        assert_eq!(parse_buttons(&hexf(BTN)).unwrap(), DEFAULT_BUTTONS);
+        assert_eq!(parse_buttons(1, &hexf(BTN)).unwrap(), DEFAULT_BUTTONS);
         // the factory values we reset to are exactly what the factory-fresh mouse reported
         assert_eq!(parse_settings(&hexf(SET)).unwrap().1, DEFAULT_SETTINGS);
     }
@@ -537,9 +647,44 @@ mod tests {
         assert_eq!(req_dpi_live(2, 800), hexf("55 22 ae 28 03 00 00 00 00 00 02 20 03"));
         assert_eq!(req_dpi_live(3, 1600), hexf("55 22 ae 4c 03 00 00 00 00 00 03 40 06"));
         assert_eq!(
-            req_write_buttons(&DEFAULT_BUTTONS),
+            req_write_buttons(1, &DEFAULT_BUTTONS),
             hexf("55 09 a5 07 20 00 00 00 20 01 00 00 20 02 00 00 20 04 00 00 20 08 00 00 20 10 00 00 21 55 00 00 21 38 01 00 21 38 ff 00")
         );
+    }
+
+    /// Frames and replies of the profile test on the user's 3315 (2026-12-16, every byte restored afterwards).
+    #[test]
+    fn profiles_match_device() {
+        let rest = "06 04 06 03 90 01 20 03 40 06 80 0c 00 19 e0 2e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 30 08 14 01";
+        let (mut b, s) = parse_settings(&hexf(SET)).unwrap();
+        assert_eq!(b.profile(), Some(1));
+        b.set_profile(2);
+        assert_eq!(req_write_settings(&b), hexf(&format!("55 0f ae 3e 2e 00 00 01 01 {rest}")));
+        // asked for index 0 while profile 2 is active: byte 4 says which, the settings are the shared ones
+        let (b, s2) = parse_settings(&hexf(&format!("aa 0e a5 3d 2e 00 00 00 01 {rest}"))).unwrap();
+        assert_eq!((b.profile(), s2), (Some(2), s));
+        let mut t = DEFAULT_BUTTONS;
+        t[3] = [0x20, 0x10, 0, 0];
+        let f = req_write_buttons(2, &t);
+        assert_eq!(f[..32], hexf("55 09 a5 10 20 00 00 01 20 01 00 00 20 02 00 00 20 04 00 00 20 10 00 00 20 10 00 00 21 55 00 00")[..32]);
+        let mut r = f;
+        (r[0], r[1]) = (0xAA, CMD_RD_BTN);
+        assert_eq!(parse_buttons(2, &r).unwrap(), t);
+        assert!(parse_buttons(1, &r).is_err());
+    }
+
+    /// The wheel takes what the Hub offers for it; left and the DPI button stay.
+    #[test]
+    fn wheel_and_polling_actions() {
+        let ok = |i: usize, b: Button| {
+            let mut t = DEFAULT_BUTTONS;
+            t[i] = b;
+            validate_buttons(&t, &DEFAULT_BUTTONS).is_ok()
+        };
+        assert!(ok(6, [0x30, 0xE9, 0, 0]) && ok(7, [0x21, 0x38, 1, 0]) && ok(1, [0x21, 0x38, 0xFF, 0]));
+        assert!(!ok(6, [0, 0, 0, 0]) && !ok(7, [0xF0, 1, 1, 0]) && !ok(6, [0x21, 0x55, 0, 0]));
+        assert!(ok(3, [0xF0, 2, 1, 0]) && ok(3, [0xF0, 2, 3, 0]) && !ok(3, [0xF0, 2, 4, 0]) && !ok(3, [0xF0, 3, 1, 0]));
+        assert!(!ok(0, [0x20, 2, 0, 0]) && !ok(5, [0xF0, 1, 1, 0]));
     }
 
     #[test]
@@ -552,7 +697,7 @@ mod tests {
 
     #[test]
     fn whitelist_blocks_everything_else() {
-        assert!(allowed(&req_settings()) && allowed(&req_rate(4)) && allowed(&req_write_buttons(&DEFAULT_BUTTONS)));
+        assert!(allowed(&req_settings()) && allowed(&req_rate(4)) && allowed(&req_write_buttons(5, &DEFAULT_BUTTONS)) && !allowed(&req_write_buttons(6, &DEFAULT_BUTTONS)));
         assert!(!allowed(&frame(0x0D, PLAIN, &[1])));          // macro chunk not in Hub shape (d[3] != 0)
         assert!(!allowed(&frame(0x10, READ, &[])));            // commit without the 0x22 marker
         assert!(!allowed(&frame(0x21, READ, &[3])));           // lighting
@@ -650,7 +795,7 @@ mod tests {
         let set = "aa 0e a5 2f 2e 00 00 00 00 06 04 06 03 ff ff ff ff ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ff ff ff ff";
         assert!(parse_settings(&hexf(set)).is_err());
         let btn = "aa 08 a5 00 20 00 00 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff";
-        assert!(parse_buttons(&hexf(btn)).is_err());
+        assert!(parse_buttons(1, &hexf(btn)).is_err());
     }
 
     #[test]

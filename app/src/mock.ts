@@ -1,7 +1,11 @@
 // Dev-only stand-in for the Rust side, with data shaped like the user's mouse.
 // URL options: ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
-import type { AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay } from "./types";
-import mockCaps from "./mock-caps.json";
+import { rebaseSettings } from "./rebase";
+import type { AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "./types";
+import allCaps from "./mock-caps.json";
+// one row per driver (model null); variant rows hold one model's own caps, shown with ?model=<name>
+const mockCaps = (allCaps as { model?: string | null }[]).filter((x) => !x.model) as typeof allCaps;
+const modelQ = new URLSearchParams(location.search).get("model");
 
 const q = new URLSearchParams(location.search).get("state");
 
@@ -12,17 +16,14 @@ const buttons: Button[] = [
 const settings: Settings = { rate_idx: 4, dpi_count: 6, active_stage: 3, dpi: [400, 800, 1600, 3200, 6400, 12000], scroll_reversed: false, debounce_ms: 8 };
 
 // same values as driver::spirit::CAPS
-const spiritCaps: Caps = {
-  id: "spirit", name: "Spirit", models: ["Spirit 3315", "Spirit 3311"], verified: true, settings: true,
-  dpi_min: 100, dpi_max: 12000, dpi_step: 100, rates_hz: [125, 250, 500, 1000], debounce_max: 20,
-  scroll_reverse: true, buttons: true, macros: true, onboard_autoclick: true, battery: true, extras: [], reset: true, official_app: "SPIRIT",
-};
+const spiritCaps = (mockCaps as unknown as { caps: Caps }[]).find((d) => d.caps.id === "spirit")!.caps;
 // same as driver::supported(): every model of every driver, in driver order
-const supported: Supported[] = (mockCaps as { caps: Caps }[]).flatMap(({ caps: c }) => c.models.map((name) => ({ name, driver: c.id, verified: c.verified, settings: c.settings })));
+// as Rust supported_mice(): a driver that never opens its mouse yet comes with hidden: true
+const supported: Supported[] = (mockCaps as { caps: Caps; hidden?: boolean }[]).flatMap(({ caps: c, hidden }) => c.models.map((name) => ({ name, driver: c.id, verified: c.verified, settings: c.settings, hidden: !!hidden, debounce: c.debounce_max > 0, scroll_reverse: c.scroll_reverse })));
 // ?mouse=<driver id> (pro = spirit-pro): caps + sample settings straight from the Rust drivers
 // (src-tauri: `cargo test export_mock_caps -- --ignored` rewrites mock-caps.json)
 const mouseQ = new URLSearchParams(location.search).get("mouse");
-const pick = (mockCaps as { caps: Caps; sample_settings: Settings | null }[]).find((d) => d.caps.id === (mouseQ === "pro" ? "spirit-pro" : mouseQ));
+const pick = ((modelQ ? allCaps : mockCaps) as { caps: Caps; sample_settings: Settings | null; model?: string | null }[]).find((d) => d.caps.id === (mouseQ === "pro" ? "spirit-pro" : mouseQ) && (!modelQ || d.model === modelQ));
 
 let dev: DevState = {
   connected: q !== "off" && q !== "official" && q !== "new",
@@ -60,6 +61,68 @@ if (new URLSearchParams(location.search).get("try") === "new-caps" && dev.caps &
   dev.settings = { ...dev.settings, debounce_ms: 8, extras: { ...dev.settings.extras, lift_cal: 40 } };
 }
 
+// ?try=max / plain-light / no-read: made-up mice for what the next drivers may have (not real models)
+const tryQ = new URLSearchParams(location.search).get("try");
+if (dev.caps && dev.settings && ["max", "plain-light", "no-read", "one-key"].includes(tryQ ?? "")) {
+  const c = dev.caps;
+  const light = c.lighting ?? { stage_colors: true, effects: [[0, "Mati"], [1, "Menyala"], [2, "Bernapas"]] as [number, string][], brightness: [1, 10] as [number, number], speed: [1, 5] as [number, number] };
+  if (tryQ === "max") {
+    const rates_hz = [125, 250, 500, 1000, 2000, 4000];
+    dev.caps = { ...c, name: "Contoh Max", rates_hz, max_stages: 8, profiles: 8, remappable: [1, 2, 3, 4, 5, 6, 7], macro_slots: 10, macro_min_events: 1, macro_max_events: 12, macro_whole_pool: true, lighting: light };
+    dev.settings = { ...dev.settings, dpi_count: 8, dpi: [400, 800, 1600, 3200, 6400, 12000, 18000, 26000], active_stage: 7 };
+  } else if (tryQ === "one-key") {
+    dev.caps = { ...c, name: "Contoh", combo_max_keys: 1, macro_max_count: 1, lighting: { ...light, brightness: [1, 3], speed: [1, 3] } };
+  } else if (tryQ === "plain-light") {
+    const effects = ["Mati", "Menyala", "Bernapas", "Pelangi", "Gelombang", "Reaktif", "Neon", "Komet"].map((l, i): [number, string] => [i, l]);
+    dev.caps = { ...c, name: "Contoh", profiles: 5, lighting: { stage_colors: false, effects, brightness: [1, 4], speed: null } };
+  } else {
+    // a mouse that takes settings but does not tell them, with buttons named by its driver
+    dev.caps = { ...c, name: "Contoh", profiles: 5, button_labels: ["Kiri", "Kanan", "Tengah", "Samping bawah tambahan", "Samping depan", "", "", ""], remappable: [1, 2, 3, 4], macro_modes: [2, 3], combo_max_keys: 2, lighting: light };
+    dev.buttons = Array.from({ length: 8 }, () => [0xc0, 0xff, 0xff, 0xff]);
+    dev.settings = { ...dev.settings, extras: {} };
+  }
+}
+
+// ?try=save-perm: a mouse whose settings can be made permanent from its button
+if (tryQ === "save-perm" && dev.caps) dev = { ...dev, caps: { ...dev.caps, save_permanent: true } };
+
+// ?try=pc-buttons: button choices kept by the app (Dell MS900)
+if (tryQ === "pc-buttons" && dev.caps) dev = { ...dev, caps: { ...dev.caps, buttons_on_pc: true } };
+
+// ?try=limits: a connected mouse that allows fewer buttons than its model, and forgets its settings when switched off
+if (tryQ === "limits" && dev.caps) dev = { ...dev, caps: { ...dev.caps, settings_volatile: true }, limits: { rates_hz: null, dpi_ranges: null, debounce_opts: null, remappable: [1, 2, 3, 4] } };
+
+// Spirit Pro: sample light and one set of values per onboard profile (the caps come from mock-caps.json).
+const KEEP = new URLSearchParams(location.search).get("keep") === "1";
+let proProfiles: Pick<DevState, "settings" | "buttons" | "light">[] = [];
+if (dev.caps?.lighting && dev.settings) {
+  const l = dev.caps.lighting!;
+  const light: Light = {
+    colors: ["#ff3b30", "#0a84ff", "#34c759", "#ffd60a", "#bf5af2", "#ffffff", "#ff9500", "#00c7be"].slice(0, l.stage_colors ? dev.settings.dpi_count : 1),
+    effect: l.effects[1]?.[0] ?? null, brightness: l.brightness?.[1] ?? null, speed: l.speed?.[0] ?? null,
+  };
+  const btns = structuredClone(dev.buttons!);
+  if (KEEP) {
+    light.colors[1] = null;
+    light.effect = light.speed = null;
+    btns[3] = [0xc0, 1, 2, 3]; // an action Wispmouse does not know
+  }
+  if (tryQ === "no-read") Object.assign(light, { colors: light.colors.map(() => null), effect: null, brightness: null, speed: null });
+  proProfiles = Array.from({ length: dev.caps.profiles! || 1 }, (_, i) => ({
+    settings: { ...dev.settings!, active_stage: i ? Math.min(i + 1, dev.settings!.dpi_count) : dev.settings!.active_stage },
+    buttons: structuredClone(btns),
+    light: { ...structuredClone(light), effect: i && tryQ !== "no-read" ? (l.effects[i % l.effects.length]?.[0] ?? null) : light.effect },
+  }));
+  dev = { ...dev, ...structuredClone(proProfiles[0]), profile: KEEP || tryQ === "no-read" ? null : 1 };
+}
+
+// Spirit: profiles that hold only the buttons
+if (dev.caps?.profiles && !dev.caps.lighting && dev.settings) {
+  proProfiles = Array.from({ length: dev.caps.profiles }, () => ({ settings: dev.settings, buttons: structuredClone(dev.buttons) }));
+  if (proProfiles[1]) proProfiles[1].buttons![2] = [0x20, 1, 0, 0];
+  dev = { ...dev, profile: 1 };
+}
+
 // ?cable=1: the per-connection limits a driver sets over the USB cable (polling stays at 1000 Hz)
 if (new URLSearchParams(location.search).get("cable") === "1" && dev.caps) dev = { ...dev, cable: true, mode: "Kabel USB", limits: { rates_hz: [1000], dpi_ranges: null, debounce_opts: null } };
 // ?nobat=1: a mouse without any battery (battery_none)
@@ -73,6 +136,13 @@ if (new URLSearchParams(location.search).get("keep") === "1" && dev.settings) {
   dev = { ...dev, settings: { ...dev.settings, dpi, rate_idx: 0 } };
 }
 // ?reject=1: every apply fails, like a mouse that refuses the write
+/** ?try=consent: macros on the mouse can't be read, so writing over them needs a yes; window.mockAsked lists every try. */
+const asked: string[] = ((window as unknown as { mockAsked: string[] }).mockAsked = []);
+function needsYes(cmd: string, confirmed: unknown) {
+  if (tryQ !== "consent") return;
+  asked.push(`${cmd}:${confirmed === true}`);
+  if (!confirmed) throw "Macro lama di slot 1 tidak bisa dibaca atau dikembalikan. Setujui dulu untuk menimpanya.";
+}
 const reject = new URLSearchParams(location.search).get("reject") === "1";
 
 // dev-only: a small model picker in the title bar to flip through every driver
@@ -118,10 +188,11 @@ let prefs: Prefs = {
   weekly: true,
   undo_keep: 30,
   presets: [
-    { name: "Kerja", driver: "spirit", settings: { ...settings, active_stage: 2 }, buttons },
+    { name: "Kerja", driver: "spirit", rate_hz: 1000, settings: { ...settings, active_stage: 2 }, buttons },
     {
       name: "Gaming",
       driver: "spirit",
+      rate_hz: 1000,
       settings: { ...settings, active_stage: 1, debounce_ms: 4, dpi: [800, 1600, 1600, 3200, 6400, 12000] },
       buttons: buttons.map((b, i) => (i === 4 ? ([0xf0, 1, 1, 0] as Button) : b)),
     },
@@ -163,9 +234,23 @@ let prefs: Prefs = {
 
 const nowS = () => Math.floor(Date.now() / 1000);
 let undo: Snap[] = [
-  { t: nowS() - 3600, driver: "spirit", settings: { ...settings, active_stage: 2 }, buttons },
-  { t: nowS() - 86400, driver: "spirit", settings: { ...settings, rate_idx: 3, debounce_ms: 4 }, buttons },
+  { t: nowS() - 3600, driver: "spirit", rate_hz: 1000, settings: { ...settings, active_stage: 2 }, buttons },
+  { t: nowS() - 86400, driver: "spirit", rate_hz: 500, settings: { ...settings, rate_idx: 3, debounce_ms: 4 }, buttons },
 ];
+// ?try=rates: setups stored on mice with another polling list, and one whose rate Razer no longer offers
+if (tryQ === "rates") {
+  const n = dev.settings!;
+  const on = (name: string, driver: string, rate_idx: number, rate_hz: number) => ({ name, driver, rate_hz, settings: { ...n, rate_idx }, buttons });
+  prefs = { ...prefs, presets: [on("ATK 2000", "atk-3395", 5, 2000), on("Razer 500", "razer", 2, 500), on("Razer 250", "razer", 0, 250), { ...on("Logi deb 99", "logitech", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 99 } }, { ...on("ATK deb 99", "atk-3395", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 99 } }, { ...on("ATK deb 255", "atk-3395", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 255 } }] };
+  undo = prefs.presets.map((p, i) => ({ t: nowS() - i * 600, driver: p.driver, rate_hz: p.rate_hz, settings: p.settings, buttons }));
+  if (new URLSearchParams(location.search).has("slow")) dev = { ...dev, limits: { rates_hz: [125, 250], dpi_ranges: null, debounce_opts: null } };
+}
+// Spirit Pro: history entries belong to an onboard profile
+if (dev.caps?.id === "spirit-pro" && proProfiles.length)
+  undo = [1, 2].map((n) => ({ t: nowS() - n * 600, driver: "spirit-pro", settings: dev.settings!, buttons: dev.buttons!, light: { ...dev.light!, brightness: 3 }, profile: n })).concat(
+    // saved before the app could read this mouse's buttons: no light, the button table is only filler
+    [{ t: nowS() - 90000, driver: "spirit-pro", settings: dev.settings!, buttons: Array(8).fill([0, 0, 0, 0]) } as never],
+  );
 
 function usage() {
   const nowH = Math.floor(Date.now() / 3600_000);
@@ -280,6 +365,9 @@ async function importCursor(name: string, data: string): Promise<CursorImg> {
 
 const handlers: Record<string, (a: any) => unknown> = {
   get_state: () => dev,
+  // ?try=update: an update is downloaded and waiting
+  update_ready: () => (tryQ === "update" ? "0.2.0" : null),
+  update_install: async () => { await wait(800); throw new Error("mock: no installer in the preview"); },
   cursor_state: () => cursors,
   cursor_import: ({ name, data }) => importCursor(name as string, data as string),
   cursor_save: async ({ set }) => {
@@ -304,12 +392,41 @@ const handlers: Record<string, (a: any) => unknown> = {
   cursor_size: async ({ size }) => (await wait(150), (cursors = { ...cursors, size: size as number })),
   supported_mice: () => supported,
   refresh: () => dev,
-  apply_settings: async ({ settings }) => {
+  apply_settings: async ({ settings, base, profile }) => {
+    onProfile(profile);
+    (window as unknown as { mockSent: unknown }).mockSent = { settings, base };
     await wait(400);
     if (reject) throw ((dev = { ...dev, error: "Mouse menolak setting (tes ?reject=1)." }), dev.error);
-    return (dev = { ...dev, settings, error: null }), dev;
+    return (dev = { ...dev, settings: base ? rebaseSettings(settings as Settings, base as Settings, dev.settings!) : settings, error: null }), dev;
   },
-  apply_buttons: async ({ buttons }) => (await wait(300), (dev = { ...dev, buttons }), dev),
+  apply_buttons: async ({ buttons, base, profile, confirmed }) => {
+    (window as unknown as { mockSentB: unknown }).mockSentB = { buttons, base };
+    needsYes("apply_buttons", confirmed);
+    onProfile(profile);
+    await wait(300);
+    if (reject) throw "Mouse menolak tombol (tes ?reject=1).";
+    return (dev = { ...dev, buttons }), dev;
+  },
+  save_to_mouse: async () => {
+    await wait(400);
+    if (reject) throw "Hubungkan mouse dengan kabel untuk menyimpan permanen.";
+    return dev;
+  },
+  apply_light: async ({ light, base, profile }) => {
+    (window as unknown as { mockSentL: unknown }).mockSentL = { light, base };
+    onProfile(profile);
+    await wait(400);
+    if (reject) throw "Mouse menolak lampu (tes ?reject=1).";
+    return (dev = { ...dev, light }), dev;
+  },
+  set_profile: async ({ profile: n, confirmed }) => {
+    if (dev.caps?.profile_may_overwrite && !confirmed) throw "Pindah profil di mouse ini mungkin menimpa setting profil tujuan. Setujui dulu.";
+    await wait(400);
+    if (reject) throw "Mouse menolak pindah profil (tes ?reject=1).";
+    if (dev.profile) proProfiles[dev.profile - 1] = { settings: dev.settings, buttons: dev.buttons, light: dev.light };
+    const p = structuredClone(proProfiles[(n as number) - 1]);
+    return (dev = { ...dev, ...(dev.caps?.profiles_buttons_only ? { buttons: p.buttons } : p), profile: n as number }), dev;
+  },
   export_profile: () => "C:\\Users\\you\\Downloads\\wispmouse-profile-1765700000.json",
   get_prefs: () => prefs,
   set_autostart: ({ enabled }) => (prefs = { ...prefs, autostart: enabled }),
@@ -334,7 +451,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   delete_presets: () => (prefs = { ...prefs, presets: [], rules: [] }),
   preview_popup: () => null, // the real one shows a popup on the desktop
   set_notify: ({ which, enabled }) => (prefs = { ...prefs, [which === "full" ? "notify_full" : "notify_low"]: enabled }),
-  save_preset: ({ name }) => (prefs = { ...prefs, presets: [...prefs.presets.filter((p) => p.name !== name), { name, settings: dev.settings!, buttons: dev.buttons! }] }),
+  save_preset: ({ name }) => (prefs = { ...prefs, presets: [...prefs.presets.filter((p) => p.name !== name), { name, driver: dev.caps?.id, rate_hz: dev.caps?.rates_hz[dev.settings!.rate_idx - 1], settings: dev.settings!, buttons: dev.buttons! }] }),
   delete_preset: ({ name }) => (prefs = { ...prefs, presets: prefs.presets.filter((p) => p.name !== name), rules: prefs.rules.filter((r) => r.preset !== name) }),
   apply_preset: async ({ name }) => {
     await wait(400);
@@ -370,13 +487,15 @@ const handlers: Record<string, (a: any) => unknown> = {
   },
   save_macros: async ({ macros }) => {
     await wait(700);
+    if (reject) throw "Mouse menolak macro (tes ?reject=1).";
     prefs = { ...prefs, macros };
     const defaults: Button[] = [[0x20, 1, 0, 0], [0x20, 2, 0, 0], [0x20, 4, 0, 0], [0x20, 8, 0, 0], [0x20, 16, 0, 0]];
     const filled = (s: number) => (s === 9 ? !!prefs.onboard : !!macros[s]);
     dev = { ...dev, buttons: dev.buttons!.map((b, i) => (b[0] === 0x70 && !filled(b[1]) ? defaults[i] : b)) };
     return dev;
   },
-  bind_macro: async ({ button, slot, mode, count }) => {
+  bind_macro: async ({ button, slot, mode, count, confirmed }) => {
+    needsYes("bind_macro", confirmed);
     await wait(300);
     const b = structuredClone(dev.buttons!);
     b[button] = [0x70, slot, count, mode];
@@ -391,6 +510,11 @@ const handlers: Record<string, (a: any) => unknown> = {
     return dev;
   },
 };
+
+/** Like Rust: an edit made on another onboard profile is refused (null = not checked). */
+function onProfile(p: unknown) {
+  if (p != null && p !== dev.profile) throw "Profil di mouse baru berganti; cek lagi lalu terapkan.";
+}
 
 export async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   const h = handlers[cmd];
@@ -407,4 +531,16 @@ export async function listen<T>(event: string, cb: (e: { payload: T }) => void) 
 (window as unknown as { mockPlug: (on: boolean) => void }).mockPlug = (on: boolean) => {
   dev = { ...dev, connected: on };
   subs.state?.forEach((cb) => cb({ payload: structuredClone(dev) }));
+};
+// preview only: mockState((d) => (d.settings.rate_idx = 2)) = the mouse changed by itself
+(window as unknown as { mockState: (fn: (d: DevState) => void) => void }).mockState = (fn) => {
+  dev = structuredClone(dev);
+  fn(dev);
+  subs.state?.forEach((cb) => cb({ payload: structuredClone(dev) }));
+};
+// preview only: mockProfile(2) simulates the profile button on the mouse; mockProfile(2, true) = before the app noticed
+(window as unknown as { mockProfile: (n: number, quiet?: boolean) => void }).mockProfile = (n, quiet) => {
+  const p = structuredClone(proProfiles[n - 1]);
+  dev = { ...dev, ...(dev.caps?.profiles_buttons_only ? { buttons: p.buttons } : p), profile: n };
+  if (!quiet) subs.state?.forEach((cb) => cb({ payload: structuredClone(dev) }));
 };

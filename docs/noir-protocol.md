@@ -66,7 +66,7 @@ REA (`inspect_artifact`) dipakai untuk inventaris; REA tidak membuka format Inno
   → output report ID 0, 64 byte. Di Wispmouse frame = `t[1..65]` (`Device::write_report(0, frame)`).
 - Baca: `readP()` (input report, data tanpa report ID), batas tunggu 500 ms (`Promise.race(.., 500)`).
   Di Windows report ID 0 ada di depan dan dibuang (`strip`). Balasan diawali `AA <cmd>`.
-- Tidak ada checksum di frame mana pun (dibuat langsung sebagai array konstan).
+- Tidak ada checksum kecuali di potongan macro (`55 0D`); frame lain dibuat langsung sebagai array konstan.
 
 ### Perintah (TERBUKTI; indeks = frame tanpa report ID)
 
@@ -76,9 +76,12 @@ REA (`inspect_artifact`) dipakai untuk inventaris; REA tidak membuka format Inno
 | setMouseConfigData | `55 0F AE 0A 2F 01 01 01 00` + field | (dibaca lalu diabaikan) | kirim, hanya dari bacaan |
 | getBatteryInfo | `55 30 A5 0B 2E 01 01 01` | `AA 30`: [8] level, [9] charge_flag | kirim |
 | getVersionInfo | `55 03` | digit ASCII di [23], [24], [25] → "x.y.z" | kirim |
-| getMouseKeys / setMouseKeys / resetAllMouseKeys | `55 08 A5 0B 2C ..` / `55 09 A5 22 2C ..` | | **tidak** |
+| getMouseKeys | `55 08 A5 0B 2C` | `AA 08`, 6 record di [8..32] | kirim |
+| setMouseKeys | `55 09 A5 22 2C 00 00 00` + 10 record | (tidak dibaca app) | kirim, hanya dari bacaan |
+| resetAllMouseKeys | `55 09 ..` dengan tombol bawaan | | **tidak** |
 | setLightMode | `55 21 00 00 03 .. [10]=mode` | | **tidak** |
-| macro (`sendDeviceData([6,15,4])`, setMacro) | | | **tidak** |
+| setMacro | `55 0D 00 ck len offLo offHi 00 data`, lalu `55 10 A5 22 00 00 00 05` | (tidak dibaca app) | kirim |
+| getMacroData `[6,12,..]`, resetMacroData `[6,15,4]` | format frame lain, tidak dipakai halaman | | **tidak** |
 | event DPI | dari mouse: `AA FA`, [8]=0x10 → stage [9] (1-based), rate [10] | | dibaca |
 | event lampu / status | `AA FA` [8]=0x11; `AA ED` [8] | | diabaikan |
 
@@ -109,9 +112,48 @@ report ID): `light_mode = t[9]` ↔ `w[10] = light_mode` dst.
   hanya ditampilkan untuk 2.4G, kabel menampilkan satu pilihan tetap "1000". DPI dan stage aktif dari halaman DPI.
   LOD, debounce, sleep, motion sync dsb ada di panel `td` (G7 Pro / G3 V2 Pro), **bukan** E1/S1.
 
+### Tombol (TERBUKTI, chunk 515 modul 4827/5608 + halaman detail; ditambah 2026-12-16)
+
+- Record 4 byte `type code1 code2 code3`, urutan kiri, kanan, tengah, back, forward, DPI. Record 7..10 di frame tulis
+  selalu `21 38 01 00`, `21 38 FF 00`, `21 AA 00 00`, `21 61 00 00`.
+- Saat membaca, type 0 atau 255 = record kosong: app memakai tombol bawaan (`20 01`, `20 02`, `20 04`, `20 08`, `20 10`,
+  `21 55`). Wispmouse sama, tetapi tabel yang seluruhnya 0 ditolak.
+- Klik kiri dikunci app (`leftBtnNoChange`). `keysLayout` E1 berisi 5 tombol (tanpa tombol DPI), S1 berisi 6. Di
+  Wispmouse tombol DPI E1 ditolak dengan pesan.
+- Nilai: klik `20 bit`, scroll `21 38 01` / `21 38 FF`, stage DPI `21 55` (nama lain `F0 01 03`), DPI + `F0 01 01`, DPI −
+  `F0 01 02`, media dan browser `30 usageLo usageHi`, keyboard `10 mods usage 00` (Ctrl 1, Shift 2, Alt 4, Win 8),
+  nonaktif `20 00 00 00`. Kode Wispmouse untuk nonaktif (`00 00 00 00`) diterjemahkan driver, karena type 0 di mouse ini
+  berarti kosong.
+- PrintScreen, Menu dan F13..F24 tidak ada di daftar tombol app, jadi ditolak.
+
+### Macro (TERBUKTI, setMacro)
+
+- Tombol macro `70 slot 00 type`: 0 sekali, 2 selama ditahan, 3 sampai tombol lain ditekan (mode 4 Wispmouse).
+  Type 4 (sampai tombol yang sama) hanya tampil untuk firmware ≥ 2.0.0 (`hasMacroType4`); firmware E1/S1 terbaru yang
+  dikenal app 1.5.0, jadi mode itu tidak ditawarkan.
+- Isi memori: 32 offset u16 LE (64 byte), `00 00 80 00` (macro kosong, offset 64), lalu event mulai 68:
+  `jedaLo jedaHi jenis|turun<<6|terakhir<<7 kode`. Jenis 1 modifier (kode = bit `1 << (usage & 15)`), 2 tombol, 3 mouse
+  (1 kiri, 2 kanan, 4 tengah, 8 back, 16 forward). Jeda 0 ditulis 2; halaman membatasi jeda 1..16000 ms.
+- Dikirim per 56 byte, `ck` = jumlah byte dari `len`, lalu commit. Tiap frame menunggu balasan paling lama 500 ms dan
+  lanjut walau tidak dijawab (sama dengan `readP`).
+- App membolehkan 32 macro tanpa batas event. Wispmouse: 10 macro, 200 event per macro, total 2048 byte (495 event),
+  karena offset app `2048*t + ..` menunjukkan satu bank 2048 byte. Batas firmware sendiri tidak diketahui.
+  Perhitungan: 64 (offset) + 4 (macro kosong) + 495 × 4 = 2048. Web resmi tidak memeriksa ukuran apa pun: daftar 32
+  macro tanpa batas event dikirim utuh dengan offset u16 (`56*e`), jadi yang bisa dikirimnya jauh lebih besar dan batas
+  Wispmouse selalu lebih ketat. Ini tidak membuktikan kapasitas firmware; bank 2048 byte tetap kesimpulan.
+- Tidak ada baca memori macro yang terbukti: menyimpan macro mengganti semuanya, tanpa cadangan dan tanpa baca balik.
+
+### Yang tidak ada untuk E1/S1 di app resmi
+
+Lampu (`setLightMode` tidak pernah dipanggil halaman), LOD, debounce, sleep, profil onboard (profil app hanya disimpan
+di browser dan dikirim ulang sebagai setting + tombol).
+
 ### Yang dikirim Wispmouse (whitelist `allowed()`)
 
-- Tiga frame baca persis: settings, battery, version.
+- Empat frame baca persis: settings, tombol, battery, version.
+- Tombol: header dan empat record konstan persis; enam record harus sama dengan tabel yang baru dibaca, kecuali tombol
+  yang boleh diubah, dan hanya ke pilihan app (`buttons_write_ok`).
+- Macro: potongan kelipatan 56 di dalam 2048 byte dengan check byte benar, dan commit persis.
 - Tulis: header persis `55 0F AE 0A 2F 01 01 01 00`; rate 1..4; jumlah stage 1..6; stage aktif 1..jumlah; DPI stage
   aktif 50..50000 (`validateDpiValue`, yang juga ditulis balik app apa adanya); scroll 0/1; byte 25..47 dan 55..63 nol.
 - Sebelum tulis: frame harus sama dengan frame "tanpa perubahan" dari bacaan terakhir, kecuali rate, stage aktif,
@@ -127,7 +169,9 @@ report ID): `light_mode = t[9]` ↔ `w[10] = light_mode` dst.
   dulu tiap putaran connect: `scan` memakai satu listing path (`hid::present_ids`); tanpa apa pun di A8A4/A8A5 tidak
   ada device yang dibuka/di-query. Perangkat lain di A8A4/A8A5 hanya dibuka query-only untuk nama produk; frame hanya
   ke path bernama "NOIR E1"/"NOIR S1".
-- `read_all`: battery → setting → versi (urutan app). Kabel: `State.limits.rates_hz` = hanya rate tersimpan.
+- `apply_buttons`: baca setting dan tombol → cadangan ke `mouse-backup/noir-yjx-profilx-<waktu>.json` (sekali per koneksi,
+  gagal = tidak menulis) → tulis → 100 ms → baca balik; tidak cocok = tabel lama ditulis balik.
+- `read_all`: battery → setting → versi → tombol. Kabel: `State.limits.rates_hz` = hanya rate tersimpan.
 - `apply_settings`: **selalu** bacaan baru di apply itu (lampu dsb. bisa berubah di mouse tanpa event yang dipakai,
   dan seluruh frame ditulis balik) → `check_settings` → `patch` (hanya field yang berbeda) → whitelist + cocok
   dengan bacaan → tulis → 100 ms → baca ulang, bandingkan.

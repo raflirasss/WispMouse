@@ -12,6 +12,7 @@
       <div class="titlebar">
         <span class="brand"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 11c2-4 5 1 7-3s3-4 3-4" /><path d="M2 13.5c3-2 5 .5 8-1" opacity="0.5" /></svg>Wispmouse</span>
         <span class="msg" id="msg"></span>
+        <button class="upd" id="upd" hidden title="Versi baru Wispmouse sudah diunduh. Klik untuk restart dan memasangnya.">Update</button>
       </div>
       <div class="winctl">
         <button id="wc-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></button>
@@ -47,21 +48,27 @@
       <button data-tab="presets">Preset &amp; aplikasi</button>
       <button data-tab="autoclick">Autoclicker <i class="dot-on" id="ac-dot" hidden></i></button>
       <button data-tab="macro" data-cap="macros">Macro</button>
+      <button data-tab="light" data-cap="lighting">Lampu</button>
       <button data-tab="battery" data-cap="battery">Baterai</button>
       <button data-tab="stats">Statistik &amp; tes</button>
       <button data-tab="cursor">Kursor</button>
-      <button data-tab="settings">Pengaturan</button>
-      <button data-tab="devices">Perangkat didukung</button>
+      <!-- always at the right end, whatever tabs the mouse has -->
+      <button data-tab="settings" class="gear" title="Pengaturan" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.91-1.15l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.88 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" /></svg></button>
     </nav>
 
     <main id="main">
       <div class="page" data-page="mouse">
         <section class="panel dpi">
-          <h2><span id="dpi-title">Stage DPI</span> <small id="dpi-hint">klik nomor untuk menjadikan aktif</small></h2>
+          <h2><span id="dpi-title">Stage DPI</span> <small id="dpi-hint">klik nomor untuk menjadikan aktif</small><span class="stage-count" id="stage-count" hidden><button type="button" id="stage-less" aria-label="Kurangi stage">−</button><output id="stage-n"></output><button type="button" id="stage-more" aria-label="Tambah stage">+</button></span></h2>
+          <p class="hint" id="volatile-note" hidden>Di mouse ini setting mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           <ol id="stages"></ol>
         </section>
 
         <section class="panel side">
+          <div class="field" data-cap="profiles">
+            <h2>Profil onboard<small data-hint="profile">tersimpan di mouse; tiap profil punya setting, tombol, dan lampu sendiri</small> <output id="profile-out"></output></h2>
+            <div class="seg" id="profile"></div>
+          </div>
           <div class="field" data-cap="rates">
             <h2>Polling rate<small>seberapa sering mouse melapor ke PC; makin tinggi makin responsif tapi lebih boros baterai</small></h2>
             <div class="seg" id="rate"></div>
@@ -86,26 +93,22 @@
             <h2>Tombol <small>arahkan kursor ke baris atau gambar</small></h2>
             <div class="btnmap">
               <!-- own drawing of the Spirit seen from above (not the product photo) -->
-              <svg id="mouse-svg" viewBox="0 0 132 214" role="img" aria-label="Tombol mouse Spirit dari atas">
+              <svg id="mouse-svg" viewBox="0 0 132 214" role="img" aria-label="Tombol mouse dari atas">
                 <path class="body" d="M72 6C42 6 34 20 32 50L30 120C28 172 42 206 72 206C102 206 116 172 114 120L112 50C110 20 102 6 72 6Z" />
-                <path class="part locked-part" data-slot="0" d="M70 8C46 9 36 20 34 48L33 72L70 80Z" />
-                <path class="part" data-slot="1" d="M74 8C98 9 108 20 110 48L111 72L74 80Z" />
-                <rect class="part locked-part" data-slot="5" x="68" y="11" width="8" height="3" rx="1.5" />
-                <rect class="part" data-slot="2" x="66" y="20" width="12" height="27" rx="6" />
+                <path class="part locked-part" data-part="left" d="M70 8C46 9 36 20 34 48L33 72L70 80Z" />
+                <path class="part" data-part="right" d="M74 8C98 9 108 20 110 48L111 72L74 80Z" />
+                <rect class="part locked-part" data-part="dpi" x="68" y="11" width="8" height="3" rx="1.5" />
+                <rect class="part" data-part="middle" x="66" y="20" width="12" height="27" rx="6" />
                 <line class="seam" x1="72" y1="47" x2="72" y2="80" />
-                <rect class="part" data-slot="4" x="25" y="74" width="7" height="19" rx="3" />
-                <rect class="part" data-slot="3" x="25" y="96" width="7" height="19" rx="3" />
-                <g class="tags">
-                  <g data-slot="1"><circle cx="96" cy="44" r="7" /><text x="96" y="47.5">1</text></g>
-                  <g data-slot="2"><circle cx="72" cy="60" r="7" /><text x="72" y="63.5">2</text></g>
-                  <g data-slot="4"><circle cx="11" cy="83" r="7" /><text x="11" y="86.5">3</text></g>
-                  <g data-slot="3"><circle cx="11" cy="106" r="7" /><text x="11" y="109.5">4</text></g>
-                </g>
-                <text class="cap" x="72" y="150">SPIRIT</text>
+                <rect class="part" data-part="front" x="25" y="74" width="7" height="19" rx="3" />
+                <rect class="part" data-part="back" x="25" y="96" width="7" height="19" rx="3" />
+                <g class="tags" id="mouse-tags"></g>
+                <text class="cap" id="mouse-cap" x="72" y="150" data-no-tr></text>
               </svg>
               <div>
                 <ul id="buttons"></ul>
                 <p class="locked" id="locked"></p>
+                <p class="locked" id="pc-note" hidden>Berlaku selama Wispmouse berjalan</p>
               </div>
             </div>
           </div>
@@ -250,6 +253,7 @@
           <h2>Slot macro <small>disimpan di mouse</small></h2>
           <ul id="mc-list"></ul>
           <p class="hint" id="mc-ac-slot"></p>
+          <p class="hint" id="mc-note" hidden></p>
         </aside>
         <section class="mc-edit">
           <div class="mc-head">
@@ -274,12 +278,13 @@
           <ol id="mc-events" class="mc-events"></ol>
           <div class="mc-bind">
             <span class="lbl">Pasang ke tombol</span>
-            <select id="mc-button"><option value="1">Kanan</option><option value="2">Tengah</option><option value="4" selected>Samping depan</option><option value="3">Samping belakang</option></select>
+            <select id="mc-button"></select>
             <select id="mc-mode">
               <option value="c1">Putar sekali per tekan</option>
               <option value="cn">Putar beberapa kali</option>
               <option value="2">Ulang selama ditahan</option>
               <option value="3">Toggle: tekan mulai, tekan lagi berhenti</option>
+              <option value="4" hidden disabled>Ulang sampai tombol lain ditekan</option>
             </select>
             <input type="number" id="mc-times" class="num-in" min="2" max="255" value="3" title="berapa kali" />
             <button id="mc-bind">Pasang</button>
@@ -288,6 +293,37 @@
             <span class="hint" id="mc-dirty"></span>
             <label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="mc-revert" class="ghost">Batalkan perubahan</button>
             <button id="mc-save" class="primary">Simpan semua ke mouse</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="light" hidden>
+        <section class="panel lt-left" id="lt-left">
+          <h2 id="lt-h-plain" hidden>Warna lampu</h2>
+          <h2 id="lt-h-stage">Warna per stage DPI <small>tekan tombol DPI di mouse, lampunya ganti ke warna stage itu</small></h2>
+          <ul id="lt-stages"></ul>
+        </section>
+        <section class="panel lt-right">
+          <h2><span id="lt-h-effect">Efek</span> <output id="lt-mode-out"></output></h2>
+          <div class="lt-preview" id="lt-preview">
+            <svg viewBox="0 0 120 170" aria-hidden="true">
+              <ellipse class="lt-under" cx="60" cy="158" rx="38" ry="7" />
+              <path class="lt-body" d="M60 8C36 8 28 22 27 46L25 100C24 138 36 160 60 160C84 160 96 138 95 100L93 46C92 22 84 8 60 8Z" />
+              <path class="lt-split" d="M60 8V66M27 62Q60 74 93 62" />
+              <rect class="lt-glow" x="54" y="22" width="12" height="26" rx="6" />
+              <circle class="lt-glow" cx="60" cy="122" r="5" />
+            </svg>
+            <span class="lt-caption" id="lt-caption"></span>
+          </div>
+          <div class="lt-modes" id="lt-mode"></div>
+          <ul class="opts lt-opts">
+            <li id="lt-bright-row"><label for="lt-bright">Kecerahan</label><span class="inline"><input type="range" id="lt-bright" step="1" /><output id="lt-bright-out"></output></span></li>
+            <li id="lt-speed-row"><label for="lt-speed">Kecepatan efek<small>tidak berlaku untuk warna statis</small></label><span class="inline"><input type="range" id="lt-speed" step="1" /><output id="lt-speed-out"></output></span></li>
+          </ul>
+          <div class="ac-actions">
+            <span class="hint" id="lt-dirty"></span>
+            <label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="lt-revert" class="ghost">Batalkan perubahan</button>
+            <button id="lt-save" class="primary">Simpan ke mouse</button>
           </div>
         </section>
       </div>
@@ -382,6 +418,7 @@
               <span class="inline"><button id="app-export">Ekspor</button><button id="app-import">Impor</button><input type="file" id="app-import-file" accept=".json,application/json" hidden /></span>
             </li>
             <li><label>Tur singkat<small>4 langkah: status mouse, pengaturan, tray, dan notifikasi</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
+            <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
           </ul>
         </section>
         <section class="panel s-ui">
@@ -471,6 +508,7 @@
       </div>
       <div class="page" data-page="devices" hidden>
         <section class="panel">
+          <button data-tab="settings" class="sd-back"><i>←</i> Pengaturan</button>
           <h2>Perangkat didukung <small id="sd-count"></small></h2>
           <div class="sd-filter" id="sd-filter"></div>
           <div id="sd-list"></div>
@@ -494,6 +532,7 @@
       <label class="chk auto-apply" title="Setiap perubahan langsung dikirim ke mouse setelah jeda singkat"><input type="checkbox" id="auto-apply" /> Terapkan otomatis</label>
       <div class="actions">
         <button id="to-reset" class="reset-link" data-cap="reset" aria-label="Reset ke bawaan: buka Danger zone di Pengaturan">Reset ke bawaan<span class="go">Ke Pengaturan<i>→</i></span></button>
+        <button id="save-perm" hidden title="Simpan setting yang sekarang ada di mouse supaya tetap ada setelah mouse dimatikan">Simpan permanen <i class="beta">beta</i></button>
         <button id="import">Impor</button>
         <button id="export">Ekspor</button>
         <button id="undo" disabled title="Kembalikan setting sebelum perubahan terakhir">↶ Urungkan</button>

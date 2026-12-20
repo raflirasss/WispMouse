@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{Button, Settings};
+use crate::protocol::{Button, Light, Settings};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
@@ -24,6 +24,15 @@ pub struct Preset {
     /// Caps id of the mouse it was saved on ("" = saved by the old Spirit-only app).
     #[serde(default)]
     pub driver: String,
+    /// DPI light, when the mouse has one (only put back on the same model).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<Light>,
+    /// `buttons` is what the app knew of that mouse, not a stand-in (missing in old files, see `driver::loaded_buttons`).
+    #[serde(default)]
+    pub own_buttons: bool,
+    /// `settings.rate_idx` in Hz (missing in old files, see `driver::loaded_rate`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_hz: Option<u16>,
 }
 
 /// While `exe` is the foreground app, `preset` is applied.
@@ -88,6 +97,13 @@ pub struct Prefs {
     pub rule_restore: Option<(Settings, [Button; 8])>,
     /// Caps id of the mouse `rule_restore` was read from ("" = the old Spirit-only app).
     pub rule_restore_driver: String,
+    /// Its DPI light, and the onboard profile it belongs to.
+    pub rule_restore_light: Option<Light>,
+    pub rule_restore_profile: Option<u8>,
+    /// As `Preset::own_buttons`.
+    pub rule_restore_own: bool,
+    /// As `Preset::rate_hz`.
+    pub rule_restore_hz: Option<u16>,
     /// Evening reminder to charge when the battery is low.
     pub remind: bool,
     /// Reminder time, minutes since midnight.
@@ -100,6 +116,57 @@ pub struct Prefs {
     pub onboard: Option<Onboard>,
     /// Macros last saved to the mouse, slots 1..9 (the mouse can't be read back, so this is the only copy).
     pub macros: Vec<Option<Macro>>,
+    /// The same for other mice, by caps id (`macros` is the Spirit's).
+    pub macros_by: std::collections::BTreeMap<String, Vec<Option<Macro>>>,
+    /// Macro slots the user agreed to overwrite, by caps id: for mice whose old macros cannot be read (`macro_readable`).
+    pub macro_slots_ok: std::collections::BTreeMap<String, Vec<u8>>,
+}
+
+impl Prefs {
+    /// Brings setups read from a file up to date: stand-in buttons, and the polling index of a list that changed since.
+    pub fn update_loaded(&mut self) {
+        for p in &mut self.presets {
+            p.buttons = crate::driver::loaded_buttons(&p.driver, p.own_buttons, p.buttons);
+            p.settings.debounce_ms = crate::driver::loaded_debounce(&p.driver, p.own_buttons, p.settings.debounce_ms);
+            (p.settings.rate_idx, p.rate_hz) = crate::driver::loaded_rate(&p.driver, p.settings.rate_idx, p.rate_hz);
+        }
+        if let Some((s, b)) = &mut self.rule_restore {
+            s.debounce_ms = crate::driver::loaded_debounce(&self.rule_restore_driver, self.rule_restore_own, s.debounce_ms);
+            (s.rate_idx, self.rule_restore_hz) = crate::driver::loaded_rate(&self.rule_restore_driver, s.rate_idx, self.rule_restore_hz);
+            *b = crate::driver::loaded_buttons(&self.rule_restore_driver, self.rule_restore_own, *b);
+        }
+    }
+
+    /// Macros saved to the mouse with caps id `driver` ("" = no mouse yet: the Spirit's).
+    pub fn macros_of(&self, driver: &str) -> &[Option<Macro>] {
+        if driver.is_empty() || driver == "spirit" {
+            &self.macros
+        } else {
+            self.macros_by.get(driver).map_or(&[], |v| v.as_slice())
+        }
+    }
+    /// Macro slots of `driver` Wispmouse may write without asking. The Spirit's are all its own: that mouse was always
+    /// used this way, before there was a question.
+    pub fn slots_ok(&self, driver: &str) -> Vec<u8> {
+        if driver.is_empty() || driver == "spirit" {
+            (0..crate::protocol::MACRO_SLOTS as u8).collect()
+        } else {
+            self.macro_slots_ok.get(driver).cloned().unwrap_or_default()
+        }
+    }
+    pub fn approve_slots(&mut self, driver: &str, slots: &[u8]) {
+        let v = self.macro_slots_ok.entry(driver.into()).or_default();
+        v.extend(slots);
+        v.sort_unstable();
+        v.dedup();
+    }
+    pub fn set_macros(&mut self, driver: &str, macros: Vec<Option<Macro>>) {
+        if driver.is_empty() || driver == "spirit" {
+            self.macros = macros;
+        } else {
+            self.macros_by.insert(driver.into(), macros);
+        }
+    }
 }
 
 /// A user macro in one onboard slot.
@@ -151,12 +218,18 @@ impl Default for Prefs {
             saver_restore: None,
             rule_restore: None,
             rule_restore_driver: String::new(),
+            rule_restore_light: None,
+            rule_restore_profile: None,
+            rule_restore_own: false,
+            rule_restore_hz: None,
             remind: true,
             remind_at: 21 * 60,
             stats: true,
             autoclick: Default::default(),
             onboard: None,
             macros: Vec::new(),
+            macros_by: Default::default(),
+            macro_slots_ok: Default::default(),
         }
     }
 }
@@ -168,7 +241,7 @@ pub struct Store {
 
 impl Store {
     pub fn load(path: PathBuf) -> Self {
-        let prefs = match std::fs::read_to_string(&path) {
+        let mut prefs: Prefs = match std::fs::read_to_string(&path) {
             Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
                 // keep the unreadable file (presets, rules, the only copy of the macros) before
                 // the next save overwrites it with defaults
@@ -179,6 +252,7 @@ impl Store {
             }),
             Err(_) => Prefs::default(),
         };
+        prefs.update_loaded();
         Store { path, inner: Mutex::new(prefs) }
     }
 
@@ -239,5 +313,75 @@ mod tests {
         let p: Prefs = serde_json::from_value(old).unwrap();
         assert_eq!((p.presets[0].driver.as_str(), p.rule_restore_driver.as_str()), ("", ""));
         assert!(p.rule_restore.is_some());
+    }
+
+    /// Old presets of a mouse whose buttons could not be read then: the stock layout in them is not written now.
+    /// Razer's list was 125/250/500/1000 and is 125/500/1000/2000/4000 now: a preset keeps its Hz, not its index.
+    #[test]
+    fn polling_survives_a_changed_rate_list() {
+        let (d, b) = (crate::protocol::DEFAULT_SETTINGS, crate::protocol::DEFAULT_BUTTONS);
+        let p = |driver: &str, idx: u8, hz: Option<u16>| {
+            let mut v = serde_json::json!({ "name": "p", "settings": Settings { rate_idx: idx, ..d.clone() }, "buttons": b, "driver": driver });
+            if let Some(hz) = hz {
+                v["rate_hz"] = hz.into();
+            }
+            v
+        };
+        let f = serde_json::json!({ "presets": [
+            p("razer", 1, None), p("razer", 2, None), p("razer", 3, None), p("razer", 4, None), p("razer", 0, None), // old files
+            p("razer", 4, Some(2000)), p("razer", 2, Some(1000)), // the Hz counts
+            p("spirit", 3, None), p("", 4, None), p("atk-3395", 4, None), p("gone", 2, None),
+        ], "rule_restore": [Settings { rate_idx: 4, ..d.clone() }, b], "rule_restore_driver": "razer" });
+        let mut x: Prefs = serde_json::from_value(f).unwrap();
+        x.update_loaded();
+        let got = |x: &Prefs| x.presets.iter().map(|p| (p.settings.rate_idx, p.rate_hz)).collect::<Vec<_>>();
+        // 250 Hz is gone: 0 = keep what the mouse has
+        let want = vec![
+            (1, Some(125)), (0, Some(250)), (2, Some(500)), (3, Some(1000)), (0, None),
+            (4, Some(2000)), (3, Some(1000)),
+            (3, Some(500)), (4, Some(1000)), (4, Some(1000)), (2, None),
+        ];
+        assert_eq!(got(&x), want);
+        assert_eq!((x.rule_restore.as_ref().unwrap().0.rate_idx, x.rule_restore_hz), (3, Some(1000)));
+        // saved and loaded again: nothing moves a second time
+        let mut y: Prefs = serde_json::from_value(serde_json::to_value(&x).unwrap()).unwrap();
+        y.update_loaded();
+        assert_eq!((got(&y), y.rule_restore_hz), (want, Some(1000)));
+    }
+
+    /// Noir M1 files from before its debounce was read hold 0 as a stand-in.
+    #[test]
+    fn old_noir_m1_debounce_is_not_written() {
+        let s = Settings { debounce_ms: 0, ..crate::protocol::DEFAULT_SETTINGS };
+        let b = crate::protocol::DEFAULT_BUTTONS;
+        let p = |driver: &str, own: bool| serde_json::json!({ "name": "p", "settings": s, "buttons": b, "driver": driver, "own_buttons": own });
+        let f = serde_json::json!({ "presets": [p("noir-m1nex", false), p("noir-m1lite", false), p("noir-m1nex", true), p("atk-3395", false)],
+                                    "rule_restore": [s, b], "rule_restore_driver": "noir-m1lite" });
+        let mut x: Prefs = serde_json::from_value(f).unwrap();
+        x.update_loaded();
+        x.update_loaded();
+        let got: Vec<_> = x.presets.iter().map(|p| p.settings.debounce_ms).collect();
+        assert_eq!(got, [255, 255, 0, 0]);
+        assert_eq!(x.rule_restore.unwrap().0.debounce_ms, 255);
+    }
+
+    #[test]
+    fn old_stand_in_buttons_are_dropped() {
+        use crate::driver::UNKNOWN_BUTTON;
+        let (s, b) = (crate::protocol::DEFAULT_SETTINGS, crate::protocol::DEFAULT_BUTTONS);
+        let p = |driver: &str, own: Option<bool>| {
+            let mut v = serde_json::json!({ "name": driver, "settings": s, "buttons": b, "driver": driver });
+            if let Some(o) = own {
+                v["own_buttons"] = o.into();
+            }
+            v
+        };
+        let f = serde_json::json!({ "presets": [p("", None), p("spirit", None), p("iris-v2", None), p("iris-v2", Some(true))],
+                                    "rule_restore": [s, b], "rule_restore_driver": "iris-v2" });
+        let mut x: Prefs = serde_json::from_value(f).unwrap();
+        x.update_loaded();
+        let got: Vec<_> = x.presets.iter().map(|p| p.buttons).collect();
+        assert_eq!(got, [b, b, [UNKNOWN_BUTTON; 8], b]);
+        assert_eq!(x.rule_restore.unwrap().1, [UNKNOWN_BUTTON; 8]);
     }
 }

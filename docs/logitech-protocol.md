@@ -97,7 +97,8 @@ Detail yang dipakai kode:
   `0x0000` = akhir; satu nilai bisa terbelah di dua balasan (contoh resmi). Payload balasan getSensorDpiRanges:
   `sensorIdx, direction, reqIdx, ranges(13 byte)`. setSensorDpiParameters: `sensorIdx, dpiX(2), dpiY(2), lod`;
   dpiY wajib 0 kalau Y tidak didukung (flags bit0 dari getSensorCapabilities); hanya berlaku di **host mode**,
-  error NOT_ALLOWED (5) kalau device sedang di mode onboard profile. Driver menulis lod yang sama dengan yang dibaca.
+  error NOT_ALLOWED (5) kalau device sedang di mode onboard profile. lod: 0 tidak didukung, 1 LOW, 2 MEDIUM, 3 HIGH
+  (dokumen S7); dipilih user kalau flags bit1 (lodSupported) menyala, selain itu ditulis balik seperti dibaca.
 - 0x8060 "This function can be called only in host mode". 0x8061: code 0=125 Hz, 1=250, 2=500, 3=1 k, 4=2 k, 5=4 k,
   6=8 k; connType 0 kabel, 1 Lightspeed; "values can be lost after power cycle" (tidak permanen).
 
@@ -115,8 +116,11 @@ set 1 ms 0x8060 (S8)         10 01 <fi> 2A 01 00 00
 
 ## Yang TIDAK dikirim (whitelist menolaknya)
 
-- getFeature untuk fitur selain 0x0005/0x1000/0x1004/0x2201/0x2202/0x8060/0x8061, jadi DFU (0x00C0..0x00D0), onboard profiles (0x8100),
-  pairing (register receiver 0xB2), reset, kalibrasi DPI, LED DPI tidak pernah bisa disentuh.
+- getFeature untuk fitur di luar `FEATURES` (tabel di atas + 0x1B04, 0x2110, 0x2111, 0x2121, 0x2230, 0x8100, 0x19B0), jadi DFU
+  (0x00C0..0x00D0), pindah host (0x1814), pairing (register receiver 0xB2), reset, kalibrasi DPI, LED DPI tidak pernah
+  bisa disentuh.
+- 0x8100 hanya fn 1 (mode) dan fn 2 (baca mode). Fungsi yang menyentuh memori profil (fn 5..9) dan ganti profil (fn 3) ditolak.
+- 0x1B04: tombol kiri (80) dan kanan (81) tidak pernah diubah; hanya remap native, tanpa divert; fn 4 ke atas ditolak.
 - Register HID++ 1.0 receiver: tidak ada akses sama sekali (tidak perlu untuk v1).
 - 0x2201 GetSensorCount (fn 0), SetSensorDPI bentuk 4 byte (dengan `dpiLevel`), 0x1004 fn 0 / fn 2, dan seluruh 0x1001:
   tidak dikirim (lihat di bawah).
@@ -181,7 +185,95 @@ sudah dipakai. Tidak ada fitur polling lain yang ditemukan.
 ## Pemetaan ke model Wispmouse
 
 - DPI aktif = 1 stage (`dpi_count 1`, `active_stage 1`, `dpi[0]`), stage lain 0.
-- `rate_idx` = code 0x8061 + 1 untuk `[125, 250, 500, 1000, 2000, 4000, 8000]`; 0 = tidak diketahui. Rate yang tidak ada di
+- `rate_idx` = code 0x8061 + 1 untuk `[125, 250, 500, 1000, 2000, 4000]` (8000 Hz tidak ditawarkan, aturan proyek); 0 = tidak diketahui. Rate yang tidak ada di
   daftar device ditolak sebelum dikirim.
 - `Firmware.model` = nama dari 0x0005, `max_dpi` = nilai tertinggi rentang 0x2202 (atau daftar 0x2201).
-- Tombol, macro, autoclick onboard, reset: tidak ada. `verified: false` sampai dites di mouse Logitech asli.
+- Caps dibuat per mouse dari jawaban mouse itu sendiri (`Can` → `caps_for`): arah scroll, tombol, dan tiap extra hanya
+  muncul kalau fiturnya dilaporkan. Semua mouse tetap ber-id `logitech`, jadi extra dari preset mouse Logitech lain
+  yang tidak ada di mouse ini dilewati, bukan error.
+- Macro, autoclick onboard, lampu, profil onboard, reset: tidak ada. `verified: false` sampai dites di mouse Logitech asli.
+
+## Putaran 3 (2026-12-16): fitur Options+ yang disimpan di mouse
+
+Sumber: S10 (unduhan yang sama, sha256 `d26fb48f5ea0c219d3657fa51c7e9ec0f24d0562f61a4eed4b6159acb0540b8e`), statis saja.
+Alamat di `logioptionsplus_agent.exe`. Belum ada satu byte pun dikirim ke mouse Logitech asli.
+
+### Frame yang dipakai driver [TERBUKTI S10]
+
+| Fitur | Baca | Tulis | Nilai |
+|---|---|---|---|
+| 0x2110 SmartShift | fn 0 → `[mode, autoDisengage]` (0x140BCB040) | fn 1 `[mode, autoDisengage]` (0x140BCB170, penulis setting 0x1411761E0) | mode 1 = bebas (freespin), 2 = bergerigi (ratchet) |
+| 0x2111 SmartShift + kekuatan | fn 0 → `[bit0 kekuatan bisa diatur, default autoDisengage, default kekuatan, maks]` (0x140BCB6E0); fn 1 → `[mode, autoDisengage, kekuatan]` (0x140BCB850) | fn 2, 3 byte yang sama (0x140BCB990, penulis 0x141190120) | kekuatan 1..100 |
+| 0x2121 HiRes wheel | fn 0 → `[pengali, flags, ratchet/putaran, diameter]`, flags bit0 priority, bit1 rate, bit2 ratchet switch, **bit3 bisa dibalik**, bit4 analytics (0x140BCD0F0 + log 0x141169660); fn 1 → `[bit0 diverted, bit1 hi-res, bit2 terbalik, bit3 analytics; priority; rate]` | fn 2, 3 byte yang sama | "Natural" = terbalik 1 (0x141226340 → 0x14116B710 → 0x14116AE30) |
+| 0x2230 Angle snapping | fn 0 → `[1 = nyala]` (0x140BD7810) | fn 1 `[0/1]` (0x140BD7950) | |
+| 0x8100 mode profil | fn 2 → `[mode]` | fn 1 `[mode]` | 1 = onboard, 2 = host |
+| 0x19B0 Haptic | fn 0 (`[2] == 1` → daftar level 25/50/75/100); fn 1 → `[bit0 nyala, bit1 hemat daya; level]` | fn 2, 2 byte yang sama (`_apply_haptic_config` 0x1412BC7B0) | |
+| 0x1B04 Special keys | fn 0 jumlah; fn 1 (idx) → `[cid u16, task u16, flags, posisi, grup, gmask, flags2 bit0 = raw XY]`; fn 2 (cid) → `[cid u16, flags bit0 = diverted, remap u16, flags2]` | fn 3 `[cid u16, 0x02 (+0x20 kalau raw XY), target u16, 0x08]` (`_remap` 0x1411BCA60) | kembali ke fungsi asli = target cid itu sendiri (`_undivert` 0x1411BD490) |
+
+- SmartShift: 0xFF = mati. Sensitivitas Options+ 0..100 % → `speed = round(persen * -46 / 100) + 50`, jadi 0 % = 50 dan
+  100 % = 4. Wispmouse menawarkan ke-47 nilai itu dengan label persennya (test `smartshift_percent`).
+- CID bernama di Options+ (0x14123A220): 80 Left, 81 Right, 82 Wheel, 83 Back, 86 Forward, 195 Thumb, 196 Top, 253 Change
+  pointer speed. Wispmouse mengubah slot tengah/back/forward saja, dengan lima target 80, 81, 82, 83, 86.
+- **[DUGAAN, hanya mempersempit]** grup/gmask: tombol hanya ditawari target yang bit grupnya (`1 << (grup - 1)`) ada di gmask
+  tombol itu. Belum terlihat Options+ memeriksa ini; kalau tafsirnya salah, pilihan yang muncul kurang atau ditolak mouse,
+  dan read-back menangkapnya.
+- Semua tulisan = baca dulu, ubah satu field, tulis, baca balik. Nilai yang tidak dikenal tampil "?" dan tidak ditulis.
+- `fresh_settings` membaca mouse tepat sebelum perubahan dari jendela/tray; `device::rebase` mengambil field yang tidak disentuh
+  user dari bacaan itu, dan `apply_settings` memakai bacaan yang sama (maks. 1 s) sebagai pembanding, jadi field itu tidak
+  ditulis. Preset/riwayat (tanpa bacaan segar) menulis semua nilainya. Tombol: `key_plan` dibandingkan dengan yang tampil.
+- Setelah mouse tidur atau link berubah (balasan hilang, notifikasi 0x40/0x41): setting dan tombol dibaca ulang SEKALI di tick
+  baterai berikutnya (`refresh_model`, atau ping untuk mouse tanpa fitur baterai), event `Reread`, tanpa tulisan.
+- Arah scroll yang gagal dibaca = tidak diketahui: `scroll_reverse` hilang dari caps sampai terbaca lagi dan tidak ditulis;
+  `Settings` memakai arah terakhir yang terbaca di sambungan ini.
+- `read_all` berhenti setelah satu permintaan tanpa balasan yang diikuti ping tanpa balasan (mouse tidur); State lama
+  dipertahankan. Kalau ping dijawab, hanya permintaan itu yang dilewati.
+- Mode host ditulis sebelum DPI/LOD/polling, mode onboard paling akhir.
+- Tombol: isi asli dicadangkan ke `mouse-backup/logitech-tombol-*.json` sebelum tulisan pertama; kalau gagal, semua tombol
+  di rencana itu dikembalikan. Tombol yang sedang di-divert (dipegang Options+/G HUB) tampil "?" dan tidak ditulis.
+- Setting yang hilang: hanya polling 0x8061 yang terdokumentasi ("can be lost after power cycle or right after leaving the
+  host mode", S8), jadi pindah ke mode onboard juga bisa menghapusnya. **[DUGAAN]** untuk remap, SmartShift, arah scroll,
+  haptic, DPI, LOD, dan angle snapping: belum ada bukti hilang atau tersimpan. **[DUGAAN]** Options+ menulis ulang settingnya
+  saat mouse tersambung: tidak ada alamat kode yang dicatat, jangan jadi dasar rancangan. Perlu tes per field di mouse asli.
+- Belum terbukti: membaca nomor unit (0x0003) dan tanda "baru dinyalakan" (calon: 0x1D4B). Dokumen resminya ada di S2
+  (`x0003_device_information_v4.pdf`, `x1d4b_wireless_device_status_v0.pdf`), isinya belum dicatat.
+
+### Fitur resmi Options+ untuk mouse yang didukung
+
+Dari `devices_initial.json` (47 entri mouse) dan `default_configurations.json` (teks biasa). 54 dari 55 file
+`data/devices/*.json` terenkripsi dan sengaja tidak dibuka.
+
+| Fitur | Mouse | Di Wispmouse |
+|---|---|---|
+| Baterai, DPI | semua | ada |
+| SmartShift, sensitivitas, mode roda, kekuatan gerigi | keluarga MX Master, MX Anywhere 3 | ada |
+| Arah scroll | mouse dengan 0x2121 yang bisa dibalik | ada |
+| Haptic | MX Master 4 | ada (nyala, level) |
+| Tombol tengah/back/forward | semua | ada, antar fungsi tombol mouse |
+| Tombol gesture (195), SmartShift (196), DPI (253), tilt (91/93), Ergo (237), POP (264) | tertentu | belum: tidak ada slot/nama tombolnya di model Wispmouse |
+| Roda jempol: arah, kecepatan | MX Master, M650, MX Anywhere 3 | belum, lihat bawah |
+| Easy-Switch (0x1814) | multi-host | tidak: memindahkan mouse ke komputer lain |
+
+### Dikerjakan aplikasi PC, bukan disimpan di mouse (dicatat saja)
+
+Profil per aplikasi, Smart Actions/macro, tombol → shortcut keyboard/buka aplikasi, gesture (tombol di-divert), kecepatan roda
+dan smooth scrolling, scroll roda jempol, Action Ring, Flow, precision mode (MX Ergo), kecepatan pointer Windows.
+
+### Terbukti sebagian, sengaja tidak dibuat
+
+| Fitur | Yang diketahui | Yang kurang |
+|---|---|---|
+| 0x8100 isi profil (stage DPI, tombol, macro, lampu) | nomor fungsi baca/tulis memori | layout memori tidak ada di Options+; perlu G HUB atau dokumen resmi |
+| 0x8070 / 0x8071 RGB | nomor fungsi | id efek dan parameter |
+| 0x8040 kecerahan | fn 1 baca u16, fn 2 tulis u16 | rentang dan arti nilainya |
+| 0x2150 roda jempol | fn 1 status, fn 2 `[divert, terbalik]` | Options+ selalu memakai divert 1; efek `[0, 1]` tanpa aplikasi tidak terbukti |
+| 0x2205 pointer scaling | fn 0/1 u16 | rentang nilai |
+| 0x19C0 force button | sebagian frame | rentang per mouse |
+| 0x19B0 hemat daya | bit1 | bit kapabilitasnya; nilainya dipertahankan |
+| 0x8090, 0x2005 | nomor fungsi | arti nilainya |
+
+### Test
+
+Byte persis dan whitelist: `options_plus_feature_frames`, `remap_frames`, `button_choices_follow_the_mouse`,
+`smartshift_percent`, `caps_follow_the_mouse`. Alur lengkap dengan mouse tiruan (`tests::Fake`, hanya di test):
+`simulated_mouse_settings`, `simulated_mouse_modes_and_stale_values`, `simulated_mouse_buttons`, `simulated_plain_mouse`,
+`unread_scroll_is_never_written`, `changes_from_elsewhere_stay`, `full_read_stops_when_the_mouse_sleeps`.

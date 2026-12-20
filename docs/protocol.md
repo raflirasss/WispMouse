@@ -92,7 +92,8 @@ Offset relatif payload (`p[i] = d[4+i]`). [HUB], dan offset absolut cocok dengan
 | p | d | Field | Nilai |
 |---|---|---|---|
 | 0 | 4 | magic | `0x2E` |
-| 3, 4 | 7, 8 | profil | Hub `activateProfile` mengisi keduanya |
+| 3 | 7 | gema indeks yang diminta | [DEV] |
+| 4 | 8 | **profil aktif** (0..4) | Hub `activateProfile` mengisi p3 dan p4; lihat §4c [DEV] |
 | 6 | 10 | polling | 1=125, 2=250, 3=500, 4=1000 Hz |
 | 7 | 11 | jumlah stage DPI | Hub selalu 6 |
 | 8 | 12 | stage aktif | 1..6 |
@@ -128,6 +129,17 @@ lighting, tapi file bahasa itu dipakai bersama banyak produk YJX. Mapping-nya ke
 - **Tes device 2026-12-15 (dongle):** `55 21 A5 08 03 00 00 00 00 00 05 …` (Breathing Loop) dibalas echo `AA 21 A5 08 …`, mouse tetap normal, tetapi **lampu tidak berubah**. Namun blok setting sesudahnya berubah: `d[9]` (payload 5) dari `06` → `05`. Di semua 9 backup sebelumnya nilainya `06`. Jadi **`d[9]` = mode lampu yang tersimpan, dan nilai pabrik di mouse ini `6` (Off)**: lampu hanya menyala sebagai indikator DPI dan pink saat dicas. Mode 5 tersimpan tapi tidak terlihat langsung (belum dicek setelah mouse dimatikan/dinyalakan). Setelah mouse dimatikan-nyalakan tetap tidak ada efek, jadi di-restore dengan `55 21 A5 09 … 06`: echo OK, blok kembali identik byte-per-byte dengan backup 14 Des. **Kesimpulan: Spirit menyimpan mode tapi lampunya tidak menampilkan efek.**
 - **Tes warna 2026-12-15 (dongle):** `0x0F` dengan blok sama persis kecuali `d[31..33]` = `FF FF FF` (stage 3 putih). Echo `AA 0F AE 39 …` berisi `FF FF FF`, tetapi baca balik `d[25..42]` tetap `00` dan lampu stage 3 **tidak berubah**. Blok di mouse identik dengan backup `docs/backup/20261215-color-test-before.json`, tidak perlu restore. [DEV]
 - **Kesimpulan lampu Spirit: tidak bisa diatur** (efek, warna stage, warna charging). Lampu hanya indikator DPI bawaan + pink saat dicas. Backup: `docs/backup/20261215-032716-dongle-before-color.json`. [DEV]
+
+## 4c. Profil onboard (tes device 2026-12-16, dongle, Spirit 3315) [HUB][DEV]
+
+- Pindah profil: `0x0F` dengan blok yang baru dibaca, p3 = p4 = indeks (0..4), lalu tunggu 50 ms. p4 pada balasan `0x0E`
+  langsung berubah, apa pun indeks yang diminta.
+- **Tabel tombol tersimpan per profil** (`08`/`09` dengan `d[7]` = indeks). Back -> Forward di profil 2 tidak mengubah profil lain.
+- **Blok setting dipakai bersama**: DPI stage 1 = 500 yang ditulis di profil 2 terbaca di kelima profil.
+- Gema `AA 09` kadang hilang lewat dongle walaupun tabelnya tertulis. Karena itu hasil ditentukan dari baca balik.
+- Semua byte dikembalikan. Cadangan: `docs/backup/20261216-080700-dongle-before-profile-test.json`.
+- Aksi tambahan dari Hub: polling `F0 02 01/02/03` (naik/turun/putar) dan scroll (slot 6, 7) bisa di-remap, kecuali ke
+  aksi DPI atau nonaktif. Byte-nya dari Hub; efek fisiknya **belum diuji**.
 
 ## 5. Yang TIDAK boleh dipakai
 

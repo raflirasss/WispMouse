@@ -45,6 +45,7 @@ pub fn t(id: &'static str) -> &'static str {
         "Jalankan saat Windows mulai" => "Start with Windows",
         "Buka pengaturan…" => "Open settings…",
         "Keluar" => "Quit",
+        "Restart & update" => "Restart & update",
         "Kabel USB" => "USB cable",
         // popups
         "Baterai penuh" => "Battery full",

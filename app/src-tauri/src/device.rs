@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::driver::{self, Caps, Connect, Ctx, Driver};
-use crate::protocol::{Battery, Button, Firmware, Frame, Settings};
+use crate::prefs::Macro;
+use crate::protocol::{Battery, Button, Firmware, Light, Settings};
 
 const RECONNECT_EVERY: Duration = Duration::from_secs(3);
 const BATTERY_EVERY: Duration = Duration::from_secs(90);
@@ -41,6 +42,10 @@ pub struct State {
     pub limits: Option<driver::Limits>,
     /// The mouse has no battery reading at all (wired-only model): the window hides the battery readout.
     pub battery_none: bool,
+    /// DPI light (`Caps.onboard.lighting`); None = not read or no such control.
+    pub light: Option<Light>,
+    /// Active onboard profile, 1-based (`Caps.onboard.profiles`).
+    pub profile: Option<u8>,
 }
 
 impl State {
@@ -56,6 +61,12 @@ impl State {
     /// 1-based rate index of `hz`, if the mouse has it.
     pub fn rate_idx_of(&self, hz: u16) -> Option<u8> {
         self.rates().iter().position(|&r| r == hz).map(|i| i as u8 + 1)
+    }
+    /// Button slots this mouse lets the user change (`limits.remappable`, else its caps).
+    pub fn remappable(&self) -> Vec<usize> {
+        let all = self.caps.as_ref().map_or(&[][..], |c| c.onboard.remappable);
+        let only = self.limits.as_ref().and_then(|l| l.remappable.as_ref());
+        all.iter().copied().filter(|i| only.is_none_or(|o| o.contains(i))).collect()
     }
     /// `hz` is one of the mouse's rates and this connection takes it (`limits.rates_hz`, e.g. a cable that stays at
     /// 1000 Hz); the same rule as `rateOk` in the window.
@@ -87,6 +98,8 @@ impl State {
             self.settings = None;
             self.buttons = None;
             self.battery = None;
+            self.light = None;
+            self.profile = None;
         }
         self.caps = Some(caps.clone());
     }
@@ -95,24 +108,39 @@ impl State {
 pub enum Event {
     Changed,
     DpiButton(u8),
-    /// A write succeeded; carries what the mouse had before it (for the undo history).
-    Wrote(Settings, [Button; 8]),
+    /// The driver read the settings again on its own (the mouse woke up, battery tick): what differs was not changed
+    /// by the user just now, so no popup for it.
+    Reread,
+    /// A write succeeded; carries what the mouse had before it (for the undo history), and its onboard profile.
+    Wrote(Settings, [Button; 8], Option<Light>, Option<u8>),
 }
 
 type Reply = mpsc::Sender<Result<State, String>>;
 
 pub enum Cmd {
     Refresh(Reply),
-    ApplySettings(Settings, Reply),
-    ApplyButtons([Button; 8], Reply),
-    /// Settings then buttons (presets, per-app profiles). Buttons are only written when they differ.
-    ApplyAll(Settings, [Button; 8], Option<Reply>),
+    /// "Simpan permanen di mouse": the user's button only. Changes no setting, so no undo entry.
+    SaveToMouse(Reply),
+    /// New settings, and the ones the window started from (None = `State`): only what differs between the two is changed.
+    ApplySettings(Settings, Option<Settings>, Reply),
+    /// As `ApplySettings`: only the buttons / light fields that differ from what the window started from.
+    ApplyButtons([Button; 8], Option<[Button; 8]>, Reply),
+    ApplyLight(Light, Option<Light>, Reply),
+    /// Settings, buttons, then light (presets, per-app profiles). Buttons and light are only written when they differ.
+    ApplyAll(Settings, [Button; 8], Option<Light>, Option<Reply>),
+    /// Onboard profile, 1-based.
+    SetProfile(u8, Reply),
     SetStage(u8),
     /// 1-based index into the mouse's rate list (`State::rates`); the reply (battery saver) says whether it was written.
     SetRate(u8, Option<Reply>),
-    /// Macro pool upload frames + commit (from `protocol::req_macro_upload`), sent as the Hub does: no reply awaited.
-    UploadMacro(Vec<Frame>, Reply),
+    /// Saved macros, index = slot; slots that must not be replaced (see `Driver::upload_macro`).
+    UploadMacro(Vec<Option<Macro>>, Vec<u8>, Reply),
+    /// The command, only while the mouse is on the onboard profile it was made for (`Handle::call_on`).
+    OnProfile(u8, Box<Cmd>, Reply),
 }
+
+/// How long a command may take.
+pub const CALL: Duration = Duration::from_secs(15);
 
 #[derive(Clone)]
 pub struct Handle {
@@ -122,9 +150,21 @@ pub struct Handle {
 
 impl Handle {
     pub fn call(&self, make: impl FnOnce(Reply) -> Cmd) -> Result<State, String> {
+        self.call_for(CALL, make)
+    }
+    /// `call` for a change made from a State on onboard profile `profile` (None = the mouse has none): refused when the
+    /// mouse moved to another one meanwhile, so one profile's values never go into another.
+    pub fn call_on(&self, profile: Option<u8>, limit: Duration, make: impl FnOnce(Reply) -> Cmd) -> Result<State, String> {
+        self.call_for(limit, |r| match profile {
+            Some(p) => Cmd::OnProfile(p, Box::new(make(r.clone())), r),
+            None => make(r),
+        })
+    }
+    /// `call` for work that may take longer (macros go over in small pieces, each read back).
+    pub fn call_for(&self, limit: Duration, make: impl FnOnce(Reply) -> Cmd) -> Result<State, String> {
         let (tx, rx) = mpsc::channel();
         self.tx.send(make(tx)).map_err(|_| "worker berhenti".to_string())?;
-        rx.recv_timeout(Duration::from_secs(15)).map_err(|_| "timeout menunggu device".to_string())?
+        rx.recv_timeout(limit).map_err(|_| "timeout menunggu device".to_string())?
     }
     pub fn send(&self, cmd: Cmd) {
         let _ = self.tx.send(cmd);
@@ -342,6 +382,8 @@ impl Worker {
                 Connect::Ok => {
                     self.active = Some(i);
                     self.quick = false;
+                    // asked again: a driver may know only now which variant it opened (no light, fewer buttons)
+                    let c = self.drivers[i].caps();
                     self.cx.update(|s| {
                         s.set_caps(c);
                         s.official_app = false; // this mouse is not held by an official app
@@ -404,16 +446,43 @@ impl Worker {
     }
 
     fn handle(&mut self, cmd: Cmd) {
-        // SetStage/SetRate record their own undo entry: their fresh read may change State before anything is written
-        let write = !matches!(cmd, Cmd::Refresh(_) | Cmd::SetStage(_) | Cmd::SetRate(..));
+        let cmd = match cmd {
+            Cmd::OnProfile(p, _, reply) if self.state().profile != Some(p) => {
+                let _ = reply.send(Err(driver::OTHER_PROFILE.into()));
+                return;
+            }
+            Cmd::OnProfile(_, cmd, _) => *cmd,
+            cmd => cmd,
+        };
+        // the others record their own undo entry: their fresh read may change State before anything is written
+        let write = matches!(cmd, Cmd::ApplyAll(..) | Cmd::UploadMacro(..));
         let before = self.state();
         self.handle_cmd(cmd);
         let after = self.state();
-        if let (true, Some(s), Some(b)) = (write, before.settings, before.buttons) {
-            if after.settings.as_ref() != Some(&s) || after.buttons != Some(b) {
-                self.cx.emit(Event::Wrote(s, b));
+        if write {
+            self.record(before, &after);
+        }
+    }
+
+    /// Undo entry with what the mouse had `before` a write, when something changed.
+    fn record(&self, before: State, after: &State) {
+        if let (Some(s), Some(b)) = (before.settings, before.buttons) {
+            // a profile the mouse moved to meanwhile holds other values: not a change the user made
+            let same = after.profile == before.profile;
+            if same && (after.settings.as_ref() != Some(&s) || after.buttons != Some(b) || after.light != before.light) {
+                self.cx.emit(Event::Wrote(s, b, before.light, before.profile));
             }
         }
+    }
+
+    /// Reads the mouse again before buttons or light are written, so that what changed there since stays. What could
+    /// not be read stays as State has it. Err when the mouse is on another profile now.
+    fn reread(&mut self) -> Result<State, String> {
+        self.guard()?;
+        let profile = self.state().profile;
+        self.with(|d, cx| d.read_all(cx));
+        let now = self.state();
+        if now.profile != profile { Err(driver::OTHER_PROFILE.into()) } else { Ok(now) }
     }
 
     fn handle_cmd(&mut self, cmd: Cmd) {
@@ -422,20 +491,65 @@ impl Worker {
                 self.with(|d, cx| d.read_all(cx));
                 let _ = reply.send(Ok(self.state()));
             }
-            Cmd::ApplySettings(s, reply) => {
-                let r = self.apply_settings(s).map(|_| self.state());
+            Cmd::SaveToMouse(reply) => {
+                let r = self.guard().and_then(|_| {
+                    if !self.state().caps.is_some_and(|c| c.onboard.save_permanent) {
+                        return Err("Mouse ini tidak punya simpan permanen.".to_string());
+                    }
+                    self.with(|d, cx| d.save_to_mouse(cx)).unwrap_or_else(|| Err(not_connected()))
+                });
+                let _ = reply.send(r.map(|_| self.state()));
+            }
+            Cmd::ApplySettings(s, from, reply) => {
+                let from = from.or_else(|| self.state().settings);
+                let r = self.change_settings(|now| *now = rebase(&s, from.as_ref().unwrap_or(now), now)).map(|_| self.state());
                 let _ = reply.send(r);
             }
-            Cmd::ApplyButtons(b, reply) => {
-                let r = self.apply_buttons(b).map(|_| self.state());
+            Cmd::ApplyButtons(b, from, reply) => {
+                let from = from.or(self.state().buttons);
+                let r = self.reread().and_then(|now| {
+                    let cur = now.buttons.ok_or("Belum ada data tombol dari mouse.")?;
+                    let from = from.unwrap_or(cur);
+                    let r = self.apply_buttons(std::array::from_fn(|i| if b[i] == from[i] { cur[i] } else { b[i] }));
+                    self.record(now, &self.state());
+                    r
+                });
+                let r = r.map(|_| self.state());
                 let _ = reply.send(r);
             }
-            Cmd::ApplyAll(s, b, reply) => {
+            Cmd::ApplyLight(l, from, reply) => {
+                let from = from.or_else(|| self.state().light);
+                let r = self.reread().and_then(|now| {
+                    let l = match (&from, &now.light) {
+                        (Some(from), Some(cur)) => rebase_light(&l, from, cur),
+                        _ => l,
+                    };
+                    let r = self.apply_light(&l);
+                    self.record(now, &self.state());
+                    r
+                });
+                let r = r.map(|_| self.state());
+                let _ = reply.send(r);
+            }
+            Cmd::SetProfile(n, reply) => {
+                let r = self.guard().and_then(|_| {
+                    if !(1..=self.profiles()).contains(&n) {
+                        return Err("Profil tidak ada di mouse ini.".into());
+                    }
+                    self.with(|d, cx| d.set_profile(cx, n)).unwrap_or(Err(not_connected()))
+                });
+                let _ = reply.send(r.map(|_| self.state()));
+            }
+            Cmd::ApplyAll(s, b, light, reply) => {
                 let r = self
                     .apply_settings(s)
                     .and_then(|_| {
                         let remap = self.state().caps.is_some_and(|c| c.buttons);
                         if !remap || self.state().buttons == Some(b) { Ok(()) } else { self.apply_buttons(b) }
+                    })
+                    .and_then(|_| match light {
+                        Some(l) if self.state().light.is_some_and(|cur| cur != l) => self.apply_light(&l),
+                        _ => Ok(()),
                     })
                     .map(|_| self.state());
                 if let Some(reply) = reply {
@@ -445,24 +559,25 @@ impl Worker {
             // One field changes: start from what the mouse has now (drivers that miss the DPI button re-read it in
             // fresh_settings), so a stage the user picked on the mouse is not written back.
             Cmd::SetStage(stage) => {
-                let _ = self.set_one(|s| s.active_stage = stage);
+                let _ = self.change_settings(|s| s.active_stage = stage);
             }
             Cmd::SetRate(idx, reply) => {
-                let r = self.set_one(|s| s.rate_idx = idx).map(|_| self.state());
+                let r = self.change_settings(|s| s.rate_idx = idx).map(|_| self.state());
                 if let Some(reply) = reply {
                     let _ = reply.send(r);
                 }
             }
-            Cmd::UploadMacro(frames, reply) => {
-                let r = self.guard().and_then(|_| self.with(|d, cx| d.upload_macro(cx, &frames)).unwrap_or(Err(not_connected())));
+            Cmd::OnProfile(_, cmd, _) => self.handle_cmd(*cmd), // unwrapped in handle
+            Cmd::UploadMacro(slots, keep, reply) => {
+                let r = self.guard().and_then(|_| self.with(|d, cx| d.upload_macro(cx, &slots, &keep)).unwrap_or(Err(not_connected())));
                 let _ = reply.send(r.map(|_| self.state()));
             }
         }
     }
 
-    /// Change one field, starting from what the mouse has now. A re-read that is not answered drops the change
-    /// (State may be stale). The undo entry is the base it started from, and only when something was written.
-    fn set_one(&mut self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    /// Change some fields, starting from what the mouse has now. A re-read that is not answered drops the change
+    /// (State may be stale). The undo entry is the base it started from, and only when something changed.
+    fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
         // no re-read either while the official app holds the mouse
         if let Err(e) = self.guard() {
             self.cx.update(|s| s.error = Some(e.clone()));
@@ -481,12 +596,10 @@ impl Worker {
         };
         let mut new = base.clone();
         change(&mut new);
-        self.apply_settings(new)?;
-        let after = self.state();
-        if let (Some(b), true) = (after.buttons, after.settings.as_ref() != Some(&base)) {
-            self.cx.emit(Event::Wrote(base, b));
-        }
-        Ok(())
+        let before = State { settings: Some(base), ..self.state() };
+        let r = self.apply_settings(new); // a write that stopped halfway is recorded too
+        self.record(before, &self.state());
+        r
     }
 
     fn guard(&self) -> Result<(), String> {
@@ -501,7 +614,12 @@ impl Worker {
         Ok(())
     }
 
-    fn apply_settings(&mut self, new: Settings) -> Result<(), String> {
+    fn apply_settings(&mut self, mut new: Settings) -> Result<(), String> {
+        // a setup from a mouse with more stages may hold values in slots this one does not have: they would only
+        // make the driver's read-back comparison fail
+        if let Some(c) = self.state().caps {
+            new.dpi.iter_mut().skip(c.max_stages.max(1) as usize).for_each(|d| *d = 0);
+        }
         let res = self.guard().and_then(|_| self.with(|d, cx| d.apply_settings(cx, new)).unwrap_or(Err(not_connected())));
         if let Err(e) = &res {
             let e = e.clone();
@@ -513,6 +631,47 @@ impl Worker {
     fn apply_buttons(&mut self, new: [Button; 8]) -> Result<(), String> {
         self.guard()?;
         self.with(|d, cx| d.apply_buttons(cx, new)).unwrap_or(Err(not_connected()))
+    }
+
+    fn apply_light(&mut self, new: &Light) -> Result<(), String> {
+        self.guard()?;
+        self.with(|d, cx| d.apply_light(cx, new)).unwrap_or(Err(not_connected()))
+    }
+
+    fn profiles(&self) -> u8 {
+        self.state().caps.map_or(0, |c| c.onboard.profiles)
+    }
+}
+
+/// `new` was edited from `from`; the mouse may have changed since (its own buttons, other software, power off). What the
+/// user did not touch stays as the mouse has it `now`, the rest becomes what they chose.
+fn rebase(new: &Settings, from: &Settings, now: &Settings) -> Settings {
+    fn pick<T: PartialEq + Copy>(new: T, from: T, now: T) -> T {
+        if new == from { now } else { new }
+    }
+    let mut extras = now.extras.clone();
+    extras.extend(new.extras.iter().filter(|(k, v)| from.extras.get(*k) != Some(v)).map(|(k, v)| (k.clone(), *v)));
+    let dpi_count = pick(new.dpi_count, from.dpi_count, now.dpi_count);
+    Settings {
+        rate_idx: pick(new.rate_idx, from.rate_idx, now.rate_idx),
+        dpi_count,
+        active_stage: pick(new.active_stage, from.active_stage, now.active_stage).min(dpi_count),
+        dpi: std::array::from_fn(|i| pick(new.dpi[i], from.dpi[i], now.dpi[i])),
+        scroll_reversed: pick(new.scroll_reversed, from.scroll_reversed, now.scroll_reversed),
+        debounce_ms: pick(new.debounce_ms, from.debounce_ms, now.debounce_ms),
+        extras,
+    }
+}
+
+/// `rebase` for the light.
+fn rebase_light(new: &Light, from: &Light, now: &Light) -> Light {
+    let pick = |new: Option<u8>, from: Option<u8>, now: Option<u8>| if new == from { now } else { new };
+    let color = |(i, c): (usize, &Option<String>)| if from.colors.get(i) == Some(c) { now.colors.get(i).cloned().flatten() } else { c.clone() };
+    Light {
+        colors: new.colors.iter().enumerate().map(color).collect(),
+        effect: pick(new.effect, from.effect, now.effect),
+        brightness: pick(new.brightness, from.brightness, now.brightness),
+        speed: pick(new.speed, from.speed, now.speed),
     }
 }
 
@@ -573,9 +732,14 @@ fn plugged(c: &Caps, present: &[(u16, u16)]) -> bool {
         || BY_VID.iter().any(|(id, vids)| *id == c.id && present.iter().any(|(v, _)| vids.contains(v)))
 }
 
+/// USB ids no driver opens: AERO and Ignix Xtreme share them and nothing proven tells them apart. A mouse on them is
+/// never shown as one of those models, not even as held by an official app.
+const NEVER_OPENED: &[(u16, u16)] = &[(0x3554, 0xFB35), (0x3554, 0xFB36)];
+
 /// First running official app whose mouse, or a mouse sharing its USB ids, is plugged in.
 fn plugged_app(apps: &[&'static Caps], all: &[&Caps], present: &[(u16, u16)]) -> Option<&'static Caps> {
-    apps.iter().copied().find(|a| all.iter().any(|c| overlaps(a, c) && c.usb_ids.iter().any(|id| present.contains(id))))
+    let here = |id: &(u16, u16)| present.contains(id) && !NEVER_OPENED.contains(id);
+    apps.iter().copied().find(|a| all.iter().any(|c| overlaps(a, c) && c.usb_ids.iter().any(here)))
 }
 
 /// In-process snapshot of the process list (no tasklist.exe launch every 15 s). Returns the caps of every
@@ -680,6 +844,148 @@ mod tests {
         (w, applied, events)
     }
 
+    /// A mouse that shows `now` when it is read again, and a variant of its driver known only once it is open.
+    struct Held {
+        now: State,
+        wrote: std::sync::Arc<Mutex<(Vec<[Button; 8]>, Vec<Light>)>>,
+        open: bool,
+        variants: [&'static Caps; 2],
+    }
+
+    impl Driver for Held {
+        fn caps(&self) -> &'static Caps {
+            self.variants[self.open as usize]
+        }
+        fn connect(&mut self, _cx: &Ctx) -> driver::Connect {
+            self.open = true;
+            driver::Connect::Ok
+        }
+        fn is_open(&self) -> bool {
+            self.open
+        }
+        fn release(&mut self) {}
+        fn plug_changed(&mut self) -> bool {
+            false
+        }
+        fn read_all(&mut self, cx: &Ctx) {
+            let n = self.now.clone();
+            cx.update(|s| (s.buttons, s.light, s.profile) = (n.buttons, n.light, n.profile));
+        }
+        fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
+            None
+        }
+        fn pump(&mut self, _cx: &Ctx) {}
+        fn apply_settings(&mut self, _cx: &Ctx, _new: Settings) -> Result<(), String> {
+            unreachable!()
+        }
+        fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+            self.wrote.lock().unwrap().0.push(new);
+            cx.update(|s| s.buttons = Some(new));
+            Ok(())
+        }
+        fn apply_light(&mut self, cx: &Ctx, new: &Light) -> Result<(), String> {
+            self.wrote.lock().unwrap().1.push(new.clone());
+            cx.update(|s| s.light = Some(new.clone()));
+            Ok(())
+        }
+    }
+
+    /// Buttons and light as settings: only what the user changed, the rest as the mouse has it now.
+    #[test]
+    fn window_edit_keeps_other_buttons_and_light() {
+        let light = |c: [&str; 2], effect, brightness| Light { colors: c.iter().map(|c| Some(c.to_string())).collect(), effect: Some(effect), brightness: Some(brightness), speed: Some(1) };
+        let shown = crate::protocol::DEFAULT_BUTTONS;
+        let mut held = shown;
+        held[2] = [0x30, 0xE9, 0, 0]; // other software
+        let (l_shown, l_held) = (light(["#000001", "#000002"], 1, 2), light(["#000001", "#0000ff"], 1, 3));
+        let make = |now_profile| {
+            let wrote = std::sync::Arc::new(Mutex::new((vec![], vec![])));
+            let (mut w, _, events) = worker(Ok(None));
+            w.cx.update(|s| (s.light, s.profile) = (Some(l_shown.clone()), Some(1)));
+            let now = State { buttons: Some(held), light: Some(l_held.clone()), profile: Some(now_profile), ..Default::default() };
+            w.drivers = vec![Box::new(Held { now, wrote: wrote.clone(), open: true, variants: [&driver::spirit::CAPS; 2] })];
+            (w, wrote, events)
+        };
+        let (tx, rx) = mpsc::channel();
+        let mut new = shown;
+        new[4] = [0x21, 0x55, 0, 0];
+        let want = std::array::from_fn(|i| if i == 4 { new[4] } else { held[i] });
+
+        let (mut w, wrote, events) = make(1);
+        w.handle(Cmd::ApplyButtons(new, None, tx.clone()));
+        assert!(rx.recv().unwrap().is_ok());
+        assert_eq!(wrote.lock().unwrap().0, [want]);
+        w.handle(Cmd::ApplyLight(light(["#000001", "#000002"], 2, 2), Some(l_shown.clone()), tx.clone()));
+        assert!(rx.recv().unwrap().is_ok());
+        assert_eq!(wrote.lock().unwrap().1, [light(["#000001", "#0000ff"], 2, 3)]);
+        // history holds what the mouse really had, one entry per change
+        let had: Vec<_> = events.lock().unwrap().iter().filter_map(|e| if let Event::Wrote(_, b, l, _) = e { Some((*b, l.clone().unwrap())) } else { None }).collect();
+        assert_eq!(had, [(held, l_held.clone()), (held, l_held.clone())]);
+
+        // moved to another onboard profile meanwhile: nothing is written
+        let (mut w, wrote, _) = make(2);
+        w.handle(Cmd::ApplyButtons(new, None, tx));
+        assert_eq!(rx.recv().unwrap().unwrap_err(), driver::OTHER_PROFILE);
+        assert!(wrote.lock().unwrap().0.is_empty());
+    }
+
+    /// ATK mice without a light or a bottom button are told apart only once open: their caps count, not the family's.
+    #[test]
+    fn caps_come_from_the_opened_variant() {
+        let full = driver::caps_of("atk-3395").unwrap();
+        let less: &'static Caps = Box::leak(Box::new(Caps { onboard: driver::Onboard { lighting: None, remappable: &[1, 2, 3, 4], ..full.onboard.clone() }, ..full.clone() }));
+        let (mut w, ..) = worker(Ok(None));
+        w.active = None;
+        w.drivers = vec![Box::new(Held { now: State::default(), wrote: Default::default(), open: false, variants: [full, less] })];
+        assert!(w.connect_round(&[full.usb_ids[0]]).0);
+        let c = w.state().caps.unwrap();
+        assert!(full.onboard.lighting.is_some() && c.onboard.lighting.is_none());
+        assert_eq!(c.onboard.remappable, [1, 2, 3, 4]);
+    }
+
+    /// The window changes one field; what other software changed on the mouse meanwhile is not written back.
+    #[test]
+    fn window_edit_keeps_what_changed_on_the_mouse() {
+        let shown = Settings { extras: [("lod".to_string(), 1), ("sleep".to_string(), 5)].into(), ..crate::protocol::DEFAULT_SETTINGS };
+        let mut now = shown.clone();
+        now.scroll_reversed = !shown.scroll_reversed;
+        (now.rate_idx, now.dpi[1], now.debounce_ms) = (2, 1000, 4);
+        now.extras.insert("lod".into(), 2);
+        let mut new = shown.clone();
+        new.dpi[0] = 600;
+        new.extras.insert("sleep".into(), 9);
+        let mut want = now.clone();
+        want.dpi[0] = 600;
+        want.extras.insert("sleep".into(), 9);
+
+        let (mut w, applied, events) = worker(Ok(Some(now.clone())));
+        w.cx.update(|s| s.settings = Some(shown.clone()));
+        let (tx, rx) = mpsc::channel();
+        w.handle(Cmd::ApplySettings(new.clone(), None, tx.clone()));
+        assert!(rx.recv().unwrap().is_ok());
+        assert_eq!(*applied.lock().unwrap(), [want.clone()]);
+        // one history entry, and it holds what the mouse really had
+        let wrote = |ev: &Mutex<Vec<Event>>| ev.lock().unwrap().iter().filter_map(|e| if let Event::Wrote(s, ..) = e { Some(s.clone()) } else { None }).collect::<Vec<_>>();
+        assert_eq!(wrote(&events), [now.clone()]);
+
+        // State already shows the mouse's new values, the window's edit began before: its own base counts
+        let (mut w, applied, _) = worker(Ok(None));
+        w.cx.update(|s| s.settings = Some(now.clone()));
+        w.handle(Cmd::ApplySettings(new.clone(), Some(shown.clone()), tx.clone()));
+        assert_eq!(*applied.lock().unwrap(), [want]);
+
+        // a preset is the whole setup: every value of it is written
+        let (mut w, applied, _) = worker(Ok(Some(now.clone())));
+        w.cx.update(|s| s.settings = Some(shown.clone()));
+        w.handle(Cmd::ApplyAll(new.clone(), crate::protocol::DEFAULT_BUTTONS, None, None));
+        assert_eq!(*applied.lock().unwrap(), [new]);
+
+        // fewer stages while the mouse moved to a higher one
+        let fewer = Settings { dpi_count: 2, active_stage: 1, ..shown.clone() };
+        let from = Settings { active_stage: 1, ..shown.clone() };
+        assert_eq!(rebase(&fewer, &from, &Settings { active_stage: 5, ..shown }).active_stage, 2);
+    }
+
     #[test]
     fn one_field_change_starts_from_the_mouse() {
         let stale = crate::protocol::DEFAULT_SETTINGS;
@@ -693,7 +999,7 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].active_stage, now.active_stage);
         assert_eq!(got[0].rate_idx, rate);
-        let wrote: Vec<_> = events.lock().unwrap().iter().filter_map(|e| if let Event::Wrote(s, _) = e { Some(s.clone()) } else { None }).collect();
+        let wrote: Vec<_> = events.lock().unwrap().iter().filter_map(|e| if let Event::Wrote(s, ..) = e { Some(s.clone()) } else { None }).collect();
         assert_eq!(wrote, vec![now.clone()]);
         // picking the stage the mouse is already on writes nothing worth an undo entry
         let (mut w, _, events) = worker(Ok(Some(now.clone())));
@@ -763,6 +1069,33 @@ mod tests {
         assert_eq!(plugged_app(apps, &all, &[(0xA8A5, 0x2255)]).map(|c| c.id), Some("spirit"));
         // an AERO is not held by SPIRITProDSed.exe
         assert_eq!(plugged_app(&[&compx::CAPS_SPIRIT_PRO], &all, &[(0x3554, 0xFB35)]), None);
+    }
+
+    /// AERO and Ignix Xtreme share 3554:FB35/FB36: no driver opens them, and the mouse is not shown as AERO (held by
+    /// an official app) either. The Ignix Xtreme ids of its own belong to its driver alone.
+    #[test]
+    fn shared_aero_ids_open_nothing() {
+        use driver::{compx, vortex_xtreme};
+        let all = driver::caps_all();
+        for id in NEVER_OPENED {
+            let claim: Vec<_> = all.iter().filter(|c| c.usb_ids.contains(id)).map(|c| c.id).collect();
+            assert_eq!(claim, ["aero"], "{id:04X?}");
+            let apps: Vec<&'static Caps> = all.iter().copied().filter(|c| c.official_app.is_some()).collect();
+            assert_eq!(plugged_app(&apps, &all, &[*id]), None);
+        }
+        let mut aero = compx::Compx::new(&compx::AERO);
+        let (w, ..) = worker(Ok(None));
+        assert!(matches!(aero.connect(&w.cx), driver::Connect::Absent));
+        for g in [&vortex_xtreme::P3950, &vortex_xtreme::P3341] {
+            let x = vortex_xtreme::Xtreme::new(g);
+            let c = x.caps();
+            assert!(!c.usb_ids.iter().any(|id| NEVER_OPENED.contains(id)));
+            for id in c.usb_ids {
+                let claim: Vec<_> = all.iter().filter(|o| o.usb_ids.contains(id)).map(|o| o.id).collect();
+                assert!(claim.iter().all(|i| i.starts_with("vortex-ignix-xtreme")), "{id:04X?} {claim:?}");
+                assert!(maybe_present(c, &[*id]));
+            }
+        }
     }
 
     #[test]
