@@ -1,6 +1,6 @@
 [package]
 name = "wispmouse"
-version = "0.1.0"
+version = "1.0.0"
 description = "Lightweight tray app for mice (first driver: Press Play Spirit V2 Wireless, YJX chip)"
 edition = "2021"
 
