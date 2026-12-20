@@ -1,11 +1,41 @@
 # Wispmouse
 
-**One light, free app for all your mice.** Wispmouse sits in the Windows tray and replaces the heavy official
-apps that come with gaming mice: battery level, DPI, polling rate, buttons, macros, lighting and more, for many
-brands, in one place.
+**A lightweight mouse app, written in Rust.** Wispmouse lives in the Windows tray, watches your mouse battery so it
+never dies on you mid-game, and replaces the heavy official apps that come with gaming mice: DPI, polling rate,
+buttons, macros, lighting, custom cursors and more, for many brands, in one place.
+
+### ⚡ Built to be light
+
+Official mouse apps are often big Electron or .NET programs that sit in the background with hundreds of MB of RAM.
+Wispmouse is written in **[Rust](https://www.rust-lang.org/)**, the fast, memory-safe language that more and more
+software is moving to for exactly this reason, on top of **[Tauri](https://tauri.app/)** instead of a bundled browser.
+
+| | Wispmouse |
+|---|---|
+| RAM in the tray | **~5 MB** |
+| CPU in the tray | **~0.1 %** |
+| Installer | **~3.5 MB** |
+| Background processes | **1** |
+
+The settings window only exists while it is open; close it and the memory goes back to ~5 MB.
+[How it stays this small](#ram-and-cpu).
+
+### 🔋 Never get caught by a dead mouse
+
+- **Battery level on the tray icon**, at a glance: yellow when it gets low, red when it's critical, blue while charging.
+- **Low-battery alerts**: a popup at the levels you choose (20 % and 10 % by default), before the mouse dies.
+- **Charge reminder** once a day at a time you pick, a **fully charged** popup, and an estimate of the hours left.
+- **Battery saver**: lowers the polling rate by itself when the battery runs low, and restores it while charging.
+
+### 🖱️ Custom cursors
+
+Make your own Windows cursor set from `.cur`, `.ani` or `.png` files (or the built-in pictures), pick the size, and
+apply it in one click. "Windows default" brings the normal cursors back at any time.
+
+### And also
 
 - **Free and open source, for good.** GPL-3.0: no account, no ads, no telemetry, and no closed paid copies.
-- **Light.** About 5 MB of RAM while it sits in the tray (official apps often use hundreds).
+- **One app for many brands** instead of one heavy app per brand. See [Supported mice](#supported-mice).
 - **Updates itself.** Install once; new versions arrive by themselves, like Discord.
 
 📖 **Documentation:** [wispmouse.rafliras.site](https://wispmouse.rafliras.site) *(coming soon)*
