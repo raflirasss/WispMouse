@@ -3,6 +3,8 @@ name = "wispmouse"
 version = "1.0.0"
 description = "Lightweight tray app for mice (first driver: Press Play Spirit V2 Wireless, YJX chip)"
 edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/raflirasss/WispMouse"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

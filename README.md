@@ -4,7 +4,7 @@
 apps that come with gaming mice: battery level, DPI, polling rate, buttons, macros, lighting and more, for many
 brands, in one place.
 
-- **Free and open source.** No account, no ads, no telemetry.
+- **Free and open source, for good.** GPL-3.0: no account, no ads, no telemetry, and no closed paid copies.
 - **Light.** About 5 MB of RAM while it sits in the tray (official apps often use hundreds).
 - **Updates itself.** Install once; new versions arrive by themselves, like Discord.
 
@@ -166,6 +166,16 @@ app/src-tauri/src/main.rs   commands for the window, autostart, single instance
 app/src/                    settings window (TypeScript, no framework)
 docs/                       protocol notes and the driver guide
 ```
+
+## License
+
+Wispmouse is free software under the [GNU General Public License v3.0 or later](LICENSE).
+
+You may use, study, share and change it. If you share Wispmouse or a modified version, you must share its source
+code under the same license. That keeps Wispmouse and everything built from it free and open for everyone; nobody
+can turn it into a closed, paid product.
+
+Copyright (C) 2026 raflirasss and Wispmouse contributors. Contributions are accepted under the same license.
 
 ## Disclaimer
 
