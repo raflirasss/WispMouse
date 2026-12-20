@@ -28,9 +28,30 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "nsis/sidebar.bmp",
+        "languages": [
+          "English",
+          "Indonesian"
+        ],
+        "customLanguageFiles": {
+          "Indonesian": "nsis/Indonesian.nsh"
+        },
+        "displayLanguageSelector": true,
+        "headerImage": "nsis/header.bmp",
+        "installerHooks": "nsis/hooks.nsh",
+        "uninstallerHeaderImage": "nsis/header.bmp"
       }
-    }
+    },
+    "publisher": "Wispmouse",
+    "copyright": "Copyright (C) 2026 raflirasss and Wispmouse contributors. GPL-3.0-or-later.",
+    "homepage": "https://github.com/raflirasss/WispMouse",
+    "category": "Utility",
+    "shortDescription": "Lightweight tray app for all your mice",
+    "longDescription": "One light, free and open-source app for all your mice: battery alerts, DPI, buttons, macros, lighting and custom cursors.",
+    "licenseFile": "../../LICENSE"
   },
   "plugins": {
     "updater": {
