@@ -4,6 +4,10 @@
 never dies on you mid-game, and replaces the heavy official apps that come with gaming mice: DPI, polling rate,
 buttons, macros, lighting, custom cursors and more, for many brands, in one place.
 
+<p align="center">
+  <img src="docs/screenshots/main.png" alt="Wispmouse main window: stage DPI, polling rate, debounce and buttons" width="760">
+</p>
+
 ### ⚡ Built to be light
 
 Official mouse apps are often big Electron or .NET programs that sit in the background with hundreds of MB of RAM.

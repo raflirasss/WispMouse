@@ -56,6 +56,24 @@ pub mod microsoft;
 pub mod roccat;
 pub mod roccat_kone_xp;
 pub mod thermaltake;
+pub mod moddo;
+pub mod eightbitdo;
+pub mod incott;
+pub mod vaxee;
+pub mod hecate;
+pub mod gwolves_xvi;
+pub mod wlmouse_4k;
+pub mod rawm;
+pub mod darmoshark;
+pub mod huawei;
+pub mod xiaomi;
+pub mod rapoo;
+pub mod endgame_op1;
+pub mod endgame_ot;
+pub mod endgame_we;
+pub mod finalmouse;
+pub mod hitscan;
+pub mod zaunkoenig;
 
 use std::sync::{Arc, Mutex};
 
@@ -633,9 +651,34 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(coolermaster_mm712::Mm712::default()),
         Box::new(coolermaster::CoolerMaster::default()),
         Box::new(thermaltake::Thermaltake::default()),
+        Box::new(moddo::moddo()),
+        Box::new(eightbitdo::eightbitdo()),
+        Box::new(incott::incott()),
+        // Premium mice ported from OpenMouse
+        Box::new(endgame_op1::EggOp1::new(&endgame_op1::EGG_8K)),
+        Box::new(endgame_op1::EggOp1::new(&endgame_op1::EGG_8K_V2)),
+        Box::new(endgame_op1::EggOp1::new(&endgame_op1::EGG_EL1)),
+        Box::new(endgame_op1::EggOp1::new(&endgame_op1::EGG_4K)),
+        Box::new(endgame_op1::EggOp1::new(&endgame_op1::EGG_4K_V2)),
+        Box::new(endgame_ot::EggOt::default()),
+        Box::new(hitscan::Hitscan::default()),
+        Box::new(hitscan::HitscanXvi::default()),
+        Box::new(finalmouse::Finalmouse::default()),
+        Box::new(zaunkoenig::Zaunkoenig::new(&zaunkoenig::M3K)),
+        Box::new(zaunkoenig::Zaunkoenig::new(&zaunkoenig::M2K)),
         // family drivers that take only unlisted ids
+        Box::new(endgame_we::EggWe::default()),
         Box::new(hyperx::HyperX::new(&hyperx::FAMILY)),
         Box::new(hyperx_universal::HyperXUniversal::new(&hyperx_universal::FAMILY)),
+        Box::new(vaxee::Vaxee::default()),
+        Box::new(hecate::hecate()),
+        Box::new(gwolves_xvi::gwolves()),
+        Box::new(wlmouse_4k::beast_x_4k()),
+        Box::new(rawm::Rawm::default()),
+        Box::new(darmoshark::Darmoshark::default()),
+        Box::new(huawei::Huawei::default()),
+        Box::new(xiaomi::Xiaomi::default()),
+        Box::new(rapoo::Rapoo::default()),
         // detected-only drivers last: they connect without sending anything and would hide a mouse we can set
         Box::new(razer::Razer::new(&razer::OTHER)),
         Box::new(inno::InnoX2::default()),
@@ -645,6 +688,7 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(bytech::bytech()),
         Box::new(amkette::amkette()),
         Box::new(delux::delux()),
+        Box::new(finalmouse::FinalmouseSlx::default()),
     ]
 }
 
@@ -672,6 +716,79 @@ pub fn unlisted(vid: u16, page: u16) -> Vec<u16> {
         .filter(|&(v, p)| v == vid && is_unlisted((v, p)))
         .filter(|&(v, p)| crate::hid::collections(v, p).iter().any(|(_, c)| c.page == page))
         .map(|(_, p)| p)
+        .collect()
+}
+
+/// One plugged-in device as the diagnostic sees it.
+pub struct SeenDevice {
+    pub vid: u16,
+    pub pid: u16,
+    pub name: String,
+    /// (interface number from the path, collection)
+    pub collections: Vec<(Option<u8>, crate::hid::Collection)>,
+}
+
+/// Worth listing when no driver does: it has a mouse collection or a vendor-defined page, and is not a keyboard
+/// (keyboards have a keyboard collection and no mouse one; hubs and audio only show consumer / telephony pages).
+fn worth_listing(d: &SeenDevice) -> bool {
+    let has = |f: &dyn Fn(&crate::hid::Collection) -> bool| d.collections.iter().any(|(_, c)| f(c));
+    let mouse = has(&|c| c.page == 1 && c.usage == 2);
+    let vendor = has(&|c| c.page >= 0xFF00);
+    let keyboard = has(&|c| c.page == 1 && c.usage == 6);
+    (mouse || vendor) && !(keyboard && !mouse)
+}
+
+/// Plain text for "Salin info perangkat": every device in `devices` that is worth listing, with VID:PID, product
+/// string and each HID collection. A user can paste it to the developers. Nothing in it needs more than a listing.
+pub fn report_text(devices: &[SeenDevice]) -> String {
+    let mut out = String::from("Wispmouse: perangkat HID yang belum ada di daftar driver\n");
+    let mut n = 0;
+    for d in devices.iter().filter(|d| worth_listing(d)) {
+        n += 1;
+        let name = if d.name.is_empty() { "(tanpa nama)" } else { d.name.as_str() };
+        out += &format!("\n{:04X}:{:04X}  {}\n", d.vid, d.pid, name);
+        for (mi, c) in &d.collections {
+            let mi = mi.map_or(String::from("-"), |m| format!("{m:02X}"));
+            out += &format!(
+                "  MI_{mi}  page 0x{:04X} usage 0x{:04X}  in {} out {} feature {}\n",
+                c.page, c.usage, c.in_len, c.out_len, c.feature_len
+            );
+        }
+    }
+    if n == 0 {
+        out += "\n(tidak ada perangkat yang cocok)\n";
+    }
+    out
+}
+
+/// "Salin info perangkat": the plugged-in HID devices that no driver lists, as plain text. Only lists paths and reads
+/// descriptors with query-only access; nothing is sent to any device.
+pub fn unlisted_report() -> String {
+    let devices: Vec<SeenDevice> = crate::hid::present_ids()
+        .into_iter()
+        .filter(|&id| !listed_ids().contains(&id))
+        .map(|(vid, pid)| {
+            let cols = crate::hid::collections(vid, pid);
+            let name = cols.iter().find_map(|(p, _)| crate::hid::product_string(p).filter(|n| !n.is_empty())).unwrap_or_default();
+            let collections = cols.into_iter().map(|(p, c)| (crate::hid::interface_of(&p), c)).collect();
+            SeenDevice { vid, pid, name, collections }
+        })
+        .collect();
+    report_text(&devices)
+}
+
+/// A protocol family may probe an unlisted id only when its descriptors look like a mouse's: some collection is a
+/// mouse (generic desktop / mouse). A keyboard, phone part or other device on a shared vendor id has none, and no
+/// frame is ever sent to it.
+pub fn mouse_like(cols: &[crate::hid::Collection]) -> bool {
+    cols.iter().any(|c| c.page == 1 && c.usage == 2)
+}
+
+/// `unlisted(vid, page)` limited to ids that have a mouse collection.
+pub fn unlisted_mice(vid: u16, page: u16) -> Vec<u16> {
+    unlisted(vid, page)
+        .into_iter()
+        .filter(|&p| mouse_like(&crate::hid::collections(vid, p).into_iter().map(|(_, c)| c).collect::<Vec<_>>()))
         .collect()
 }
 
@@ -839,5 +956,39 @@ mod tests {
         for ((v, p), ids) in by.iter().filter(|(_, ids)| ids.len() > 1) {
             println!("SHARED {v:04X}:{p:04X} {ids:?}");
         }
+    }
+
+    /// The diagnostic lists a dongle with a mouse and vendor collections and skips a keyboard and an audio device.
+    #[test]
+    fn device_report_lists_unknown_mouse_not_keyboards() {
+        use crate::hid::Collection as C;
+        let col = |page, usage, i, o, f| C { page, usage, in_len: i, out_len: o, feature_len: f };
+        let dongle = SeenDevice {
+            vid: 0x373B,
+            pid: 0x1293,
+            name: "USB Receiver".into(),
+            collections: vec![(Some(0), col(1, 2, 8, 0, 0)), (Some(1), col(1, 6, 9, 2, 0)), (Some(2), col(0xFF05, 1, 65, 65, 65))],
+        };
+        let keyboard = SeenDevice { vid: 0x3151, pid: 0x4015, name: "KB".into(), collections: vec![(Some(0), col(1, 6, 9, 2, 0)), (Some(1), col(0xFF00, 1, 65, 65, 65))] };
+        let audio = SeenDevice { vid: 0x0D8C, pid: 1, name: "Headset".into(), collections: vec![(Some(3), col(0xB, 1, 4, 4, 0))] };
+        let t = report_text(&[dongle, keyboard, audio]);
+        assert!(t.contains("373B:1293  USB Receiver"));
+        assert!(t.contains("MI_02  page 0xFF05 usage 0x0001  in 65 out 65 feature 65"));
+        assert!(t.contains("MI_00  page 0x0001 usage 0x0002"));
+        assert!(!t.contains("3151") && !t.contains("0D8C"));
+        assert!(report_text(&[]).contains("tidak ada perangkat"));
+    }
+
+    /// Unlisted ids are probed only with a mouse collection.
+    #[test]
+    fn mouse_like_descriptors() {
+        use crate::hid::Collection as C;
+        let col = |page, usage| C { page, usage, in_len: 64, out_len: 64, feature_len: 0 };
+        let dongle = [col(1, 2), col(1, 6), col(0xFF00, 1)];
+        let board = [col(1, 6), col(0xFF1C, 0x92)];
+        let phone = [col(0xFF00, 1), col(0xFF05, 1)];
+        assert!(mouse_like(&dongle));
+        assert!(!mouse_like(&board));
+        assert!(!mouse_like(&phone));
     }
 }

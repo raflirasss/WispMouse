@@ -65,7 +65,7 @@
           <h2><span id="dpi-title">Stage DPI</span> <small id="dpi-hint">klik nomor untuk menjadikan aktif</small><span class="stage-count" id="stage-count" hidden><button type="button" id="stage-less" aria-label="Kurangi stage">−</button><output id="stage-n"></output><button type="button" id="stage-more" aria-label="Tambah stage">+</button></span></h2>
           <div class="unk-note" id="unk-note" hidden>
             <p><b>Model mouse ini belum dikenal.</b> <span id="unk-text"></span></p>
-            <button id="unk-copy">Salin info mouse</button>
+            <span class="unk-btns"><button id="unk-copy">Salin info mouse</button><button class="dev-report">Salin info perangkat</button></span>
           </div>
           <p class="hint" id="volatile-note" hidden>Di mouse ini setting mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           <ol id="stages"></ol>
@@ -426,6 +426,7 @@
               <span class="inline"><button id="app-export">Ekspor</button><button id="app-import">Impor</button><input type="file" id="app-import-file" accept=".json,application/json" hidden /></span>
             </li>
             <li><label>Tur singkat<small>4 langkah: status mouse, pengaturan, tray, dan notifikasi</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
+            <li id="dev-report-row"><label>Info perangkat<small>daftar perangkat USB yang belum dikenali, untuk dikirim ke kami; hanya dibaca, tidak ada yang dikirim ke perangkat</small></label><button class="dev-report">Salin info perangkat</button></li>
             <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
           </ul>
         </section>
@@ -559,6 +560,7 @@
       <p id="blocker-msg"></p>
       <button id="retry">Coba lagi</button>
       <button class="to-devices" id="to-devices" data-tab="devices" hidden>Lihat mouse yang didukung <i>→</i></button>
+      <button class="to-devices dev-report" id="blocker-report" hidden>Mouse-mu tidak terdeteksi? Salin info perangkat</button>
     </div>
 
     <footer class="bar">

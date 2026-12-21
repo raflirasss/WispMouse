@@ -1,5 +1,43 @@
 [
   {
+    "version": "1.0.5",
+    "date": "2026-12-21",
+    "added": [
+      {
+        "id": "Merek baru (belum diverifikasi di mouse asli): moddo, 8BitDo (Retro R8), Incott",
+        "en": "New brands (not yet verified on real mice): moddo, 8BitDo (Retro R8), Incott"
+      },
+      {
+        "id": "Merek premium (belum diverifikasi di mouse asli): Endgame Gear, Hitscan, Finalmouse, Zaunkoenig",
+        "en": "Premium brands (not yet verified on real mice): Endgame Gear, Hitscan, Finalmouse, Zaunkoenig"
+      },
+      {
+        "id": "Merek baru (belum diverifikasi di mouse asli): RAWM, Darmoshark, Huawei, Xiaomi, Rapoo",
+        "en": "New brands (not yet verified on real mice): RAWM, Darmoshark, Huawei, Xiaomi, Rapoo"
+      },
+      {
+        "id": "Merek enthusiast (belum diverifikasi di mouse asli): VAXEE, G-Wolves, WLMouse, HECATE",
+        "en": "Enthusiast brands (not yet verified on real mice): VAXEE, G-Wolves, WLMouse, HECATE"
+      },
+      {
+        "id": "Tombol \"Salin info perangkat\" untuk melaporkan mouse yang belum terdeteksi (hanya membaca, tidak mengirim apa pun ke perangkat)",
+        "en": "A \"Copy device info\" button to report mice that aren't detected yet (read only, sends nothing to the device)"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Popup notifikasi ikut warna tema dan mode (gelap/terang) yang dipilih",
+        "en": "The notification popup follows the chosen theme and mode (dark/light)"
+      },
+      {
+        "id": "47 model ATK yang belum didukung penuh (misalnya A9 Air +) sekarang tampil dengan nama aslinya",
+        "en": "47 ATK models that aren't fully supported yet (such as the A9 Air +) now show their real names"
+      }
+    ],
+    "removed": [],
+    "fixed": []
+  },
+  {
     "version": "1.0.4",
     "date": "2026-12-21",
     "added": [

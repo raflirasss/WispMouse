@@ -199,6 +199,13 @@ fn path_ids(path: &str) -> Option<(u16, u16)> {
     Some((hex("vid_")?, hex("pid_")?))
 }
 
+/// Interface number (`mi_xx`) in a device path, when it has one.
+pub fn interface_of(path: &str) -> Option<u8> {
+    let lower = path.to_lowercase();
+    let i = lower.find("mi_")? + 3;
+    u8::from_str_radix(lower.get(i..i + 2)?, 16).ok()
+}
+
 /// (VID, PID) of every plugged-in HID interface, from one listing. Only lists paths: nothing is opened or sent.
 pub fn present_ids() -> Vec<(u16, u16)> {
     let mut ids: Vec<(u16, u16)> = list_paths(&[]).iter().filter_map(|p| path_ids(p)).collect();

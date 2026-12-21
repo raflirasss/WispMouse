@@ -356,6 +356,59 @@ fn unknown_atk(id: (u8, u8)) -> bool {
     ATK_MICE.iter().any(|m| m.cid == id.0) && !ATK_MICE.iter().any(|m| (m.cid, m.mid) == id)
 }
 
+/// (CID, MID, name) of ATK models in the hub's list whose sensor this codec does not have (PAW3955 Master, PAW3311,
+/// PAW3395SE): they stay on the unknown-model path (`ATK_BASIC`, DPI read-only) and only show their real name here.
+/// From ATK HUB 3.2.37 (static analysis of its public JS bundles, nothing executed). The sensor is in the comment.
+const UNLISTED_NAMES: &[(u8, u8, &str)] = &[
+    (1, 30, "ATK PHANTOM EXTREME"), // PAW3955MASTER
+    (1, 31, "ATK A9 Mini +"), // PAW3955MASTER
+    (1, 39, "ATK A9 Ultimate +"), // PAW3955MASTER
+    (1, 40, "ATK A9 Air +"), // PAW3955MASTER
+    (1, 42, "ATK X1 Air +"), // PAW3955MASTER
+    (1, 45, "ATK X1 EXTREME 2.0 +"), // PAW3955MASTER
+    (1, 46, "ATK X1 Ultimate 2.0 +"), // PAW3955MASTER
+    (1, 47, "ATK ZERO EX +"), // PAW3955MASTER
+    (1, 48, "ATK Ghost EXTREME +"), // PAW3955MASTER
+    (1, 49, "ATK Ghost Ultimate +"), // PAW3955MASTER
+    (1, 50, "ATK U2 Ultimate 2.0 +"), // PAW3955MASTER
+    (1, 51, "ATK U2 Mini 2.0 +"), // PAW3955MASTER
+    (1, 52, "ATK A9 Mini +"), // PAW3955MASTER
+    (1, 53, "ATK A9 Ultimate +"), // PAW3955MASTER
+    (1, 54, "ATK A9 Air +"), // PAW3955MASTER
+    (1, 55, "ATK PHANTOM ULTIMATE"), // PAW3955MASTER
+    (1, 58, "ATK F1 V3 EXTREME +"), // PAW3955MASTER
+    (1, 59, "ATK F1 Ultimate 2.0 +"), // PAW3955MASTER
+    (1, 60, "ATK F1 V3 LEVIATAN +"), // PAW3955MASTER
+    (1, 61, "ATK X1 Air +"), // PAW3955MASTER
+    (1, 62, "ATK F1 V3 ULTIMATE +"), // PAW3955MASTER
+    (1, 63, "ATK F1 V3 ULTIMATE +"), // PAW3955MASTER
+    (1, 64, "ATK F1 V3 ULTIMATE +"), // PAW3955MASTER
+    (1, 67, "ATK Z1 Ultimate 2.0 +"), // PAW3955MASTER
+    (1, 71, "ATK A9 Wireless Charging"), // PAW3955MASTER
+    (1, 75, "ATK A9 Ultimate Silent"), // PAW3955MASTER
+    (1, 76, "ATK X1 Ultimate 2.0 Silent"), // PAW3955MASTER
+    (1, 80, "ATK ARC 01 ULTIMATE+"), // PAW3955MASTER
+    (1, 90, "ATK F1 V3 PIKACHU Edition"), // PAW3955MASTER
+    (1, 91, "ATK A9 Mini SPRIGATITO Edition"), // PAW3955MASTER
+    (2, 77, "ATK X1 SE NK"), // PAW3395SE
+    (2, 79, "ATK U2 NK"), // PAW3395SE
+    (2, 84, "ATK A9 NK"), // PAW3395SE
+    (2, 88, "ATK A9 SE NK"), // PAW3311
+    (2, 90, "ATK X1E"), // PAW3395SE
+    (2, 92, "ATK U2 SE NK"), // PAW3311
+    (2, 94, "DRAGONFLY F1 V2 NK"), // PAW3395SE
+    (2, 95, "DRAGONFLY F1 V2 SE NK"), // PAW3311
+    (2, 97, "ATK Y9 NK"), // PAW3395SE
+    (2, 98, "ATK Y9 SE NK"), // PAW3311
+    (2, 99, "ATK A9"), // PAW3395SE
+    (2, 107, "ATK A9 X"), // PAW3395SE
+    (2, 109, "ATK U2"), // PAW3395SE
+    (2, 120, "ATK A9 NB"), // PAW3395SE
+    (2, 129, "ATK A9 NB ULTRA +"), // PAW3955MASTER
+    (2, 134, "ATK A9 MAG"), // PAW3955MASTER
+    (2, 135, "ATK X1 MAG"), // PAW3955MASTER
+];
+
 /// The stand-in `Mouse` of an unknown ATK model, made once per CID/MID (reconnects reuse it).
 fn stand_in(cid: u8, mid: u8, sensor: Sensor) -> &'static Mouse {
     static MADE: Mutex<Vec<&'static Mouse>> = Mutex::new(Vec::new());
@@ -363,7 +416,8 @@ fn stand_in(cid: u8, mid: u8, sensor: Sensor) -> &'static Mouse {
     if let Some(m) = made.iter().find(|m| (m.cid, m.mid) == (cid, mid)) {
         return m;
     }
-    let m: &'static Mouse = Box::leak(Box::new(Mouse { cid, mid, name: ATK_BASIC.name, sensor, no_zero_debounce: true }));
+    let name = UNLISTED_NAMES.iter().find(|n| (n.0, n.1) == (cid, mid)).map_or(ATK_BASIC.name, |n| n.2);
+    let m: &'static Mouse = Box::leak(Box::new(Mouse { cid, mid, name, sensor, no_zero_debounce: true }));
     made.push(m);
     m
 }
@@ -2915,6 +2969,22 @@ mod tests {
         let dir = super::super::CONFIG_DIR.get().unwrap().join("mouse-backup");
         let all = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
         all.filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(name)).collect()
+    }
+
+    /// ATK HUB models with a sensor the codec lacks get their name only: no row in `ATK_MICE`, still `ATK_BASIC` caps.
+    #[test]
+    fn unlisted_sensor_models_show_name_only() {
+        for &(c, m, n) in UNLISTED_NAMES {
+            assert!(!ATK_MICE.iter().any(|x| (x.cid, x.mid) == (c, m)), "{n} must stay out of ATK_MICE");
+            assert!(unknown_atk((c, m)), "{n}");
+            let s = stand_in(c, m, Sensor::P3395);
+            assert_eq!((s.cid, s.mid, s.name, s.no_zero_debounce), (c, m, n, true));
+        }
+        for (i, a) in UNLISTED_NAMES.iter().enumerate() {
+            assert!(!UNLISTED_NAMES[i + 1..].iter().any(|b| (b.0, b.1) == (a.0, a.1)), "{}", a.2);
+        }
+        assert_eq!(stand_in(1, 54, Sensor::P3395).name, "ATK A9 Air +");
+        assert_eq!(stand_in(2, 250, Sensor::P3395).name, ATK_BASIC.name);
     }
 
     /// An ATK mouse with a known CID but a MID in no list: the PAW3395 group alone takes it, with `ATK_BASIC` caps.

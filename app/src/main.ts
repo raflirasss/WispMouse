@@ -88,12 +88,18 @@ const maxDpi = () => {
 const rateOk = (hz: number) => limits()?.rates_hz == null || limits()!.rates_hz!.includes(hz);
 /** Fixed debounce values for this mouse: the per-mouse list wins (ATK models without 0). */
 const debOpts = () => limits()?.debounce_opts ?? caps()?.debounce_opts ?? [];
-/** A long, evenly spaced list (Thermaltake Iris: 8..32 ms) is a slider, not 25 cramped buttons: its [min, max, step]. */
+/** A long list (Thermaltake Iris: 8..32 ms, Rapoo: 10..16 then every 2 up to 32) is a slider, not cramped buttons:
+ *  its [min, max, step]; a value between two listed ones snaps to the nearest (debSnap). */
 const debSteps = (): [number, number, number] | null => {
   const o = debOpts();
   if (o.length <= 8) return null;
-  const step = o[1] - o[0];
-  return step > 0 && o.every((v, i) => v === o[0] + i * step) ? [o[0], o[o.length - 1], step] : null;
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const step = o.slice(1).reduce((g, v, i) => gcd(g, v - o[i]), 0);
+  return step > 0 ? [o[0], o[o.length - 1], step] : null;
+};
+const debSnap = (v: number) => {
+  const o = debOpts();
+  return o.length ? o.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)) : v;
 };
 const view = () => draft ?? (dev?.settings && dev.buttons ? { settings: dev.settings, buttons: dev.buttons } : null);
 const live = () => !!dev && dev.connected && dev.responding && !dev.official_app;
@@ -772,6 +778,22 @@ const BRANDS: [RegExp, string][] = [
   [/^asus/, "ASUS"],
   [/^coolermaster/, "Cooler Master"],
   [/^thermaltake/, "Thermaltake"],
+  [/^moddo/, "moddo"],
+  [/^(eightbitdo|8bitdo)/, "8BitDo"],
+  [/^incott/, "Incott"],
+  [/^egg-/, "Endgame Gear"],
+  [/^hitscan/, "Hitscan"],
+  [/^finalmouse/, "Finalmouse"],
+  [/^zaunkoenig/, "Zaunkoenig"],
+  [/^rawm/, "RAWM"],
+  [/^darmoshark/, "Darmoshark"],
+  [/^huawei/, "Huawei"],
+  [/^xiaomi/, "Xiaomi"],
+  [/^rapoo/, "Rapoo"],
+  [/^vaxee/, "VAXEE"],
+  [/^hecate/, "HECATE"],
+  [/^gwolves/, "G-Wolves"],
+  [/^wlmouse/, "WLMouse"],
 ];
 const brandOf = (driver: string) => BRANDS.find(([re]) => re.test(driver))?.[1] ?? "Lainnya";
 let sdBrand = ""; // "" = all
@@ -809,6 +831,7 @@ function marked(name: string) {
 /** Unplugged: a link to the Supported devices page instead of the full list. */
 function renderSupported(show: boolean) {
   $("to-devices").hidden = !show || supported.length === 0;
+  $("blocker-report").hidden = !show || !hasDeviceReport;
 }
 
 /** Detected-only rows already carry the "terdeteksi" tag: drop the same words from the driver's model name. */
@@ -1324,6 +1347,25 @@ function showTab(name: string) {
 
 // ---------------------------------------------------------------- events
 
+/** device_report (Rust, read-only: descriptors of plugged-in HID devices no driver lists): copied for a message to us.
+ *  Older Rust builds have no such command: the buttons hide after the first failed try. */
+let hasDeviceReport = true;
+document.addEventListener("click", async (e) => {
+  if (!(e.target as HTMLElement).closest(".dev-report")) return;
+  try {
+    const text = await invoke<string>("device_report");
+    await navigator.clipboard.writeText(text);
+    say("Info perangkat disalin. Tempel di pesan ke kami (GitHub Issues Wispmouse).", "ok");
+  } catch (err) {
+    if (/not found|unknown command|tidak dikenal/i.test(String(err))) {
+      hasDeviceReport = false;
+      document.querySelectorAll<HTMLElement>(".dev-report").forEach((b) => (b.hidden = true));
+      $("dev-report-row").hidden = true;
+    }
+    say("Gagal menyalin info perangkat. Coba lagi.", "err");
+  }
+});
+
 /** Model not known yet: what to paste into a message to us (driver family, names the mouse reports, connection). */
 $("unk-copy").addEventListener("click", async () => {
   const f = dev?.firmware;
@@ -1445,7 +1487,9 @@ document.addEventListener("change", (e) => {
     renderFooter();
     refreshMacroAuto();
   } else if (t.id === "debounce") {
-    edit((d) => (d.settings.debounce_ms = Number(t.value)));
+    const ms = debSnap(Number(t.value));
+    t.value = String(ms);
+    edit((d) => (d.settings.debounce_ms = ms));
   } else if (t.id === "app-import-file" && t.files?.[0]) {
     importAppSettings(t.files[0]);
     t.value = "";
@@ -1513,7 +1557,7 @@ $("stages").addEventListener("keydown", (e) => {
 });
 
 $("debounce").addEventListener("input", (e) => {
-  $("deb-out").textContent = `${(e.target as HTMLInputElement).value} ms`;
+  $("deb-out").textContent = `${debSnap(Number((e.target as HTMLInputElement).value))} ms`;
 });
 
 // ---- DPI sliders: log scale (so 400–1600 get as much room as 6400–26000), 100 DPI steps

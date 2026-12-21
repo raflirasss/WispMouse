@@ -57,6 +57,8 @@ pub struct Prefs {
     pub sound_master: bool,
     /// popup sound volume in percent (0..=100)
     pub osd_volume: u8,
+    /// Popup colours from the window's theme (`set_osd_look`), kept so a popup shown before the window opens uses them.
+    pub osd_look: Option<crate::osd::OsdLook>,
     /// Download a new version in the background and install it at the next start (off: only tell, download on click).
     pub auto_update: bool,
     /// One popup per new version when it is ready (or found, with `auto_update` off).
@@ -209,6 +211,7 @@ impl Default for Prefs {
             osd_sound: true,
             sound_master: true,
             osd_volume: 100,
+            osd_look: None,
             auto_update: true,
             update_popup: true,
             update_every_h: 1,

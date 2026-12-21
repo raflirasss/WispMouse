@@ -474,6 +474,8 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_osd_sound: ({ enabled }) => (prefs = { ...prefs, osd_sound: enabled }),
   set_osd_volume: ({ volume }) => (prefs = { ...prefs, osd_volume: volume }),
   test_osd_sound: () => null,
+  device_report: () => "Wispmouse device report (read-only)\n373B:1293  \"Wireless Mouse\"\n  if 1  page 0x0001 usage 0x02  in 8 out 0 feat 0\n  if 2  page 0xFF02 usage 0x02  in 32 out 32 feat 0\n",
+  set_osd_look: ({ look }) => ((window as unknown as { osdLook: unknown }).osdLook = look, null),
   set_sound_master: ({ enabled }) => (prefs = { ...prefs, sound_master: enabled }),
   set_lang: () => null,
   set_notify_cfg: ({ cfg }) => (prefs = { ...prefs, ...(cfg as object) }),

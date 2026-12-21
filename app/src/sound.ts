@@ -7,6 +7,7 @@
 // the wait, the audio starts waking as soon as the mouse moves over the window, before the click.
 
 import { setLang, tr, type Lang } from "./i18n";
+import { invoke } from "./api";
 
 const KEY = "spirit-ui";
 /** How loud each kind of sound is, 0..1 (0 = off), on top of the main volume. */
@@ -377,6 +378,27 @@ function applyLook() {
   document.body.classList.toggle("no-motion", !ui.motion);
   document.documentElement.dataset.theme = ui.theme;
   document.documentElement.dataset.mode = isLight() ? "light" : "dark";
+  syncOsdLook();
+}
+
+/** The popup (osd.rs, drawn in Rust) takes the colours of the chosen theme and mode, as "#rrggbb". */
+let osdLook = "";
+function syncOsdLook() {
+  const probe = document.createElement("i");
+  document.body.append(probe);
+  const hex = (v: string) => {
+    probe.style.color = `var(${v})`; // resolves var() and color-mix() to rgb(...)
+    const c = getComputedStyle(probe).color; // "rgb(r, g, b)", or "color(srgb r g b)" (0..1) for color-mix()
+    const k = c.startsWith("color(") ? 255 : 1;
+    const [r, g, b] = c.match(/\d*\.?\d+/g)!.map((n) => Number(n) * k);
+    return "#" + [r, g, b].map((n) => Math.round(n).toString(16).padStart(2, "0")).join("");
+  };
+  const look = { bg: hex("--panel"), edge: hex("--line-2"), dim: hex("--faint"), muted: hex("--dim"), text: hex("--text"), accent: hex("--accent"), red: hex("--red"), cyan: hex("--cyan"), amber: hex("--amber"), light: isLight() };
+  probe.remove();
+  const key = JSON.stringify(look);
+  if (key === osdLook) return;
+  osdLook = key;
+  invoke("set_osd_look", { look }).catch(() => {}); // older Rust builds: the popup keeps its own colours
 }
 
 /** Pengaturan > Tampilan and Suara. */

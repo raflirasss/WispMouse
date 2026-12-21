@@ -629,6 +629,7 @@ fn apply_prefs_runtime(app: &AppHandle) {
     sound::set_volume(p.osd_volume);
     update::prefs_changed(app);
     osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);
+    osd::set_look(p.osd_look.as_ref());
     indicator::set_enabled(p.ac_indicator);
     stats::set_enabled(p.stats);
     i18n::set(&p.lang);
@@ -883,6 +884,25 @@ fn set_osd_volume(app: AppHandle, volume: u8) -> Result<PrefsView, String> {
     app.state::<Store>().update(|p| p.osd_volume = volume);
     sound::set_volume(volume);
     Ok(prefs_view(&app))
+}
+
+/// "Salin info perangkat" (Settings): plain text of the plugged-in HID devices no driver lists, with each collection's
+/// usage page, usage and report lengths, so a user can paste why a device is not detected. Sends nothing.
+#[tauri::command]
+fn device_report() -> String {
+    driver::unlisted_report()
+}
+
+/// The popup follows the window's theme: its colours, already resolved for the current mode, are saved and used by
+/// every popup from now on (also after a restart, before the window is open).
+#[tauri::command]
+fn set_osd_look(app: AppHandle, look: osd::OsdLook) -> Result<(), String> {
+    osd::check_look(&look)?;
+    if app.state::<Store>().get().osd_look.as_ref() != Some(&look) {
+        app.state::<Store>().update(|p| p.osd_look = Some(look.clone()));
+    }
+    osd::set_look(Some(&look));
+    Ok(())
 }
 
 /// Settings > Update, all at once. A new interval takes effect right away.
@@ -1171,6 +1191,8 @@ fn main() {
             set_osd_sound,
             set_sound_master,
             set_osd_volume,
+            set_osd_look,
+            device_report,
             test_osd_sound,
             set_notify_cfg,
             reset_mouse,
@@ -1242,6 +1264,7 @@ fn main() {
             {
                 let p = app.state::<Store>().get();
                 osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);
+                osd::set_look(p.osd_look.as_ref());
                 indicator::set_enabled(p.ac_indicator);
             }
             let dh = app.handle().clone();

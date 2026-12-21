@@ -1603,3 +1603,5 @@ body.no-motion .set-search, body.no-motion .set-search svg, body.no-motion .set-
 .unk-note button:hover { border-color: var(--amber); }
 /* DPI the driver can't write (unknown ATK Compx model): shown, greyed */
 #stages input:disabled { opacity: 0.45; cursor: not-allowed; }
+.unk-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.dev-report[hidden], #dev-report-row[hidden] { display: none; }

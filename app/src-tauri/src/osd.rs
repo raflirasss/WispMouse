@@ -562,15 +562,101 @@ fn r(l: i32, t: i32, rr: i32, b: i32) -> RECT {
     RECT { left: l, top: t, right: rr, bottom: b }
 }
 
-const BG: COLORREF = rgb(28, 30, 33);
-const EDGE: COLORREF = rgb(52, 55, 61);
-const DIM: COLORREF = rgb(70, 74, 80);
-const MUTED: COLORREF = rgb(139, 142, 148);
-const TEXT: COLORREF = rgb(236, 236, 230);
-const WHITE: COLORREF = rgb(255, 255, 255);
-const LIME: COLORREF = rgb(190, 242, 100);
-const RED: COLORREF = rgb(248, 113, 113);
-const CYAN: COLORREF = rgb(125, 211, 252);
+/// The popup's colours as `#rrggbb` strings, sent by the window (`set_osd_look`) already resolved for the theme and
+/// mode in use. Without one the popup keeps its dark default.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct OsdLook {
+    pub bg: String,
+    pub edge: String,
+    pub dim: String,
+    pub muted: String,
+    pub text: String,
+    pub accent: String,
+    pub red: String,
+    pub cyan: String,
+    pub amber: String,
+    pub light: bool,
+}
+
+/// Colours in use, as GDI values.
+#[derive(Clone, Copy)]
+struct Pal {
+    bg: COLORREF,
+    edge: COLORREF,
+    dim: COLORREF,
+    muted: COLORREF,
+    text: COLORREF,
+    /// the shine on a battery and the bolt
+    white: COLORREF,
+    /// what a flash mixes towards: lighter in the dark look, darker (the text colour) in the light one
+    flash: COLORREF,
+    accent: COLORREF,
+    red: COLORREF,
+    cyan: COLORREF,
+    amber: COLORREF,
+}
+
+const DARK: Pal = Pal {
+    bg: rgb(28, 30, 33),
+    edge: rgb(52, 55, 61),
+    dim: rgb(70, 74, 80),
+    muted: rgb(139, 142, 148),
+    text: rgb(236, 236, 230),
+    white: rgb(255, 255, 255),
+    flash: rgb(255, 255, 255),
+    accent: rgb(190, 242, 100),
+    red: rgb(248, 113, 113),
+    cyan: rgb(125, 211, 252),
+    amber: rgb(251, 191, 36),
+};
+
+static PAL: Mutex<Pal> = Mutex::new(DARK);
+
+fn pal() -> Pal {
+    *PAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn hex(s: &str) -> Option<COLORREF> {
+    let h = s.strip_prefix('#')?;
+    if h.len() != 6 || !h.is_ascii() {
+        return None;
+    }
+    let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some(rgb(b(0)?, b(2)?, b(4)?))
+}
+
+/// `Err` names the colour that is not `#rrggbb`.
+pub fn check_look(l: &OsdLook) -> Result<(), String> {
+    for (n, v) in [("bg", &l.bg), ("edge", &l.edge), ("dim", &l.dim), ("muted", &l.muted), ("text", &l.text), ("accent", &l.accent), ("red", &l.red), ("cyan", &l.cyan), ("amber", &l.amber)] {
+        hex(v).ok_or_else(|| format!("warna {n} harus #rrggbb"))?;
+    }
+    Ok(())
+}
+
+/// Draws the next popups with this look (`None` = the dark default). A colour that does not parse keeps its default.
+pub fn set_look(look: Option<&OsdLook>) {
+    let p = match look {
+        None => DARK,
+        Some(l) => {
+            let c = |v: &str, d: COLORREF| hex(v).unwrap_or(d);
+            let text = c(&l.text, DARK.text);
+            Pal {
+                bg: c(&l.bg, DARK.bg),
+                edge: c(&l.edge, DARK.edge),
+                dim: c(&l.dim, DARK.dim),
+                muted: c(&l.muted, DARK.muted),
+                text,
+                white: DARK.white,
+                flash: if l.light { text } else { DARK.flash },
+                accent: c(&l.accent, DARK.accent),
+                red: c(&l.red, DARK.red),
+                cyan: c(&l.cyan, DARK.cyan),
+                amber: c(&l.amber, DARK.amber),
+            }
+        }
+    };
+    *PAL.lock().unwrap_or_else(|e| e.into_inner()) = p;
+}
 
 // ---------------------------------------------------------------- pictures
 
@@ -582,7 +668,7 @@ unsafe fn battery(hdc: HDC, x0: i32, cy: i32, s: f32, level: f32, fill_c: COLORR
     let y0 = cy - bh / 2;
     let t = (2.0 * s).max(1.0) as i32;
     round(hdc, r(x0, y0, x0 + bw, y0 + bh), (6.0 * s) as i32, outline);
-    round(hdc, r(x0 + t, y0 + t, x0 + bw - t, y0 + bh - t), (5.0 * s) as i32, BG);
+    round(hdc, r(x0 + t, y0 + t, x0 + bw - t, y0 + bh - t), (5.0 * s) as i32, pal().bg);
     round(hdc, r(x0 + bw + t / 2, y0 + bh / 3, x0 + bw + (4.0 * s) as i32, y0 + bh - bh / 3), (2.0 * s) as i32, outline);
     let (il, it, ir, ib) = (x0 + 2 * t, y0 + 2 * t, x0 + bw - 2 * t, y0 + bh - 2 * t);
     let fw = ((ir - il) as f32 * level.clamp(0.0, 1.0)).round() as i32;
@@ -594,7 +680,7 @@ unsafe fn battery(hdc: HDC, x0: i32, cy: i32, s: f32, level: f32, fill_c: COLORR
             let x = il - band + ((fw + band) as f32 * p) as i32;
             let (a, b) = (x.max(il), (x + band).min(il + fw));
             if b > a {
-                fill(hdc, r(a, it, b, ib), mix(fill_c, WHITE, 0.55));
+                fill(hdc, r(a, it, b, ib), mix(fill_c, pal().white, 0.55));
             }
         }
     }
@@ -603,7 +689,7 @@ unsafe fn battery(hdc: HDC, x0: i32, cy: i32, s: f32, level: f32, fill_c: COLORR
         let (cx, h) = (x0 + bw / 2, bh as f32 * 0.95);
         let p = |dx: f32, dy: f32| POINT { x: cx + (dx * h) as i32, y: cy + (dy * h) as i32 };
         let pts = [p(0.08, -0.5), p(-0.22, 0.06), p(-0.02, 0.06), p(-0.1, 0.5), p(0.22, -0.08), p(0.02, -0.08)];
-        poly(hdc, &pts, mix(BG, WHITE, bolt));
+        poly(hdc, &pts, mix(pal().bg, pal().white, bolt));
     }
 }
 
@@ -620,9 +706,9 @@ unsafe fn plug(hdc: HDC, x0: i32, cy: i32, s: f32, gap: f32, c: COLORREF, spark:
     // right: socket
     let sl = mid + g / 2;
     round(hdc, r(sl, cy - (10.0 * s) as i32, sl + (22.0 * s) as i32, cy + (10.0 * s) as i32), (5.0 * s) as i32, c);
-    round(hdc, r(sl + (3.0 * s) as i32, cy - (6.0 * s) as i32, sl + (6.0 * s) as i32, cy + (6.0 * s) as i32), (1.0 * s) as i32, BG);
+    round(hdc, r(sl + (3.0 * s) as i32, cy - (6.0 * s) as i32, sl + (6.0 * s) as i32, cy + (6.0 * s) as i32), (1.0 * s) as i32, pal().bg);
     if spark > 0.01 {
-        let col = mix(BG, rgb(251, 191, 36), spark);
+        let col = mix(pal().bg, pal().amber, spark);
         let k = (1.0 - spark) * 6.0 * s;
         for (dx, dy) in [(0.0, -1.0), (0.7, -0.7), (-0.7, -0.7), (0.0, 1.0), (0.7, 0.7), (-0.7, 0.7)] {
             let (x, y) = (mid as f32 + dx * (4.0 * s + k), cy as f32 + dy * (4.0 * s + k));
@@ -646,8 +732,8 @@ unsafe fn paint(hwnd: HWND) {
     let shown = SHOWN.lock().unwrap();
     let lk = look(shown.as_ref().is_some_and(|sh| sh.msg.detail.is_some()));
     let s = ANIM.lock().unwrap().scale * lk.k;
-    fill(hdc, rc, EDGE);
-    round(hdc, r(1, 1, rc.right - 1, rc.bottom - 1), ((if lk.label { 15.0 } else { 25.0 }) * s) as i32, BG);
+    fill(hdc, rc, pal().edge);
+    round(hdc, r(1, 1, rc.right - 1, rc.bottom - 1), ((if lk.label { 15.0 } else { 25.0 }) * s) as i32, pal().bg);
 
     if let Some(sh) = shown.as_ref() {
         let m = &sh.msg;
@@ -657,14 +743,14 @@ unsafe fn paint(hwnd: HWND) {
             _ => 0.0,
         };
         let accent = match m.kind {
-            Kind::Dpi => LIME,
-            Kind::Info => TEXT,
-            Kind::Warn => RED,
-            Kind::Charge => CYAN,
-            Kind::Uncharge => mix(CYAN, MUTED, ease_out(t / 0.6)),
-            Kind::Full => LIME,
-            Kind::Link(true) => LIME,
-            Kind::Link(false) => MUTED,
+            Kind::Dpi => pal().accent,
+            Kind::Info => pal().text,
+            Kind::Warn => pal().red,
+            Kind::Charge => pal().cyan,
+            Kind::Uncharge => mix(pal().cyan, pal().muted, ease_out(t / 0.6)),
+            Kind::Full => pal().accent,
+            Kind::Link(true) => pal().accent,
+            Kind::Link(false) => pal().muted,
         };
         // accent bar: grows in from the middle, a soft flash when new content comes in
         let flash = (1.0 - t / 0.3).max(0.0);
@@ -672,7 +758,7 @@ unsafe fn paint(hwnd: HWND) {
         let grow = ease_out(t / 0.35);
         let half = ((rc.bottom as f32 / 2.0 - 18.0 * s) * grow) as i32;
         let bw = ((4.0 + 2.0 * flash) * s) as i32;
-        round(hdc, r(pad, rc.bottom / 2 - half, pad + bw, rc.bottom / 2 + half), bw, mix(accent, WHITE, flash * 0.5));
+        round(hdc, r(pad, rc.bottom / 2 - half, pad + bw, rc.bottom / 2 + half), bw, mix(accent, pal().flash, flash * 0.5));
 
         // picture on the right
         let cy = rc.bottom / 2;
@@ -684,13 +770,13 @@ unsafe fn paint(hwnd: HWND) {
                 if on {
                     // halves slide together and snap, then the plug lights up
                     let k = ease_back(t / 0.45);
-                    let col = mix(MUTED, LIME, ((t - 0.35) / 0.25).clamp(0.0, 1.0));
+                    let col = mix(pal().muted, pal().accent, ((t - 0.35) / 0.25).clamp(0.0, 1.0));
                     plug(hdc, x0, cy, s, 18.0 * (1.0 - k), col, 0.0);
                 } else {
                     // pulled apart, a small spark, then it waits a little apart
                     let k = ease_out(t / 0.4);
                     let wobble = (t * 3.0).sin().abs() * 2.0 * ((t - 0.4).max(0.0) / 0.6).min(1.0);
-                    plug(hdc, x0, cy, s, 2.0 + 14.0 * k + wobble, MUTED, (1.0 - t / 0.45).max(0.0));
+                    plug(hdc, x0, cy, s, 2.0 + 14.0 * k + wobble, pal().muted, (1.0 - t / 0.45).max(0.0));
                 }
                 text_right = x0 - (14.0 * s) as i32;
             }
@@ -699,7 +785,7 @@ unsafe fn paint(hwnd: HWND) {
                 let total = count as i32 * pw + (count as i32 - 1) * gap;
                 let x0 = rc.right - pad - total;
                 for i in 0..count as i32 {
-                    let c = if (i + 1) < active as i32 { mix(DIM, accent, 0.35) } else { DIM };
+                    let c = if (i + 1) < active as i32 { mix(pal().dim, accent, 0.35) } else { pal().dim };
                     let x = x0 + i * (pw + gap);
                     round(hdc, r(x, cy - pw / 2, x + pw, cy + pw / 2), pw, c);
                 }
@@ -730,24 +816,24 @@ unsafe fn paint(hwnd: HWND) {
                         let level = pct * ease_out(t / 0.6);
                         let shine = (t > 0.5).then(|| ((t - 0.5) / 1.1).fract());
                         let bolt = 0.75 + 0.25 * (t * 5.0).sin();
-                        battery(hdc, x0, cy, s, level.max(0.06), CYAN, MUTED, shine, bolt);
+                        battery(hdc, x0, cy, s, level.max(0.06), pal().cyan, pal().muted, shine, bolt);
                     }
                     Kind::Uncharge => {
                         // the charge colour fades to normal and the bolt goes out
-                        let col = mix(CYAN, TEXT, ease_out(t / 0.6));
-                        battery(hdc, x0, cy, s, pct.max(0.06), col, MUTED, None, (1.0 - t / 0.5).max(0.0));
+                        let col = mix(pal().cyan, pal().text, ease_out(t / 0.6));
+                        battery(hdc, x0, cy, s, pct.max(0.06), col, pal().muted, None, (1.0 - t / 0.5).max(0.0));
                     }
                     Kind::Full => {
                         // full and glowing: the outline breathes in lime
                         let glow = 0.5 + 0.5 * (t * 3.2).sin();
-                        battery(hdc, x0, cy, s, 1.0, LIME, mix(MUTED, LIME, glow), None, 0.0);
+                        battery(hdc, x0, cy, s, 1.0, pal().accent, mix(pal().muted, pal().accent, glow), None, 0.0);
                     }
                     Kind::Warn => {
                         // low: the little that is left blinks red
                         let blink = 0.5 + 0.5 * (t * 6.0).cos();
-                        battery(hdc, x0, cy, s, pct.max(0.08), mix(DIM, RED, blink), mix(MUTED, RED, blink * 0.6), None, 0.0);
+                        battery(hdc, x0, cy, s, pct.max(0.08), mix(pal().dim, pal().red, blink), mix(pal().muted, pal().red, blink * 0.6), None, 0.0);
                     }
-                    _ => battery(hdc, x0, cy, s, pct, accent, MUTED, None, 0.0),
+                    _ => battery(hdc, x0, cy, s, pct, accent, pal().muted, None, 0.0),
                 }
                 text_right = x0 - (14.0 * s) as i32;
             }
@@ -760,7 +846,7 @@ unsafe fn paint(hwnd: HWND) {
         let small = font(12.5 * s, FW_SEMIBOLD as i32);
         let big = font(if lk.label { 24.0 } else { 20.0 } * s, FW_BOLD as i32);
         let slide = |delay: f32| ((1.0 - ease_out((t - delay) / 0.3)) * 8.0 * s) as i32;
-        let fade = |delay: f32, c: COLORREF| mix(BG, c, ease_out((t - delay) / 0.25));
+        let fade = |delay: f32, c: COLORREF| mix(pal().bg, c, ease_out((t - delay) / 0.25));
         let flags = DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
         let old = SelectObject(hdc, small as _);
 
@@ -773,7 +859,7 @@ unsafe fn paint(hwnd: HWND) {
             ((31.0 * s) as i32, rc.bottom - (9.0 * s) as i32)
         };
         if lk.label {
-            SetTextColor(hdc, fade(0.0, MUTED));
+            SetTextColor(hdc, fade(0.0, pal().muted));
             let label = wide(&m.label.to_uppercase());
             let top = if lk.detail { 11.0 } else { 13.0 };
             let mut r1 = r(left + slide(0.0), (top * s) as i32, text_right, ((top + 20.0) * s) as i32);
@@ -781,14 +867,14 @@ unsafe fn paint(hwnd: HWND) {
         }
 
         SelectObject(hdc, big as _);
-        SetTextColor(hdc, fade(0.05, TEXT));
+        SetTextColor(hdc, fade(0.05, pal().text));
         let value = wide(&value_text);
         let mut r2 = r(left + slide(0.05), value_top, text_right, value_bottom);
         DrawTextW(hdc, value.as_ptr(), -1, &mut r2, flags);
 
         if let (true, Some(d)) = (lk.detail, m.detail.as_deref()) {
             SelectObject(hdc, small as _);
-            SetTextColor(hdc, fade(0.12, mix(MUTED, accent, 0.35)));
+            SetTextColor(hdc, fade(0.12, mix(pal().muted, accent, 0.35)));
             let detail = wide(d);
             let mut r3 = r(left + slide(0.12), (62.0 * s) as i32, text_right, (86.0 * s) as i32);
             DrawTextW(hdc, detail.as_ptr(), -1, &mut r3, flags);
@@ -808,6 +894,28 @@ unsafe fn paint(hwnd: HWND) {
 
 #[cfg(test)]
 mod tests {
+    fn look(bg: &str, light: bool) -> OsdLook {
+        let c = |v: &str| v.to_string();
+        OsdLook { bg: c(bg), edge: c("#e5e5e0"), dim: c("#d4d4cf"), muted: c("#6b6b66"), text: c("#1c1c1a"), accent: c("#65a30d"), red: c("#dc2626"), cyan: c("#0284c7"), amber: c("#d97706"), light }
+    }
+
+    /// The window's theme colours reach the popup, a bad colour is refused, and no look means the dark default.
+    #[test]
+    fn popup_takes_the_window_look() {
+        assert_eq!(hex("#ffffff"), Some(rgb(255, 255, 255)));
+        assert_eq!(hex("#65a30d"), Some(rgb(0x65, 0xa3, 0x0d)));
+        assert!(hex("65a30d").is_none() && hex("#65a30").is_none() && hex("#65a30z").is_none() && hex("#é5a30d").is_none());
+        assert!(check_look(&look("#ffffff", true)).is_ok());
+        assert!(check_look(&look("white", true)).unwrap_err().contains("bg"));
+        set_look(Some(&look("#ffffff", true)));
+        let p = pal();
+        assert_eq!((p.bg, p.accent, p.flash), (rgb(255, 255, 255), rgb(0x65, 0xa3, 0x0d), rgb(0x1c, 0x1c, 0x1a)));
+        set_look(Some(&look("#101010", false)));
+        assert_eq!(pal().flash, rgb(255, 255, 255));
+        set_look(None);
+        assert_eq!((pal().bg, pal().accent), (rgb(28, 30, 33), rgb(190, 242, 100)));
+    }
+
     use super::*;
 
     /// Shows every popup kind on the real screen (with sounds), without the app or the mouse:
