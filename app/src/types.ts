@@ -34,6 +34,8 @@ export interface DevState {
   light?: Light | null;
   /** Onboard profile in use, from 1; null / 0 = unknown. */
   profile?: number | null;
+  /** Came in through its protocol family but the exact model is unknown: caps offer only the basic settings. */
+  unknown_model?: boolean;
 }
 
 /** A null value = the driver could not read it: shown as "?" and sent back as it is. */
@@ -111,6 +113,8 @@ export interface Caps {
   wheel_no_hold?: boolean;
   /** the user can change the number of DPI stages, 1..max_stages */
   stages_editable?: boolean;
+  /** DPI is shown but never written (unknown ATK Compx model: the sensor, so the DPI code, is unknown) */
+  dpi_readonly?: boolean;
   /** a button only plays the macro in the slot with its own number */
   macro_slot_is_button?: boolean;
   /** the play mode is kept with the macro: every button on that slot plays it the same way */

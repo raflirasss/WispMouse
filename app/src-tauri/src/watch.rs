@@ -359,6 +359,12 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
             (s.dpi_count, s.active_stage) = (cur.dpi_count, cur.active_stage);
         }
     }
+    // DPI the mouse cannot take (`dpi_readonly`: model with an unknown sensor): the preset keeps the mouse's own
+    if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
+        if c.onboard.dpi_readonly {
+            (s.dpi, s.dpi_count) = (cur.dpi, cur.dpi_count);
+        }
+    }
     // Logitech files from before its scroll direction was read hold "normal" as a stand-in
     if driver == "logitech" && !own {
         if let Some(cur) = &st.settings {
@@ -960,6 +966,20 @@ mod tests {
         assert_eq!((got.rate_idx, got.debounce_ms), (1, 6));
         // ICARUS has a scroll direction: that one is real
         assert!(!put("icarus-v2", None, Settings { debounce_ms: 8, ..base }).unwrap().scroll_reversed);
+    }
+
+    /// A mouse whose DPI may not be written (`dpi_readonly`, an ATK model with an unknown sensor) keeps its own DPI
+    /// and stage count; polling still comes from the preset.
+    #[test]
+    fn readonly_dpi_keeps_the_mouse_dpi() {
+        let mut cur = st(2, 1, Some(50), false);
+        cur.caps = Some(crate::driver::compx_brands::ATK_BASIC.clone());
+        cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
+        let have = cur.settings.clone().unwrap();
+        let mut p = preset("atk-unknown", Settings { dpi_count: 1, dpi: crate::protocol::stages([12345]), ..have.clone() });
+        fit_to_mouse("atk-unknown", None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
+        assert_eq!((p.settings.dpi, p.settings.dpi_count), (have.dpi, have.dpi_count));
+        assert!(crate::driver::compx_brands::ATK_BASIC.onboard.dpi_readonly && !crate::driver::NO_ONBOARD.dpi_readonly);
     }
 
     /// A Logitech preset from before 16/12 knows no scroll direction: the mouse keeps its own; a newer one sets it.

@@ -34,7 +34,7 @@ apply it in one click. "Windows default" brings the normal cursors back at any t
 
 ### And also
 
-- **Free and open source, for good.** GPL-3.0: no account, no ads, no telemetry, and no closed paid copies.
+- **Free and open source, for good.** AGPL-3.0: no account, no ads, no telemetry, and no closed paid copies.
 - **One app for many brands** instead of one heavy app per brand. See [Supported mice](#supported-mice).
 - **Updates itself.** Install once; new versions arrive by themselves, like Discord.
 
@@ -200,13 +200,16 @@ docs/                       protocol notes and the driver guide
 
 ## License
 
-Wispmouse is free software under the [GNU General Public License v3.0 or later](LICENSE).
+Wispmouse is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0).
 
 You may use, study, share and change it. If you share Wispmouse or a modified version, you must share its source
-code under the same license. That keeps Wispmouse and everything built from it free and open for everyone; nobody
+code under the same license, and that also holds when it is run as a network service. That keeps Wispmouse and everything built from it free and open for everyone; nobody
 can turn it into a closed, paid product.
 
 Copyright (C) 2026 raflirasss and Wispmouse contributors. Contributions are accepted under the same license.
+
+Some mouse drivers are ported from [OpenMouse](https://github.com/OpenMouse-Project) (AGPL-3.0); each of those
+files names its OpenMouse source at the top.
 
 ## Disclaimer
 

@@ -1,3 +1,5 @@
+// Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: src/bitmouse/index.ts, src/drivers/atk/bitmouse-hid.ts
+// (DPI grids of PAW3955 MASTER and CORE26K, reply checks from captures/vxe-r1-nk); see docs/bitmouse-protocol.md, Sources.
 //! ATK mice on the hub's second protocol, "BITMOUSE" (newer Dragonfly A9 Plus / Pro Max / Ultimate / Mini / Air, ZERO,
 //! F1 V3, X1, PHANTOM, Flux 9). One driver, one `Group` per sensor class; the exact mouse is found from its CID/MID.
 //!
@@ -421,7 +423,10 @@ group!(CAPS_3315, LIT_3315, B3315, Sensor::P3315, "bitmouse-3315", "ATK (BITMOUS
 group!(CAPS_3395SE, LIT_3395SE, B3395SE, Sensor::P3395Se, "bitmouse-3395se", "ATK (BITMOUSE, PAW3395SE)",
     &["ATK A9 2.0 NK", "ATK X1 SE Nearlink"], (200, 18000, 50), &[], &EXTRAS_12, ids!(0x1223, 0x1299));
 group!(CAPS_26K, LIT_26K, B26K, Sensor::Core26k, "bitmouse-26k", "ATK (BITMOUSE, CORE26K)",
-    &["ATK A9 3.0 NK", "ATK X1 SE NK", "ATK X1 V3 SE NK"], (50, 26000, 50), &[], &EXTRAS_12,
+    &["ATK A9 3.0 NK", "ATK X1 SE NK", "ATK X1 V3 SE NK"], (50, 26000, 50),
+    // hub 3.2.37: step 50 to 26000; OpenMouse: 100 above 10000. The common grid.
+    &[DpiRange { min: 50, max: 9950, step: 50 }, DpiRange { min: 10000, max: 26000, step: 100 }],
+    &EXTRAS_12,
     ids!(0x1305, 0x134E, 0x130E, 0x1376));
 group!(CAPS_3395U, LIT_3395U, B3395U, Sensor::P3395Ultra, "bitmouse-3395u", "ATK (BITMOUSE, PAW3395 Ultra)",
     &["ATK A9 Plus NK", "ATK A9 Pro Max 2.0 NK"], (100, 30000, 50), &[], &EXTRAS_12_ANGLE, ids!(0x1224, 0x11DB));
@@ -448,15 +453,79 @@ group!(CAPS_3955, LIT_3955, B3955, Sensor::P3955, "bitmouse-3955", "ATK (BITMOUS
         "ATK X1 Ultra Max 2.0 + Tri-Mode", "ATK X1 Air+", "ATK F1 V3 ULTIMATE+", "ATK A9 Mini +", "ATK ZERO + GENGAR EDITION",
         "ATK Flux 9", "ATK Flux 9 EX",
     ],
-    (1, 50000, 1),
-    &[DpiRange { min: 1, max: 39999, step: 1 }, DpiRange { min: 40000, max: 50000, step: 2 }],
+    (10, 50000, 10),
+    // hub 3.2.37: 1..39999 step 1, then step 2; OpenMouse: 10..9990 step 10, 50 to 40000, 100 above. The common grid.
+    &[
+        DpiRange { min: 10, max: 9990, step: 10 },
+        DpiRange { min: 10000, max: 39950, step: 50 },
+        DpiRange { min: 40000, max: 50000, step: 100 },
+    ],
     &EXTRAS_ULTRA,
     ids!(0x129E, 0x1287, 0x12F1, 0x1288, 0x12CE, 0x1312, 0x137E, 0x12D9, 0x12DE, 0x12EC, 0x1304, 0x1308, 0x1345, 0x1251,
         0x1331, 0x1372, 0x1387));
 
-/// Every group, for lookups across the family (tests).
-#[cfg(test)]
-pub static GROUPS: [&Group; 8] = [&B3311, &B3315, &B3395SE, &B26K, &B3395U, &B3950DM, &B3950U, &B3955];
+/// Every group, for lookups across the family.
+static GROUP_LIST: [&Group; 8] = [&B3311, &B3315, &B3395SE, &B26K, &B3395U, &B3950DM, &B3950U, &B3955];
+
+/// `Driver::family`: ATK's vendor id on the BITMOUSE usage page. Compx-protocol ATK mice (FF02 / FF04) have no FF05
+/// collection, so they are never opened here.
+static FAMILY: [(u16, u16); 1] = [(VID, USAGE_PAGE)];
+
+/// The group that takes a BITMOUSE mouse whose CID/MID is in no group (one claim instead of eight).
+fn is_home(g: &Group) -> bool {
+    std::ptr::eq(g, &B3950U)
+}
+
+/// CIDs of the hub's BITMOUSE list (all mice: ATK 1 and 2, VXE 2 and 5, ZERO + 8). An unknown model is opened only
+/// with one of them, so an ATK device of another kind on the same usage page is never written to.
+const MOUSE_CIDS: [u8; 4] = [1, 2, 5, 8];
+
+/// Whether group `g` opens a mouse that answered `id`: `Some(Some(model))` for its own model, `Some(None)` for a
+/// model in no list (the home group only, mouse CIDs only), `None` when another group or nothing takes it.
+pub fn takes(g: &Group, id: (u8, u32)) -> Option<Option<&'static Mouse>> {
+    if let Some(m) = g.mouse(id.0, id.1) {
+        return Some(Some(m));
+    }
+    let known = MICE.iter().any(|m| (m.cid, m.mid) == id);
+    (!known && is_home(g) && MOUSE_CIDS.contains(&id.0)).then_some(None)
+}
+
+/// 1000 Hz and below: every BITMOUSE connection takes them (2000 / 4000 Hz only on some).
+const RATES_1K: [u16; 4] = [125, 250, 500, 1000];
+/// The debounce values every mouse of the hub's list takes (`noZeroKeyDebounce` mice have no 0 ms).
+const DEBOUNCE_NO_ZERO: &[u8] = &[1, 2, 4, 8, 15, 20];
+
+/// A BITMOUSE mouse whose model is in no list (`model_known` false): only what every mouse of the family takes.
+/// DPI 200..15000 in steps of 100 (the PAW3311's range, on every sensor's grid), 8 stage slots, polling up to
+/// 1000 Hz, debounce without 0 ms. No LOD (the PAW3311 / PAW3315 mice have none), no toggles, sleep, sensor angle,
+/// scroll direction, buttons or light.
+pub static BASIC: Caps = Caps {
+    id: "bitmouse-unknown",
+    name: "ATK (BITMOUSE, model belum dikenal)",
+    models: &[],
+    verified: false,
+    settings: true,
+    dpi_min: 200,
+    dpi_max: 15000,
+    dpi_step: 100,
+    rates_hz: &RATES_1K,
+    debounce_max: 20,
+    debounce_opts: DEBOUNCE_NO_ZERO,
+    dpi_ranges: &[],
+    max_stages: STAGES as u8,
+    scroll_reverse: false,
+    buttons: false,
+    macros: false,
+    onboard_autoclick: false,
+    battery: true,
+    extras: &[],
+    reset: false,
+    onboard: Onboard { stages_editable: true, ..super::NO_ONBOARD },
+    official_app: None,
+    official_msg: "App resmi mouse sedang terbuka",
+    official_exe: None,
+    usb_ids: &[],
+};
 
 // ---------- frames ----------
 
@@ -765,6 +834,17 @@ pub fn max_hz(device_type: u8) -> u16 {
     }
 }
 
+/// A MouseCidMid reply in BITMOUSE form (code 0x72, command 74, length 6, operate 0 echoed, CID above 0): (CID, MID).
+pub fn fits_ident(r: &[u8]) -> Option<(u8, u32)> {
+    (r.len() >= BASE + 6 && r[1] == CODE && r[5] == CIDMID && r[6] == 6 && r[BASE] == 0 && r[BASE + 1] > 0)
+        .then(|| (r[BASE + 1], u32::from_le_bytes([r[BASE + 2], r[BASE + 3], r[BASE + 4], r[BASE + 5]])))
+}
+
+/// GetDeviceType (hub enum `te`): wired1K 2, wired8K 3, wired2K 6, wired4K 7; the rest are receivers.
+pub fn is_wired(device_type: u8) -> bool {
+    matches!(device_type, 2 | 3 | 6 | 7)
+}
+
 /// `new` with "keep" values made checkable (`check_settings` takes 1..n only).
 fn for_check(new: &Settings) -> Settings {
     let mut c = new.clone();
@@ -785,6 +865,7 @@ const IDENT_TTL: Duration = Duration::from_secs(5);
 
 const NO_CONFIG: &str = "Mouse ATK terdeteksi, tapi interface konfigurasinya tidak ditemukan (coba colok ulang)";
 const NO_ANSWER: &str = "Mouse ATK terdeteksi, tapi tidak menjawab (tidur? gerakkan mouse-nya)";
+const NEW_RECEIVER: &str = "Receiver ATK baru (BITMOUSE) terdeteksi, belum dikenal Wispmouse; pakai kabel USB dulu";
 const OTHER_MOUSE: &str = "mouse lain terhubung lewat receiver ini, dikenali ulang";
 
 pub struct Bitmouse {
@@ -794,6 +875,10 @@ pub struct Bitmouse {
     dongle: bool,
     present: Vec<(u16, u16)>,
     mouse: Option<&'static Mouse>,
+    /// CID/MID of the open mouse (known or not).
+    id: (u8, u32),
+    /// The open mouse answered as BITMOUSE but its CID/MID is in no list: `BASIC` caps.
+    unknown: bool,
     max_hz: u16,
     /// The mouse has the scroll-direction command (feature bit).
     scroll: bool,
@@ -812,6 +897,8 @@ impl Bitmouse {
             dongle: false,
             present: Vec::new(),
             mouse: None,
+            id: (0, 0),
+            unknown: false,
             max_hz: 1000,
             scroll: false,
             resync: false,
@@ -824,9 +911,12 @@ impl Bitmouse {
         if self.dongle { TO_MOUSE } else { TO_DONGLE }
     }
 
+    /// The group's plugged-in ids, then ATK ids with a BITMOUSE collection that no driver lists (`family`).
     fn scan(&self) -> Vec<(u16, u16)> {
         let ids = hid::present_ids();
-        self.group.caps.usb_ids.iter().copied().filter(|id| ids.contains(id)).collect()
+        let mut out: Vec<(u16, u16)> = self.group.caps.usb_ids.iter().copied().filter(|id| ids.contains(id)).collect();
+        out.extend(super::unlisted(VID, USAGE_PAGE).into_iter().map(|p| (VID, p)));
+        out
     }
 
     fn note_report(&mut self, r: &[u8]) {
@@ -893,9 +983,11 @@ impl Bitmouse {
         self.xfer_with(f, FULL)
     }
 
+    /// MouseCidMid read (the hub's and OpenMouse's first request). Only a BITMOUSE answer counts: code 0x72, length 6,
+    /// operate 0 echoed, CID above 0 (VXE R1 NK traces: `72 00 .. 00 4a 06 00 02 08 00 00 00`).
     fn ident(&mut self, quick: bool) -> Option<(u8, u32)> {
         let r = self.xfer_with(&req_cidmid(self.target()), if quick { QUICK } else { FULL }).ok()?;
-        (r.len() >= BASE + 6).then(|| (r[BASE + 1], u32::from_le_bytes([r[BASE + 2], r[BASE + 3], r[BASE + 4], r[BASE + 5]])))
+        fits_ident(&r)
     }
 
     /// CID/MID of the mouse on the open path, shared with the other groups for a few seconds.
@@ -919,7 +1011,8 @@ impl Bitmouse {
         while out.len() < len {
             let n = (len - out.len()).min(CHUNK);
             let r = self.xfer(&req_addr(self.target(), a, n as u8))?;
-            if r.len() < BASE + 3 + n || r[BASE + 2] as usize != n {
+            // the reply echoes address and length (VXE R1 NK traces), then the data
+            if r.len() < BASE + 3 + n || r[BASE..BASE + 2] != a.to_le_bytes() || r[BASE + 2] as usize != n {
                 return Err(format!("balasan alamat {a} tidak lengkap"));
             }
             out.extend_from_slice(&r[BASE + 3..BASE + 3 + n]);
@@ -970,7 +1063,10 @@ impl Bitmouse {
     /// Settings (and light) of the mouse into State.
     fn read_into_state(&mut self, cx: &Ctx) -> Result<(Snap, Settings), String> {
         let snap = self.read_snap()?;
-        let set = shown(self.group, &snap)?;
+        let mut set = shown(self.group, &snap)?;
+        if self.unknown {
+            set.extras.clear(); // BASIC has none
+        }
         let light = if self.has_light() { Some(shown_light(&self.read_light()?, &snap.dpi)) } else { None };
         let s2 = set.clone();
         cx.update(|s| {
@@ -1020,7 +1116,12 @@ impl Bitmouse {
     /// The writes that take the mouse from `snap` to `new` (already checked against caps).
     fn plan(&self, snap: &Snap, cur: &Settings, new: &Settings) -> Result<Vec<Frame>, String> {
         let t = self.target();
-        let m = self.mouse.ok_or("model mouse belum dikenali")?;
+        // an unknown model: debounce without 0 ms, no sensor angle (BASIC)
+        let (debounce, no_zero, angle) = match self.mouse {
+            Some(m) => (m.debounce, m.no_zero_debounce, m.angle),
+            None if self.unknown => (true, true, false),
+            None => return Err("model mouse belum dikenali".into()),
+        };
         let mut out = Vec::new();
         if new.rate_idx != KEEP && new.rate_idx != cur.rate_idx {
             let i = new.rate_idx as usize - 1;
@@ -1059,10 +1160,10 @@ impl Bitmouse {
             out.push(set_dpi(t, active as u8, w.0, w.1, w.2, true));
         }
         if new.debounce_ms != cur.debounce_ms {
-            if !m.debounce {
+            if !debounce {
                 return Err("mouse ini tidak punya pengaturan debounce".into());
             }
-            if m.no_zero_debounce && new.debounce_ms == 0 {
+            if no_zero && new.debounce_ms == 0 {
                 return Err("debounce 0 ms tidak didukung mouse ini".into());
             }
             out.push(set_debounce(t, new.debounce_ms));
@@ -1084,12 +1185,24 @@ impl Bitmouse {
             out.push(set_sleep(t, v));
         }
         if let Some(v) = changed(ANGLE) {
-            if !m.angle || snap.angle.is_none() {
+            if !angle || snap.angle.is_none() {
                 return Err("mouse ini tidak punya pengaturan sudut sensor".into());
             }
             out.push(set_angle(t, v as i16 as i8));
         }
         Ok(out)
+    }
+}
+
+impl Bitmouse {
+    /// Writes `old` back after a write that did not read back as sent, and checks it.
+    fn roll_back(&mut self, cx: &Ctx, old: &Settings) -> Result<(), String> {
+        let (snap, now) = self.read_into_state(cx)?;
+        let frames = self.plan(&snap, &now, old)?;
+        let sent = self.send_all(&frames);
+        let (_, got) = self.read_into_state(cx)?;
+        sent?;
+        if matches(old, &got, self.scroll) { Ok(()) } else { Err("dibaca ulang berbeda".into()) }
     }
 }
 
@@ -1109,6 +1222,9 @@ impl Driver for Bitmouse {
     /// The group's caps for the connected mouse: DPI light or not, scroll direction or not (feature bit, read in
     /// `connect`). Before a mouse is known: the default caps (no light, scroll direction offered).
     fn caps(&self) -> &'static Caps {
+        if self.unknown {
+            return &BASIC;
+        }
         let g = self.group;
         let flat = self.mouse.is_some() && !self.scroll;
         match (self.has_light(), flat) {
@@ -1127,30 +1243,44 @@ impl Driver for Bitmouse {
         let mut order = present.clone();
         // cables first: they reach the mouse directly even while a receiver is plugged in
         order.sort_by_key(|id| is_dongle(id.1));
-        let (mut paths, mut answers, mut last_err) = (0, Vec::new(), None);
+        let (mut paths, mut answers, mut last_err, mut new_receiver) = (0, Vec::new(), None, false);
         for (vid, pid) in order {
+            // an id no driver lists (`family`): opened as a cable, and only the identify request goes out until the
+            // answer is a BITMOUSE mouse's
+            let listed = self.group.caps.usb_ids.contains(&(vid, pid));
             for (path, _) in hid::find_named(vid, pid, USAGE_PAGE, Some(USAGE)) {
-                paths += 1;
                 match hid::Device::open(&path) {
                     Ok(d) => {
                         self.dev = Some(d);
                         self.path = path.clone();
                         self.dongle = is_dongle(pid);
                         let id = self.ident_cached();
-                        answers.push(id);
-                        let Some(mouse) = id.and_then(|(c, m)| self.group.mouse(c, m)) else {
+                        if listed {
+                            paths += 1;
+                            answers.push(id);
+                        }
+                        let Some((id, mouse)) = id.and_then(|id| takes(self.group, id).map(|m| (id, m))) else {
                             self.release();
                             continue;
                         };
-                        self.mouse = Some(mouse);
+                        // a new receiver would need target 1: left out (GetDeviceType is a read)
+                        if !listed && !self.xfer_with(&req_device_type(), QUICK).is_ok_and(|r| is_wired(r[BASE])) {
+                            new_receiver = true;
+                            self.release();
+                            continue;
+                        }
+                        self.mouse = mouse;
+                        self.id = id;
+                        self.unknown = mouse.is_none();
                         self.present = present.clone();
                         self.max_hz = 1000;
                         self.resync = false;
                         // the feature bits decide `caps().scroll_reverse`, which the worker reads right after connect
-                        self.scroll = self.read_scroll_bit();
+                        // (an unknown model gets no scroll direction: not asked)
+                        self.scroll = !self.unknown && self.read_scroll_bit();
                         let dongle = self.dongle;
                         let nearlink = DONGLES.iter().any(|d| d.0 == pid && d.2);
-                        let cable = !dongle || present.contains(&(VID, mouse.pid));
+                        let cable = !dongle || mouse.is_some_and(|m| present.contains(&(VID, m.pid)));
                         let limits = self.limits();
                         cx.update(|s| {
                             s.limits = limits;
@@ -1162,7 +1292,8 @@ impl Driver for Bitmouse {
                         });
                         return Connect::Ok;
                     }
-                    Err(e) => last_err = Some(e),
+                    Err(e) if listed => last_err = Some(e),
+                    Err(_) => {}
                 }
             }
         }
@@ -1170,14 +1301,18 @@ impl Driver for Bitmouse {
             cx.update(|s| s.error = Some(format!("gagal membuka device: {e}")));
             return Connect::Failed;
         }
-        let known = |id: &(u8, u32)| MICE.iter().any(|m| (m.cid, m.mid) == *id);
-        let note = if paths == 0 {
+        let listed_here = present.iter().any(|id| self.group.caps.usb_ids.contains(id));
+        let note = if new_receiver {
+            Some(NEW_RECEIVER.to_string())
+        } else if !listed_here {
+            None // only ids of other devices: say nothing
+        } else if paths == 0 {
             Some(NO_CONFIG.to_string())
-        } else if answers.iter().flatten().any(known) {
-            None // another BITMOUSE group takes it
+        } else if answers.iter().flatten().any(|&id| GROUP_LIST.iter().any(|g| takes(g, id).is_some())) {
+            None // another BITMOUSE group (or the unknown-model one) takes it
         } else {
             match answers.iter().flatten().next() {
-                Some((c, m)) => Some(format!("Mouse ATK terdeteksi, tapi model CID {c}/MID {m} belum didukung Wispmouse")),
+                Some((c, m)) => Some(format!("Perangkat ATK terdeteksi, tapi CID {c}/MID {m} bukan mouse yang dikenal Wispmouse")),
                 None => Some(NO_ANSWER.to_string()),
             }
         };
@@ -1191,6 +1326,14 @@ impl Driver for Bitmouse {
         self.dev.is_some()
     }
 
+    fn family(&self) -> &'static [(u16, u16)] {
+        &FAMILY
+    }
+
+    fn model_known(&self) -> bool {
+        !self.unknown
+    }
+
     fn release(&mut self) {
         self.dev = None;
     }
@@ -1200,9 +1343,11 @@ impl Driver for Bitmouse {
     }
 
     fn read_all(&mut self, cx: &Ctx) {
-        let Some(mouse) = self.mouse else { return };
+        if self.mouse.is_none() && !self.unknown {
+            return;
+        }
         match self.ident(false) {
-            Some(id) if id == (mouse.cid, mouse.mid) => {}
+            Some(id) if id == self.id => {}
             Some(_) => return self.drop_device(cx, OTHER_MOUSE.into()),
             None => return cx.update(|s| s.responding = false),
         }
@@ -1211,9 +1356,10 @@ impl Driver for Bitmouse {
         if let Ok(r) = self.xfer_with(&req_device_type(), QUICK) {
             self.max_hz = max_hz(r[BASE]);
         }
-        self.scroll = self.read_scroll_bit();
+        self.scroll = !self.unknown && self.read_scroll_bit();
         let bat = self.battery();
-        let keys = self.read_addr(A_KEYS, KEYS_LEN).ok().map(|k| decode_buttons(&k));
+        // an unknown model's button table is not read (BASIC has no buttons)
+        let keys = if self.unknown { None } else { self.read_addr(A_KEYS, KEYS_LEN).ok().map(|k| decode_buttons(&k)) };
         if let Err(e) = self.read_into_state(cx) {
             return cx.update(|s| {
                 s.responding = false;
@@ -1222,13 +1368,17 @@ impl Driver for Bitmouse {
         }
         let limits = self.limits();
         let caps = self.caps();
+        let model = match self.mouse {
+            Some(m) => m.name.to_string(),
+            None => format!("ATK (CID {}/MID {})", self.id.0, self.id.1),
+        };
         cx.update(|s| {
             if let Some(v) = &version {
                 s.firmware = Some(Firmware {
-                    name: format!("{} v{v}", mouse.name),
+                    name: format!("{model} v{v}"),
                     receiver: String::new(),
                     mouse: v.clone(),
-                    model: mouse.name.into(),
+                    model: model.clone(),
                     max_dpi: caps.dpi_max,
                 });
             }
@@ -1248,8 +1398,11 @@ impl Driver for Bitmouse {
     }
 
     fn refresh_model(&mut self, cx: &Ctx) {
-        if let (Some(m), Some(id)) = (self.mouse, self.ident(true)) {
-            if id != (m.cid, m.mid) {
+        if self.mouse.is_none() && !self.unknown {
+            return;
+        }
+        if let Some(id) = self.ident(true) {
+            if id != self.id {
                 self.drop_device(cx, OTHER_MOUSE.into());
             }
         }
@@ -1286,8 +1439,13 @@ impl Driver for Bitmouse {
         }
     }
 
-    fn apply_settings(&mut self, cx: &Ctx, new: Settings) -> Result<(), String> {
-        self.mouse.ok_or("model mouse belum dikenali")?;
+    fn apply_settings(&mut self, cx: &Ctx, mut new: Settings) -> Result<(), String> {
+        if self.mouse.is_none() && !self.unknown {
+            return Err("model mouse belum dikenali".into());
+        }
+        if self.unknown {
+            new.extras.clear(); // BASIC has none: a preset's extras are skipped
+        }
         let (snap, cur) = self.read_into_state(cx).map_err(|e| format!("baca setting gagal: {e}"))?;
         check_settings(self.caps(), self.caps().dpi_max, &for_check(&new), &for_check(&cur))?;
         let frames = self.plan(&snap, &cur, &new)?;
@@ -1296,11 +1454,18 @@ impl Driver for Bitmouse {
         }
         let sent = self.send_all(&frames);
         let (_, got) = self.read_into_state(cx).map_err(|e| format!("baca ulang setting gagal: {e}"))?;
-        sent?;
-        if !matches(&new, &got, self.scroll) {
-            return Err("mouse tidak menyimpan semua setting (dibaca ulang berbeda)".into());
+        if sent.is_ok() && matches(&new, &got, self.scroll) {
+            return Ok(());
         }
-        Ok(())
+        let why = sent.err().unwrap_or_else(|| "mouse tidak menyimpan semua setting (dibaca ulang berbeda)".into());
+        if !self.unknown {
+            return Err(why);
+        }
+        // a model in no list: put back what it had
+        match self.roll_back(cx, &cur) {
+            Ok(()) => Err(format!("{why}; setting lama dikembalikan")),
+            Err(e) => Err(format!("{why}; mengembalikan setting lama gagal: {e}")),
+        }
     }
 
     fn apply_light(&mut self, cx: &Ctx, new: &Light) -> Result<(), String> {
@@ -1351,6 +1516,9 @@ impl Driver for Bitmouse {
     }
 
     fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+        if self.mouse.is_none() {
+            return Err("Tombol model mouse ini belum dikenal, jadi tidak diubah.".into());
+        }
         let t = self.target();
         let cur = decode_buttons(&self.read_addr(A_KEYS, KEYS_LEN)?);
         let remap: Vec<usize> = match self.limits().and_then(|l| l.remappable) {
@@ -1391,6 +1559,8 @@ mod tests {
         pub sent: Vec<Frame>,
         pub cidmid: (u8, u32),
         pub scroll: bool,
+        /// Set commands the mouse answers but does not keep.
+        pub ignore: Vec<u8>,
     }
 
     impl Sim {
@@ -1414,7 +1584,7 @@ mod tests {
             cfg[C_LOD] = 0; // 1 mm
             cfg[C_SLEEP..C_SLEEP + 2].copy_from_slice(&60u16.to_le_bytes());
             cfg[C_DEBOUNCE] = 4;
-            Sim { cfg, mem, sent: Vec::new(), cidmid: (2, 4), scroll: false }
+            Sim { cfg, mem, sent: Vec::new(), cidmid: (2, 4), scroll: false, ignore: Vec::new() }
         }
 
         pub fn answer(&mut self, f: &Frame) -> Result<Vec<u8>, String> {
@@ -1425,6 +1595,10 @@ mod tests {
             r[0] = RID;
             r[1] = CODE;
             r[5] = f[5];
+            r[6] = f[6]; // the request's command length, echoed (VXE R1 NK traces)
+            if self.ignore.contains(&f[5]) {
+                return Ok(r);
+            }
             match f[5] {
                 GET_CONFIG => r[BASE..BASE + CONFIG_LEN].copy_from_slice(&self.cfg),
                 GET_ADDR => {
@@ -1484,8 +1658,156 @@ mod tests {
         sim.cidmid = (cid, mid);
         d.sim = Some(sim);
         d.mouse = g.mouse(cid, mid);
+        d.id = (cid, mid);
+        d.unknown = takes(g, (cid, mid)) == Some(None);
         d.dongle = dongle;
         d
+    }
+
+    fn hex(s: &str) -> Vec<u8> {
+        s.split_whitespace().map(|b| u8::from_str_radix(b, 16).unwrap()).collect()
+    }
+
+    /// Requests and replies from OpenMouse `captures/vxe-r1-nk` (VXE R1 NK, mouse fw 1.0.12, receiver fw 1.0.20, the
+    /// only BITMOUSE hardware traces there): report id 08, then the 63 report bytes; the rest of each frame is zeros.
+    #[test]
+    fn frames_match_the_vxe_r1_nk_captures() {
+        let req = |s: &str| {
+            let b = hex(s);
+            assert_eq!(b[0], RID);
+            let mut f = [0u8; LEN];
+            f[..b.len() - 1].copy_from_slice(&b[1..]);
+            f
+        };
+        let cases: [(&str, Frame); 18] = [
+            // cable, target 0
+            ("08 ca 72 08 00 00 4a 06 00", req_cidmid(TO_DONGLE)),
+            ("08 8f 72 02 00 00 1a 01", req_device_type()),
+            ("08 96 72 05 00 00 1c 03", req_version(TO_DONGLE)),
+            ("08 7c 72 02 00 00 07 01", req_battery(TO_DONGLE)),
+            ("08 84 72 02 00 00 0f 01", req_charging(TO_DONGLE)),
+            ("08 a1 72 14 00 00 09 12", req_config(TO_DONGLE)),
+            ("08 ab 72 0a 00 00 17 0d 01 00 0a", req_addr(TO_DONGLE, 1, 10)),
+            ("08 c9 72 0a 00 00 17 0d 1f 00 0a", req_addr(TO_DONGLE, 31, 10)),
+            ("08 e7 72 0a 00 00 17 0d 3d 00 0a", req_addr(TO_DONGLE, 61, 10)),
+            ("08 ef 72 0a 00 00 17 0d 4c 00 03", req_addr(TO_DONGLE, A_LIGHT, 3)),
+            ("08 fc 72 0a 00 00 17 0d 52 00 0a", req_addr(TO_DONGLE, A_KEYS, 10)),
+            ("08 10 72 0a 00 00 17 0d 66 00 0a", req_addr(TO_DONGLE, 102, 10)),
+            // through the NearLink receiver 1216: the mouse on target 1
+            ("08 cb 72 08 00 01 4a 06 00", req_cidmid(TO_MOUSE)),
+            ("08 97 72 05 00 01 1c 03", req_version(TO_MOUSE)),
+            ("08 7d 72 02 00 01 07 01", req_battery(TO_MOUSE)),
+            ("08 a2 72 14 00 01 09 12", req_config(TO_MOUSE)),
+            ("08 ac 72 0a 00 01 17 0d 01 00 0a", req_addr(TO_MOUSE, 1, 10)),
+            ("08 fd 72 0a 00 01 17 0d 52 00 0a", req_addr(TO_MOUSE, A_KEYS, 10)),
+        ];
+        for (cap, mine) in cases {
+            assert_eq!(req(cap), mine, "{cap}");
+            assert!(allowed(&mine), "{cap}");
+        }
+        // identify replies (cable and receiver): CID/MID 2,8; a reply with another command, length or CID 0 is no answer
+        for r in ["08 72 00 3b 00 4a 06 00 02 08 00 00 00 00", "08 72 00 0a 00 4a 06 00 02 08 00 00 00 00"] {
+            assert_eq!(fits_ident(&hex(r)), Some((2, 8)));
+        }
+        assert_eq!(fits_ident(&hex("08 72 00 3b 00 4a 06 00 00 00 00 00 00 00")), None);
+        assert_eq!(fits_ident(&hex("08 72 00 3b 00 4a 05 00 02 08 00 00 00 00")), None);
+        assert_eq!(fits_ident(&hex("08 72 00 3b 00 89 06 00 02 08 00 00 00 00")), None);
+        // the cable's device type 2 = wired1K
+        assert!(is_wired(hex("08 72 00 3b 00 1a 01 02")[BASE]));
+        // config block: rate code 1 (500 Hz), LOD offset 1, motion sync on, sleep 300 s, debounce 4 ms
+        let cfg = hex("08 72 00 3b 00 09 12 00 00 01 00 00 01 01 00 00 2c 01 04 00 00 00 00 00 00");
+        assert_eq!((cfg[BASE + C_RATE], cfg[BASE + C_LOD], cfg[BASE + C_MOTION_SYNC]), (1, 1, 1));
+        assert_eq!((u16::from_le_bytes([cfg[BASE + C_SLEEP], cfg[BASE + C_SLEEP + 1]]), cfg[BASE + C_DEBOUNCE]), (300, 4));
+        // DPI block: current 2, 8 slots, stage 1 400 x 400 red; stage 4 (index 3) x 3150, y 3200
+        let mut dpi = Vec::new();
+        for r in [
+            "08 72 00 3b 00 17 0d 01 00 0a 02 08 90 01 90 01 00 00 ff 00",
+            "08 72 00 3b 00 17 0d 0b 00 0a 20 03 20 03 00 ff 00 00 40 06",
+            "08 72 00 3b 00 17 0d 15 00 0a 40 06 ff 00 00 00 4e 0c 80 0c",
+            "08 72 00 3b 00 17 0d 1f 00 0a ff 00 ff 00 00 00 00 00 00 00",
+            "08 72 00 3b 00 17 0d 29 00 0a 00 00 00 00 00 00 00 00 00 00",
+            "08 72 00 3b 00 17 0d 33 00 0a 00 00 00 00 00 00 00 00 00 00",
+            "08 72 00 3b 00 17 0d 3d 00 0a 00 00 00 00 00 00 01 00 00 01",
+        ] {
+            dpi.extend_from_slice(&hex(r)[BASE + 3..BASE + 13]);
+        }
+        let d = Dpi::parse(&dpi);
+        assert_eq!((d.current, d.count_byte, d.count()), (2, 8, 4));
+        assert_eq!(d.stages[0], (400, 400, [255, 0, 0]));
+        assert_eq!((d.stages[3].0, d.stages[3].1), (3150, 3200));
+    }
+
+    /// A mouse of the family whose CID/MID is in no list: the home group alone opens it, with BASIC caps.
+    #[test]
+    fn unknown_model_gets_basic_caps() {
+        // VXE R1 NK (2,8) is no ATK model of the list; a CID that no mouse uses is not opened at all
+        for g in GROUP_LIST {
+            assert_eq!(takes(g, (2, 8)), if is_home(g) { Some(None) } else { None }, "{}", g.caps.id);
+            assert_eq!(takes(g, (3, 1)), None);
+            assert_eq!(takes(g, (2, 4)).is_some(), g.sensor == Sensor::P3395Ultra);
+        }
+        let (cx, shared) = ctx();
+        let mut d = driver(&B3950U, 2, 8, false);
+        assert!(!d.model_known());
+        assert!(std::ptr::eq(d.caps(), &BASIC));
+        assert_eq!(d.family(), &[(VID, USAGE_PAGE)]);
+        d.read_all(&cx);
+        let st = shared.lock().unwrap().clone();
+        let set = st.settings.clone().unwrap();
+        assert!(set.extras.is_empty());
+        assert!(st.buttons.is_none());
+        assert!(st.firmware.unwrap().model.contains("CID 2/MID 8"));
+        // no button table, scroll or angle read; nothing but reads so far
+        let sent = &d.sim.as_ref().unwrap().sent;
+        assert!(sent.iter().all(|f| matches!(f[5], CIDMID | GET_VERSION | GET_DEVICE_TYPE | GET_BATTERY | GET_CHARGING | GET_CONFIG | GET_ADDR)));
+        assert!(!sent.iter().any(|f| f[5] == GET_ADDR && f[BASE] == A_KEYS as u8));
+        // DPI, polling and debounce go through; a preset's extras are skipped
+        let mut new = set.clone();
+        new.dpi[0] = 1200;
+        new.rate_idx = 2;
+        new.debounce_ms = 8;
+        new.extras.insert("motion_sync".into(), 1);
+        d.apply_settings(&cx, new).unwrap();
+        let got = shared.lock().unwrap().settings.clone().unwrap();
+        assert_eq!((got.dpi[0], got.rate_idx, got.debounce_ms), (1200, 2, 8));
+        assert!(!d.sim.as_ref().unwrap().sent.iter().any(|f| f[5] == SET_MOTION_SYNC));
+        // outside the family's common range: refused before anything is sent
+        let bads: [fn(&mut Settings); 4] = [|s| s.dpi[0] = 16000, |s| s.dpi[0] = 1250, |s| s.rate_idx = 5, |s| s.debounce_ms = 0];
+        for bad in bads {
+            let mut new = got.clone();
+            bad(&mut new);
+            let n = d.sim.as_ref().unwrap().sent.len();
+            assert!(d.apply_settings(&cx, new).is_err());
+            assert!(d.sim.as_ref().unwrap().sent[n..].iter().all(|f| f[5] == GET_CONFIG || f[5] == GET_ADDR));
+        }
+        assert!(d.apply_buttons(&cx, crate::protocol::DEFAULT_BUTTONS).is_err());
+    }
+
+    /// An unknown model that does not keep a write gets its old settings back.
+    #[test]
+    fn unknown_model_write_is_rolled_back() {
+        let (cx, shared) = ctx();
+        let mut d = driver(&B3950U, 2, 8, false);
+        d.read_all(&cx);
+        let old = shared.lock().unwrap().settings.clone().unwrap();
+        d.sim.as_mut().unwrap().ignore = vec![SET_DEBOUNCE];
+        let mut new = old.clone();
+        new.dpi[1] = 1000;
+        new.debounce_ms = 2;
+        let e = d.apply_settings(&cx, new).unwrap_err();
+        assert!(e.contains("dikembalikan"), "{e}");
+        let now = shared.lock().unwrap().settings.clone().unwrap();
+        assert_eq!(now.dpi, old.dpi);
+        assert_eq!(now.debounce_ms, old.debounce_ms);
+        // a known model reports the difference without writing anything back
+        let mut k = driver(&B3395U, 2, 4, false);
+        k.read_all(&cx);
+        k.sim.as_mut().unwrap().ignore = vec![SET_DEBOUNCE];
+        let mut new = shared.lock().unwrap().settings.clone().unwrap();
+        new.dpi[1] = 1000;
+        new.debounce_ms = 2;
+        assert!(!k.apply_settings(&cx, new).unwrap_err().contains("dikembalikan"));
+        assert_eq!(shared.lock().unwrap().settings.as_ref().unwrap().dpi[1], 1000);
     }
 
     #[test]
@@ -1566,13 +1888,13 @@ mod tests {
         assert_eq!(B3950U.mouse(2, 34).unwrap().pid, 0x1337);
         assert_eq!(B3950U.mouse(2, 40).unwrap().pid, 0x134F);
         for m in MICE {
-            let g = GROUPS.iter().filter(|g| g.mouse(m.cid, m.mid).is_some()).count();
+            let g = GROUP_LIST.iter().filter(|g| g.mouse(m.cid, m.mid).is_some()).count();
             assert_eq!(g, 1, "{}", m.name);
-            let grp = GROUPS.iter().find(|g| g.sensor == m.sensor).unwrap();
+            let grp = GROUP_LIST.iter().find(|g| g.sensor == m.sensor).unwrap();
             assert!(grp.caps.usb_ids.contains(&(VID, m.pid)), "{}", m.name);
             assert!(grp.caps.models.contains(&m.name), "{}", m.name);
         }
-        for g in GROUPS {
+        for g in GROUP_LIST {
             for d in DONGLES {
                 assert!(g.caps.usb_ids.contains(&(VID, d.0)));
             }
@@ -1581,7 +1903,7 @@ mod tests {
         }
         // the friend's A9 Plus NK, every PID
         for p in [0x1224, 0x1300, 0x1263, 0x1337, 0x134F] {
-            assert!(GROUPS.iter().any(|g| g.caps.usb_ids.contains(&(VID, p))), "{p:04X}");
+            assert!(GROUP_LIST.iter().any(|g| g.caps.usb_ids.contains(&(VID, p))), "{p:04X}");
         }
     }
 
@@ -1704,7 +2026,7 @@ mod tests {
         d.apply_settings(&cx, new).unwrap();
         assert!(shared.lock().unwrap().settings.clone().unwrap().scroll_reversed);
         // light and scroll variants differ only in those two fields
-        for g in GROUPS {
+        for g in GROUP_LIST {
             for c in [g.lit, g.flat, g.lit_flat] {
                 assert_eq!(c.id, g.caps.id);
                 assert_eq!(c.usb_ids, g.caps.usb_ids);

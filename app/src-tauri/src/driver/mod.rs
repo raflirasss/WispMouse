@@ -11,6 +11,7 @@ pub mod bitmouse;
 pub mod compx;
 pub mod compx_brands;
 pub mod compx_keys;
+pub mod corsair;
 pub mod dell;
 pub mod fantech;
 pub mod icarus;
@@ -33,6 +34,28 @@ pub mod vortex_x3pro;
 pub mod vortex_xtreme;
 pub mod yjx;
 pub mod yjx_keys;
+pub mod budget;
+pub mod holtek;
+pub mod sinowealth;
+pub mod jm03;
+pub mod dareu;
+pub mod motospeed;
+pub mod redgear;
+pub mod a4tech;
+pub mod aula590;
+pub mod xctech;
+pub mod delux;
+pub mod bytech;
+pub mod amkette;
+pub mod asus;
+pub mod coolermaster;
+pub mod coolermaster_mm712;
+pub mod hyperx;
+pub mod hyperx_universal;
+pub mod microsoft;
+pub mod roccat;
+pub mod roccat_kone_xp;
+pub mod thermaltake;
 
 use std::sync::{Arc, Mutex};
 
@@ -158,6 +181,9 @@ pub struct Onboard {
     /// The mouse has a command that stores the current settings in its flash (`Driver::save_to_mouse`), offered only
     /// as its own button ("Simpan permanen di mouse").
     pub save_permanent: bool,
+    /// DPI is shown but never written (a model whose sensor, and so its DPI encoding, is not known): the window
+    /// disables the DPI inputs, and presets keep the mouse's own DPI.
+    pub dpi_readonly: bool,
 }
 
 pub const NO_ONBOARD: Onboard = Onboard {
@@ -191,6 +217,7 @@ pub const NO_ONBOARD: Onboard = Onboard {
     profile_may_overwrite: false,
     buttons_on_pc: false,
     save_permanent: false,
+    dpi_readonly: false,
 };
 
 /// The DPI light of the mouse.
@@ -440,6 +467,18 @@ pub trait Driver: Send {
     fn save_to_mouse(&mut self, _cx: &Ctx) -> Result<(), String> {
         Err("Mouse ini tidak punya simpan permanen.".into())
     }
+    /// Protocol family: (vendor id, HID usage page) pairs this driver can also open when the USB id is in no driver's
+    /// `usb_ids` (a new model of a known family). `connect` finds them with [`unlisted`], identifies the mouse with a
+    /// read-only request first, and opens it only when the answer fits its protocol. Empty = only its own ids.
+    fn family(&self) -> &'static [(u16, u16)] {
+        &[]
+    }
+    /// False while the open mouse came in through `family` and its model is not in the driver's list: `caps()` then
+    /// offers only basic settings (DPI, polling, LOD, debounce within the family's safe limits; no buttons, macros or
+    /// light), and the window shows "model belum dikenal".
+    fn model_known(&self) -> bool {
+        true
+    }
     /// Called on the battery tick while the mouse answers: ask for the model again if it was not known.
     fn refresh_model(&mut self, _cx: &Ctx) {}
     /// Read the settings again right before a one-field change (tray stage/polling, battery saver). Drivers that
@@ -561,20 +600,79 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME)),
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME_PLUS)),
         Box::new(steelseries::SteelSeries::new(&steelseries::AEROX3_GEN2)),
+        Box::new(holtek::redragon()),
+        Box::new(holtek::venus()),
+        Box::new(sinowealth::bank()),
+        Box::new(sinowealth::sw520()),
+        Box::new(jm03::jm03()),
+        Box::new(dareu::dareu()),
+        Box::new(motospeed::motospeed()),
+        Box::new(redgear::redgear()),
+        Box::new(a4tech::a4tech()),
+        Box::new(aula590::aula590()),
+        Box::new(corsair::Corsair::new(&corsair::LEGACY)),
+        Box::new(corsair::Corsair::new(&corsair::BRAGI)),
         Box::new(dell::Dell::new(dell::Model::Ms900)),
         Box::new(dell::Dell::new(dell::Model::Receiver)),
         Box::new(steelseries::SteelSeries::new(&steelseries::WIRELESS)),
         Box::new(steelseries::SteelSeries::new(&steelseries::OTHER)),
+        // big brands ported from OpenMouse
+        Box::new(microsoft::Microsoft::new(&microsoft::PRO)),
+        Box::new(microsoft::Microsoft::new(&microsoft::CLASSIC)),
+        Box::new(hyperx::HyperX::new(&hyperx::HASTE)),
+        Box::new(hyperx_universal::HyperXUniversal::new(&hyperx_universal::HASTE2S)),
+        Box::new(hyperx_universal::HyperXUniversal::new(&hyperx_universal::HASTE2W)),
+        Box::new(roccat::Roccat::default()),
+        Box::new(roccat_kone_xp::KoneXp::default()),
+        Box::new(asus::Asus::new(&asus::GLADIUS2)),
+        Box::new(asus::Asus::new(&asus::TUF_M5)),
+        Box::new(asus::Asus::new(&asus::TUF_M3)),
+        Box::new(asus::Asus::new(&asus::STRIX_IMPACT3)),
+        Box::new(asus::Asus::new(&asus::HARPE_ACE_MINI)),
+        Box::new(asus::Asus::new(&asus::HARPE_ACE)),
+        Box::new(coolermaster_mm712::Mm712::default()),
+        Box::new(coolermaster::CoolerMaster::default()),
+        Box::new(thermaltake::Thermaltake::default()),
+        // family drivers that take only unlisted ids
+        Box::new(hyperx::HyperX::new(&hyperx::FAMILY)),
+        Box::new(hyperx_universal::HyperXUniversal::new(&hyperx_universal::FAMILY)),
         // detected-only drivers last: they connect without sending anything and would hide a mouse we can set
         Box::new(razer::Razer::new(&razer::OTHER)),
         Box::new(inno::InnoX2::default()),
         Box::new(noir::NoirDetected::default()),
+        Box::new(holtek::fater()),
+        Box::new(xctech::xctech()),
+        Box::new(bytech::bytech()),
+        Box::new(amkette::amkette()),
+        Box::new(delux::delux()),
     ]
 }
 
 /// Caps of every driver (supported-mice list, stats, official-app check).
 pub fn caps_all() -> Vec<&'static Caps> {
     all().iter().map(|d| d.caps()).collect()
+}
+
+/// Every USB id some driver lists in its caps (cached; built once from all drivers).
+pub fn listed_ids() -> &'static std::collections::HashSet<(u16, u16)> {
+    static IDS: std::sync::OnceLock<std::collections::HashSet<(u16, u16)>> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| caps_all().iter().flat_map(|c| c.usb_ids.iter().copied()).collect())
+}
+
+/// A plugged-in id that a protocol family may try: in no driver's list and not one of the ids nothing opens.
+pub fn is_unlisted(id: (u16, u16)) -> bool {
+    !listed_ids().contains(&id) && !crate::device::never_opened(id)
+}
+
+/// Plugged-in product ids of `vid` that no driver lists and that have a HID collection on usage page `page`: what a
+/// protocol family (`Driver::family`) may open. Only lists paths and reads descriptors; nothing is sent.
+pub fn unlisted(vid: u16, page: u16) -> Vec<u16> {
+    crate::hid::present_ids()
+        .into_iter()
+        .filter(|&(v, p)| v == vid && is_unlisted((v, p)))
+        .filter(|&(v, p)| crate::hid::collections(v, p).iter().any(|(_, c)| c.page == page))
+        .map(|(_, p)| p)
+        .collect()
 }
 
 /// A Raw Input / SetupDi device name (upper-case) belongs to a supported mouse.

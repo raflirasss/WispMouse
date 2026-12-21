@@ -127,6 +127,11 @@ if (dev.caps?.profiles && !dev.caps.lighting && dev.settings) {
 if (new URLSearchParams(location.search).get("cable") === "1" && dev.caps) dev = { ...dev, cable: true, mode: "Kabel USB", limits: { rates_hz: [1000], dpi_ranges: null, debounce_opts: null } };
 // ?nobat=1: a mouse without any battery (battery_none)
 if (new URLSearchParams(location.search).get("nobat") === "1") dev = { ...dev, battery: null, battery_none: true };
+// ?unknown=1: a mouse of a known family whose model isn't in the list yet
+if (new URLSearchParams(location.search).get("unknown") === "1") dev = { ...dev, unknown_model: true };
+// ?try=atk-unknown: an ATK Compx mouse whose model is unknown (like device.rs: no DPI writes, basic settings only)
+if (new URLSearchParams(location.search).get("try") === "atk-unknown" && dev.caps)
+  dev = { ...dev, unknown_model: true, firmware: { ...dev.firmware!, model: "ATK (model belum dikenal)" }, caps: { ...dev.caps, id: "atk-unknown", name: "ATK (model belum dikenal)", dpi_readonly: true, buttons: false, macros: false, lighting: null, profiles: 0, extras: [] } as unknown as Caps };
 // ?charging=dock: charging on a dock (no cable, the mouse reports it)
 if (new URLSearchParams(location.search).get("charging") === "dock" && dev.battery) dev = { ...dev, battery: { ...dev.battery, charging: true } };
 // ?keep=1: values the driver could not read (0 = leave as is): the active stage's DPI, polling, active stage

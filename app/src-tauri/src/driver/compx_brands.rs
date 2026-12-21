@@ -343,6 +343,48 @@ pub static ATK_3950: Group = atk(&CAPS_ATK_3950, Sensor::P3950);
 pub static ATK_26K: Group = atk(&CAPS_ATK_26K, Sensor::Core26k);
 pub static ATK_3950U: Group = atk(&CAPS_ATK_3950U, Sensor::P3950Ultra);
 
+/// `Driver::family`: ATK's vendor id on the Compx config page. BITMOUSE mice use FF05 (bitmouse.rs), never FF04.
+static ATK_FAMILY: [(u16, u16); 1] = [(0x373B, 0xFF04)];
+
+/// The ATK group that opens an ATK mouse whose CID/MID is in no list (one claim instead of four).
+fn is_home(g: &Group) -> bool {
+    std::ptr::eq(g, &ATK_3395)
+}
+
+/// An ATK Compx mouse whose model is in no list: its CID is one of the hub's mouse CIDs, its MID is new.
+fn unknown_atk(id: (u8, u8)) -> bool {
+    ATK_MICE.iter().any(|m| m.cid == id.0) && !ATK_MICE.iter().any(|m| (m.cid, m.mid) == id)
+}
+
+/// The stand-in `Mouse` of an unknown ATK model, made once per CID/MID (reconnects reuse it).
+fn stand_in(cid: u8, mid: u8, sensor: Sensor) -> &'static Mouse {
+    static MADE: Mutex<Vec<&'static Mouse>> = Mutex::new(Vec::new());
+    let mut made = MADE.lock().unwrap();
+    if let Some(m) = made.iter().find(|m| (m.cid, m.mid) == (cid, mid)) {
+        return m;
+    }
+    let m: &'static Mouse = Box::leak(Box::new(Mouse { cid, mid, name: ATK_BASIC.name, sensor, no_zero_debounce: true }));
+    made.push(m);
+    m
+}
+
+/// Debounce every ATK mouse takes (`no_zero_debounce` mice have no 0 ms).
+const DEBOUNCE_NO_ZERO: &[u8] = &[1, 2, 4, 8, 15, 20];
+
+/// An ATK Compx mouse whose model is in no list (`model_known` false). Its sensor is not known, and the DPI record
+/// is encoded per sensor (a PAW3950 Ultra reads the PAW3395's codes as a fifth of the DPI), so DPI and the
+/// sensor-specific extras (LOD, sensor mode) are never written: only polling, debounce (without 0 ms) and the active
+/// stage, which are the same on every sensor. DPI is shown as the PAW3395 / PAW3950 / CORE26K codec reads it.
+/// No buttons, macros, light or profiles.
+pub static ATK_BASIC: Caps = {
+    let mut c = caps("atk-unknown", "ATK (model belum dikenal)", &[], (100, 30000, 50), &[], &[], &[], false, false);
+    c.buttons = false;
+    c.macros = false;
+    c.debounce_opts = DEBOUNCE_NO_ZERO;
+    c.onboard = Onboard { dpi_readonly: true, ..super::NO_ONBOARD };
+    c
+};
+
 // ---------- frames ----------
 
 fn check(b: &[u8]) -> u8 {
@@ -1081,6 +1123,8 @@ pub struct CompxBrand {
     /// Which of our (VID, PID)s were plugged in when opened.
     present: Vec<(u16, u16)>,
     mouse: Option<&'static Mouse>,
+    /// The open mouse answered with an ATK CID and a MID in no list: `ATK_BASIC` caps, `mouse` is a stand-in.
+    unknown: bool,
     status: u8,
     /// Image read by `fresh_settings` and when: apply_settings compares its own read with it.
     fresh: Option<(Vec<u8>, Instant)>,
@@ -1132,6 +1176,7 @@ impl CompxBrand {
             dongle: false,
             present: Vec::new(),
             mouse: None,
+            unknown: false,
             status: 0,
             fresh: None,
             resync: None,
@@ -1147,7 +1192,13 @@ impl CompxBrand {
 
     fn scan(&self) -> Vec<(u16, u16)> {
         let ids = hid::present_ids();
-        self.group.ids.iter().copied().filter(|id| ids.contains(id)).collect()
+        let mut out: Vec<(u16, u16)> = self.group.ids.iter().copied().filter(|id| ids.contains(id)).collect();
+        if is_home(self.group) {
+            for &(vid, page) in &ATK_FAMILY {
+                out.extend(super::unlisted(vid, page).into_iter().map(|p| (vid, p)));
+            }
+        }
+        out
     }
 
     fn xfer(&mut self, f: &[u8; LEN]) -> Result<[u8; LEN], String> {
@@ -1571,6 +1622,9 @@ impl CompxBrand {
 impl Driver for CompxBrand {
     /// The group's caps without what the connected mouse does not have.
     fn caps(&self) -> &'static Caps {
+        if self.unknown {
+            return &ATK_BASIC;
+        }
         let lacks = |l: &[(u8, u8)]| self.mouse.is_some_and(|m| l.contains(&(m.cid, m.mid))) as usize;
         &self.group.variants[2 * lacks(NO_LIGHT) + lacks(NO_BOTTOM_BUTTON)]
     }
@@ -1604,10 +1658,21 @@ impl Driver for CompxBrand {
                             seen.push(((vid, pid), id));
                         }
                         // a mouse of another sensor class (or one we do not know) is left to the other drivers
-                        let Some(mouse) = id.and_then(|(c, m)| g.mouse(c, m)) else {
-                            self.release();
-                            continue;
+                        let unknown = is_home(g) && id.is_some_and(unknown_atk);
+                        let mouse = match id.and_then(|(c, m)| g.mouse(c, m)) {
+                            Some(m) => m,
+                            None if unknown => {
+                                let (cid, mid) = id.unwrap_or_default();
+                                // a stand-in: CID/MID for `same_mouse`, no 0 ms debounce; its sensor is never used to
+                                // write (apply_settings keeps the DPI records and extras as the mouse has them)
+                                stand_in(cid, mid, g.sensor)
+                            }
+                            None => {
+                                self.release();
+                                continue;
+                            }
                         };
+                        self.unknown = unknown;
                         let is_dongle = g.receivers.contains(&(vid, pid));
                         // a cable holding another mouse (cable ids are shared too) does not charge this one
                         let cable = on_cable(&present, g.receivers, &seen, (mouse.cid, mouse.mid));
@@ -1653,6 +1718,14 @@ impl Driver for CompxBrand {
 
     fn is_open(&self) -> bool {
         self.dev.is_some()
+    }
+
+    fn family(&self) -> &'static [(u16, u16)] {
+        if is_home(self.group) { &ATK_FAMILY } else { &[] }
+    }
+
+    fn model_known(&self) -> bool {
+        !self.unknown
     }
 
     fn release(&mut self) {
@@ -1789,6 +1862,12 @@ impl Driver for CompxBrand {
         let mouse = self.mouse.ok_or("model mouse belum dikenali")?;
         let img = self.fresh_image(cx)?;
         let cur = g.parse(&img);
+        let mut new = new;
+        if self.unknown {
+            // sensor not known: the DPI records and sensor extras stay exactly as the mouse has them
+            new.dpi = cur.dpi;
+            new.extras.clear();
+        }
         check_settings(g.caps, g.caps.dpi_max, &for_check(&new, g.caps), &cur)?;
         let hz = (new.rate_idx as usize).checked_sub(1).map_or(0, |i| RATES[i]);
         if hz > self.max_hz && new.rate_idx != cur.rate_idx {
@@ -1811,6 +1890,9 @@ impl Driver for CompxBrand {
     }
 
     fn apply_buttons(&mut self, cx: &Ctx, new: [Button; 8]) -> Result<(), String> {
+        if self.unknown {
+            return Err("Model mouse belum dikenal: tombol belum bisa diatur.".into());
+        }
         if new[keys::KEY_COUNT..] != DEFAULT_BUTTONS[keys::KEY_COUNT..] {
             return Err("tombol scroll tidak boleh diubah".into());
         }
@@ -1870,6 +1952,9 @@ impl Driver for CompxBrand {
     /// Each slot is compared first and only the frames that differ are written. A slot without a macro here is left as
     /// the mouse has it.
     fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], keep: &[u8]) -> Result<(), String> {
+        if self.unknown {
+            return Err("Model mouse belum dikenal: macro belum bisa diatur.".into());
+        }
         self.right_mouse(cx)?;
         let (mut writes, mut before) = (Vec::new(), Vec::new());
         for (slot, m) in slots.iter().enumerate() {
@@ -1903,7 +1988,7 @@ impl Driver for CompxBrand {
     }
 
     fn set_profile(&mut self, cx: &Ctx, n: u8) -> Result<(), String> {
-        if !(1..=PROFILES).contains(&n) {
+        if self.unknown || !(1..=PROFILES).contains(&n) {
             return Err("Mouse ini tidak punya profil onboard.".into());
         }
         let sent = self.xfer(&req_set_profile(n));
@@ -2830,6 +2915,53 @@ mod tests {
         let dir = super::super::CONFIG_DIR.get().unwrap().join("mouse-backup");
         let all = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
         all.filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(name)).collect()
+    }
+
+    /// An ATK mouse with a known CID but a MID in no list: the PAW3395 group alone takes it, with `ATK_BASIC` caps.
+    /// Polling, debounce and the stage are written; the DPI records and extras never are; buttons and macros refused.
+    #[test]
+    fn unknown_atk_model_gets_basic_settings() {
+        let new_id = (2, 250);
+        assert!(unknown_atk(new_id) && !unknown_atk((2, 7)) && !unknown_atk((99, 1)), "only ATK CIDs, only new MIDs");
+        assert!(ATK_MICE.iter().all(|m| m.mid != 250 || m.cid != 2));
+        let home = CompxBrand::new(&ATK_3395);
+        assert_eq!(home.family(), &ATK_FAMILY[..]);
+        assert!([&ATK_3950, &ATK_26K, &ATK_3950U].iter().all(|g| CompxBrand::new(g).family().is_empty()));
+
+        let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
+        let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
+        let mut img = image(Sensor::P3395);
+        img.resize(keys::macro_addr(MACRO_SLOTS), 0xFF);
+        let mut d = CompxBrand::new(&ATK_3395);
+        d.mouse = Some(Box::leak(Box::new(Mouse { cid: 2, mid: 250, name: ATK_BASIC.name, sensor: Sensor::P3395, no_zero_debounce: true })));
+        d.unknown = true;
+        d.sim = Some(Sim { flash: vec![img; 4], profile: 0, id: new_id, connection: 5, log: vec![], skip: None, lost: None });
+        d.read_all(&cx);
+        d.sim.as_mut().unwrap().log.clear();
+        assert!(std::ptr::eq(d.caps(), &ATK_BASIC) && !d.model_known());
+        assert!(!ATK_BASIC.buttons && !ATK_BASIC.macros && ATK_BASIC.extras.is_empty() && !ATK_BASIC.debounce_opts.contains(&0));
+        assert!(ATK_BASIC.onboard.lighting.is_none() && ATK_BASIC.onboard.profiles == 0);
+
+        let st = cx.state();
+        let mut s = st.settings.clone().unwrap();
+        let dpi_before = s.dpi;
+        let (rate, deb) = (if s.rate_idx == 2 { 3 } else { 2 }, if s.debounce_ms == 2 { 4 } else { 2 });
+        s.rate_idx = rate;
+        s.debounce_ms = deb;
+        s.dpi[0] = if s.dpi[0] == 800 { 1600 } else { 800 }; // asked, but never written
+        if let Some(k) = s.extras.keys().next().cloned() {
+            s.extras.insert(k, 1);
+        }
+        d.apply_settings(&cx, s).unwrap();
+        let w = written(&mut d);
+        assert!(!w.is_empty() && w.iter().all(|&a| a == A_RATE || a == A_DEBOUNCE), "only polling / debounce: {w:?}");
+        let after = cx.state().settings.unwrap();
+        assert_eq!((after.rate_idx, after.debounce_ms, after.dpi), (rate, deb, dpi_before));
+
+        assert!(d.apply_buttons(&cx, DEFAULT_BUTTONS).unwrap_err().contains("belum dikenal"));
+        assert!(d.upload_macro(&cx, &[], &[]).unwrap_err().contains("belum dikenal"));
+        assert!(d.set_profile(&cx, 2).is_err());
+        assert!(written(&mut d).is_empty());
     }
 
     /// The whole path on a simulated VXE R1 PRO (CID/MID 2,7) behind an 8K receiver.

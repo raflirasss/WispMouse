@@ -25,7 +25,9 @@
 
 :root { --col: 1440px; --gx: max(0px, calc((100vw - var(--col)) / 2)); }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+/* the window itself never scrolls (only #main does): hidden native selects and tooltips placed against the page can
+   otherwise make the whole window scroll and push the title bar out of view */
+html, body { height: 100%; margin: 0; overflow: clip; } /* clip, not hidden: scrollIntoView can still scroll a hidden one */
 body {
   display: grid;
   grid-template-rows: auto auto 1fr auto; /* header, tabs, page, footer */
@@ -131,7 +133,9 @@ header.top {
 
 /* ---------------------------------------------------------------- body */
 
-main { min-height: 0; overflow: auto; grid-row: 3; grid-column: 1; }
+/* position: relative keeps absolutely placed bits (the hidden native selects) inside the scroll box, so they never
+   make the window itself scrollable */
+main { position: relative; min-height: 0; overflow: auto; grid-row: 3; grid-column: 1; }
 /* wide windows: header, tabs, pages and footer share one centred column; only their lines run edge to edge */
 .page { max-width: var(--col); margin-left: var(--gx); }
 /* the cover sits in the same grid cell as main, over every tab except Settings */
@@ -1588,3 +1592,14 @@ body.no-motion .set-search { animation: none !important; }
 body.no-motion .set-search.out { display: none; }
 body.no-motion .set-search, body.no-motion .set-search svg, body.no-motion .set-search input { transition: none; }
 .page.ss-on .s-col:not(:has(section.panel:not(.ss-miss))) { border-left-color: transparent; }
+
+/* a mouse of a known family whose model isn't in the list yet */
+.unk-badge { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 6px; font: 600 10.5px var(--sans); letter-spacing: 0.02em; color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); cursor: help; }
+.unk-badge[hidden], .unk-note[hidden] { display: none; }
+.unk-note { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--amber) 7%, transparent); }
+.unk-note p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dim); }
+.unk-note p b { color: var(--amber); font-weight: 600; }
+.unk-note button { flex: none; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line-2)); border-radius: 6px; background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
+.unk-note button:hover { border-color: var(--amber); }
+/* DPI the driver can't write (unknown ATK Compx model): shown, greyed */
+#stages input:disabled { opacity: 0.45; cursor: not-allowed; }

@@ -22,6 +22,7 @@
       <div class="ident">
         <span class="model" id="model">SPIRIT</span>
         <span class="link" id="link"></span>
+        <span class="unk-badge" id="unk-badge" hidden title="Wispmouse mengenali jenis mouse ini, tapi model persisnya belum ada di daftar. Hanya pengaturan dasar yang tampil.">model belum dikenal</span>
       </div>
       <div class="readouts" id="readouts">
         <div class="readout" data-cap="battery">
@@ -62,6 +63,10 @@
       <div class="page" data-page="mouse">
         <section class="panel dpi">
           <h2><span id="dpi-title">Stage DPI</span> <small id="dpi-hint">klik nomor untuk menjadikan aktif</small><span class="stage-count" id="stage-count" hidden><button type="button" id="stage-less" aria-label="Kurangi stage">−</button><output id="stage-n"></output><button type="button" id="stage-more" aria-label="Tambah stage">+</button></span></h2>
+          <div class="unk-note" id="unk-note" hidden>
+            <p><b>Model mouse ini belum dikenal.</b> <span id="unk-text"></span></p>
+            <button id="unk-copy">Salin info mouse</button>
+          </div>
           <p class="hint" id="volatile-note" hidden>Di mouse ini setting mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           <ol id="stages"></ol>
         </section>
@@ -79,7 +84,7 @@
             <h2>Debounce<small>jeda minimal antar klik; klik yang lebih cepat dianggap pantulan switch dan diabaikan</small> <output id="deb-out"></output></h2>
             <div id="deb-free">
               <input type="range" id="debounce" min="0" max="20" step="1" />
-              <div class="scale"><span>0 ms · lebih responsif</span><span id="deb-max">20 ms · anti double-click</span></div>
+              <div class="scale"><span id="deb-min">0 ms · lebih responsif</span><span id="deb-max">20 ms · anti double-click</span></div>
             </div>
             <div class="seg" id="deb-opts"></div>
           </div>

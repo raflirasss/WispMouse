@@ -1004,6 +1004,64 @@ static FT_CRYPTOW: Group = Group {
     only: Some((13, 3)),
     models: &[],
 };
+// ---------- family: models on USB ids no driver lists ----------
+// Config collection: usage page 0xFF02, usage 2, report 8 (Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253:
+// src/lamzu/atlantis.ts LAMZU_ATLANTIS_USAGE_PAGE / LAMZU_ATLANTIS_USAGE, src/drivers/lamzu-atlantis/hid.ts
+// hasConfigCollection, which src/drivers/noir/m1-nex-hid.ts uses on a Noir M1-NEX read on hardware). The Fantech
+// models run the same HIDUsb library. A mouse there is identified by ONLINE + CHECK_PSD (read-only, the official
+// app's first requests); only the Fantech CIDs (13, 14) and Noir's (22) are taken, every other CID is left alone.
+const FAMILY_PAGE: u16 = 0xFF02;
+static FAMILY: [(u16, u16); 1] = [(VID, FAMILY_PAGE)];
+const FANTECH_CIDS: [u8; 2] = [13, 14];
+const NOIR_CID: u8 = 22;
+
+/// Caps of a Fantech or Noir mouse whose CID/MID is in no Config.ini read: polling and the active stage only. Its DPI
+/// encoding depends on a sensor that is not known, so DPI is shown as unknown and never written; no stage count,
+/// debounce, extras, buttons, macros, light or profiles.
+const fn basic_caps(id: &'static str, name: &'static str) -> Caps {
+    let mut c = caps(id, name, &[], (50, 5000, 50), &[], &[]);
+    // DPI is never written: the window locks it and presets keep the mouse's own
+    c.onboard.dpi_readonly = true;
+    c
+}
+static CAPS_FANTECH_BASIC: Caps = basic_caps("fantech-basic", "Fantech (model belum dikenal)");
+static CAPS_NOIR_BASIC: Caps = basic_caps("noir-basic", "Noir (model belum dikenal)");
+pub static FANTECH_BASIC: Group = Group {
+    caps: &CAPS_FANTECH_BASIC,
+    brand: Brand::Fantech,
+    sensor: Sensor::P3311,
+    receivers: RECEIVERS,
+    ext: None,
+    single: &CAPS_FANTECH_BASIC,
+    full: false,
+    only: None,
+    models: &[],
+};
+pub static NOIR_BASIC: Group = Group {
+    caps: &CAPS_NOIR_BASIC,
+    brand: Brand::Noir,
+    sensor: Sensor::P3311,
+    receivers: RECEIVERS,
+    ext: None,
+    single: &CAPS_NOIR_BASIC,
+    full: false,
+    only: None,
+    models: &[],
+};
+
+/// A `Mouse` for an unknown CID/MID (kept for the run: a few bytes per model ever seen).
+fn unknown_mouse(cid: u8, mid: u8, g: &'static Group) -> &'static Mouse {
+    static SEEN: Mutex<Vec<&'static Mouse>> = Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap();
+    if let Some(m) = seen.iter().find(|m| (m.cid, m.mid) == (cid, mid)) {
+        return m;
+    }
+    let m: &'static Mouse =
+        Box::leak(Box::new(Mouse { cid, mid, name: g.caps.name, brand: g.brand, sensor: g.sensor, max_dpi: 0 }));
+    seen.push(m);
+    m
+}
+
 /// Caps of every Fantech model group (taken once CID/MID is known), for the mock export: (model name, caps with
 /// profiles). The same model without profiles differs only in `onboard.profiles` (0).
 // used by the export_mock_caps test only, so a normal build does not call it
@@ -1105,6 +1163,9 @@ impl Group {
     /// DPI record the official app builds for this group's models: the sensor's own encoding, and in the upper
     /// DPIRange (`ext`) the table code of dpi / 2 with the range's flag. None for a DPI it cannot encode.
     pub fn encode_dpi(&self, dpi: u16) -> Option<[u8; 4]> {
+        if self.basic() {
+            return None;
+        }
         match self.ext {
             Some(e) if (e.min..=e.max).contains(&dpi) => {
                 if (dpi - e.min) % e.step != 0 || dpi % 2 != 0 {
@@ -1119,6 +1180,9 @@ impl Group {
 
     /// DPI of a stored record, only when `encode_dpi` gives back exactly these 4 bytes.
     pub fn decode_dpi(&self, r: &[u8]) -> Option<u16> {
+        if self.basic() {
+            return None;
+        }
         if let Some(dpi) = self.sensor.decode_dpi(r) {
             return Some(dpi);
         }
@@ -1135,6 +1199,11 @@ impl Group {
     pub fn allows(&self, f: &[u8; LEN]) -> bool {
         (allowed(f) && (f[1] != FLASH_WRITE || f[5] != 4 || self.decode_dpi(&f[6..10]).is_some()))
             || (self.full() && self.noir_allows(f))
+    }
+
+    /// A Fantech / Noir mouse of an unknown model (`FANTECH_BASIC` / `NOIR_BASIC`).
+    fn basic(&self) -> bool {
+        std::ptr::eq(self, &FANTECH_BASIC) || std::ptr::eq(self, &NOIR_BASIC)
     }
 
     /// A mouse whose package writes more than polling, stage and DPI (Noir, or an identified Fantech model).
@@ -1585,9 +1654,27 @@ impl Fantech {
         }
     }
 
+    /// Own ids plugged in, then the family's unlisted ids (config collection on `FAMILY_PAGE`).
     fn scan(&self) -> Vec<(u16, u16)> {
         let ids = hid::present_ids();
-        self.base.caps.usb_ids.iter().copied().filter(|id| ids.contains(id)).collect()
+        let mut out: Vec<(u16, u16)> = self.base.caps.usb_ids.iter().copied().filter(|id| ids.contains(id)).collect();
+        out.extend(super::unlisted(VID, FAMILY_PAGE).into_iter().map(|pid| (VID, pid)));
+        out
+    }
+
+    /// The basic group this registered group takes an unknown CID/MID into: the Fantech CIDs go to the PAW3395 group
+    /// (the first one registered), Noir's to the M1-NEX group. None = leave it to the others.
+    fn unknown_group(&self, cid: u8, mid: u8) -> Option<&'static Group> {
+        if MICE.iter().any(|m| (m.cid, m.mid) == (cid, mid)) {
+            return None;
+        }
+        if std::ptr::eq(self.base, &FANTECH_3395) && FANTECH_CIDS.contains(&cid) {
+            Some(&FANTECH_BASIC)
+        } else if std::ptr::eq(self.base, &NOIR_M1NEX) && cid == NOIR_CID {
+            Some(&NOIR_BASIC)
+        } else {
+            None
+        }
     }
 
     /// 4 bytes 1..100, like the official app's rand() % 100 + 1.
@@ -1731,9 +1818,12 @@ impl Fantech {
 
     /// Active onboard profile of a Noir, 1-based. Ok(None) = it has none: the app shows its four profiles only when the
     /// reply carries data ([5] = its length).
+    /// The active profile, None when the mouse has none: a reply with status (byte 2) other than 0 is a refusal. The
+    /// Noir M1-NEX answers 0x0E with status 1 (OpenMouse mouse-protocol @7f0c253, src/drivers/noir/m1-nex-hid.ts,
+    /// read on that mouse; status byte per src/lamzu/atlantis.ts `lamzuAtlantisDecodeReply`).
     fn read_profile(&mut self, t: (u32, u64)) -> Result<Option<u8>, String> {
         let r = self.xfer_with(&req_profile(None), t)?;
-        Ok((r[5] > 0 && r[6] < PROFILES).then_some(r[6] + 1))
+        Ok((r[2] == 0 && r[5] > 0 && r[6] < PROFILES).then_some(r[6] + 1))
     }
 
     /// The shortcut blocks of the buttons whose record points at one.
@@ -1975,6 +2065,14 @@ impl Fantech {
 }
 
 impl Driver for Fantech {
+    fn family(&self) -> &'static [(u16, u16)] {
+        &FAMILY
+    }
+
+    fn model_known(&self) -> bool {
+        !self.group.basic()
+    }
+
     fn caps(&self) -> &'static Caps {
         if self.single {
             self.group.single
@@ -1998,7 +2096,13 @@ impl Driver for Fantech {
         let mut paths = 0;
         let mut answers = Vec::new();
         for (vid, pid) in order {
-            for path in config_paths(vid, pid) {
+            // an id of the family only on its config page
+            let listed = g.caps.usb_ids.contains(&(vid, pid));
+            let cands: Vec<String> = config_paths(vid, pid)
+                .into_iter()
+                .filter(|p| listed || hid::collection(p).is_some_and(|c| c.page == FAMILY_PAGE))
+                .collect();
+            for path in cands {
                 paths += 1;
                 match hid::Device::open(&path) {
                     Ok(d) => {
@@ -2010,14 +2114,16 @@ impl Driver for Fantech {
                             seen.push(((vid, pid), id));
                         }
                         // another sensor class (or an unknown CID/MID) is left to the other groups
-                        let Some(mouse) = id.and_then(|(c, m)| g.mouse(c, m)) else {
+                        let known = id.and_then(|(c, m)| g.mouse(c, m));
+                        let basic = id.filter(|_| known.is_none()).and_then(|(c, m)| self.unknown_group(c, m).map(|b| (c, m, b)));
+                        let Some(mouse) = known.or(basic.map(|(c, m, b)| unknown_mouse(c, m, b))) else {
                             self.release();
                             continue;
                         };
                         let is_dongle = g.receivers.contains(&(vid, pid));
                         let cable = on_cable(&present, g.receivers, &seen, (mouse.cid, mouse.mid));
                         self.mouse = Some(mouse);
-                        self.group = g.model(mouse);
+                        self.group = basic.map_or_else(|| g.model(mouse), |(_, _, b)| b);
                         self.dongle = is_dongle;
                         self.single = false;
                         self.keys.clear();
@@ -2762,6 +2868,8 @@ mod tests {
                     flash[a..a + n].copy_from_slice(&f[6..6 + n]);
                 }
                 PROFILE_READ if self.profiles => (r[5], r[6]) = (1, self.profile as u8),
+                // as the M1-NEX: refused with status 1 (a length and profile byte that must not be trusted)
+                PROFILE_READ => (r[2], r[5], r[6]) = (1, 1, 0),
                 PROFILE_SET => self.profile = f[6] as usize,
                 CHECK_PSD => (r[10], r[11]) = self.id,
                 ONLINE => r[6] = 1,
@@ -3405,5 +3513,12 @@ mod tests {
         s.debounce_ms = 4;
         d.apply_settings(&cx, s).unwrap();
         assert_eq!(written(&mut d), [(0xA9, vec![4, 0x51])]);
+    }
+
+    /// Unknown Fantech / Noir models never get DPI written: the caps say so, so the window and presets leave it alone.
+    #[test]
+    fn basic_caps_lock_the_dpi() {
+        assert!(CAPS_FANTECH_BASIC.onboard.dpi_readonly && CAPS_NOIR_BASIC.onboard.dpi_readonly);
+        assert!(!FANTECH_3395.caps.onboard.dpi_readonly);
     }
 }

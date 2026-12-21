@@ -88,6 +88,13 @@ const maxDpi = () => {
 const rateOk = (hz: number) => limits()?.rates_hz == null || limits()!.rates_hz!.includes(hz);
 /** Fixed debounce values for this mouse: the per-mouse list wins (ATK models without 0). */
 const debOpts = () => limits()?.debounce_opts ?? caps()?.debounce_opts ?? [];
+/** A long, evenly spaced list (Thermaltake Iris: 8..32 ms) is a slider, not 25 cramped buttons: its [min, max, step]. */
+const debSteps = (): [number, number, number] | null => {
+  const o = debOpts();
+  if (o.length <= 8) return null;
+  const step = o[1] - o[0];
+  return step > 0 && o.every((v, i) => v === o[0] + i * step) ? [o[0], o[o.length - 1], step] : null;
+};
 const view = () => draft ?? (dev?.settings && dev.buttons ? { settings: dev.settings, buttons: dev.buttons } : null);
 const live = () => !!dev && dev.connected && dev.responding && !dev.official_app;
 
@@ -198,9 +205,10 @@ function snapDpi(d: number) {
 function renderHeader() {
   const s = dev?.settings;
   const model = dev?.firmware?.model ?? caps()?.name ?? "Wispmouse";
-  $("model").textContent = model.toUpperCase();
+  $("model").textContent = tr(model).toUpperCase(); // tr: names like "ATK (model belum dikenal)" follow the language
   $("model").classList.toggle("long", model.length > 28); // smaller letters, so it fits in two lines
   $("model").title = model; // the full name when it ends in "…"
+  $("unk-badge").hidden = !dev?.unknown_model;
   const link = $("link");
   let state = "off";
   if (dev?.official_app) link.textContent = "app resmi terbuka";
@@ -305,19 +313,23 @@ function renderBody() {
     const single = s.dpi_count === 1 && !editable;
     $("stage-count").hidden = !editable;
     $("stage-n").textContent = `${s.dpi_count} stage`;
-    $<HTMLButtonElement>("stage-less").disabled = s.dpi_count <= 1;
-    $<HTMLButtonElement>("stage-more").disabled = s.dpi_count >= (caps()?.max_stages ?? 6);
+    $<HTMLButtonElement>("stage-less").disabled = s.dpi_count <= 1 || !!caps()?.dpi_readonly;
+    $<HTMLButtonElement>("stage-more").disabled = s.dpi_count >= (caps()?.max_stages ?? 6) || !!caps()?.dpi_readonly;
     $("stages").classList.toggle("single", single);
     $("dpi-title").textContent = single ? "DPI" : "Stage DPI";
     $("dpi-hint").hidden = single;
+    // caps.dpi_readonly (unknown ATK Compx model): the sensor, so the DPI code, is unknown; the driver never writes DPI
+    const dpiLocked = !!caps()?.dpi_readonly;
+    $("dpi-hint").textContent = dpiLocked ? "klik nomor untuk menjadikan aktif · DPI belum bisa diubah untuk model ini (sensornya belum dikenal)" : "klik nomor untuk menjadikan aktif";
+    const lockAttr = dpiLocked ? ` disabled title="DPI belum bisa diubah untuk model ini (sensornya belum dikenal)"` : "";
     $("stages").innerHTML = s.dpi
       .slice(0, s.dpi_count)
       .map((d, i) => {
         const active = !single && s.active_stage === i + 1;
         return `<li class="${active ? "active" : ""}">
           ${single ? "" : `<button class="num" data-stage="${i + 1}" title="Jadikan stage aktif">${String(i + 1).padStart(2, "0")}</button>`}
-          <input type="number" data-dpi="${i}" value="${d > 0 ? d : ""}" placeholder="?" aria-label="DPI stage ${i + 1}" title="${d > 0 ? "" : "DPI stage ini tidak terbaca; dibiarkan seperti di mouse"}" min="${dpiMin()}" max="${maxDpi()}" step="any" class="${dpiBad(d, i) ? "bad" : ""}" />
-          <input type="range" class="dpi-range" data-dpi-range="${i}" min="0" max="1000" value="${dpiToPos(clampDpi(d))}" aria-label="DPI stage ${i + 1}" />
+          <input type="number" data-dpi="${i}" value="${d > 0 ? d : ""}" placeholder="?" aria-label="DPI stage ${i + 1}" title="${dpiLocked ? "DPI belum bisa diubah untuk model ini (sensornya belum dikenal)" : d > 0 ? "" : "DPI stage ini tidak terbaca; dibiarkan seperti di mouse"}" min="${dpiMin()}" max="${maxDpi()}" step="any" class="${dpiBad(d, i) ? "bad" : ""}"${dpiLocked ? " disabled" : ""} />
+          <input type="range" class="dpi-range" data-dpi-range="${i}" min="0" max="1000" value="${dpiToPos(clampDpi(d))}" aria-label="DPI stage ${i + 1}"${lockAttr} />
         </li>`;
       })
       .join("");
@@ -331,8 +343,19 @@ function renderBody() {
   ).join("");
 
   // debounce: fixed values as a button row when the driver lists them, otherwise the free slider
-  const opts = debOpts();
+  const steps = debSteps();
+  const opts = steps ? [] : debOpts();
   $("deb-free").hidden = opts.length > 0;
+  const debMin = steps?.[0] ?? 0;
+  const debMax = steps?.[1] ?? (caps()?.debounce_max || 20);
+  const dr = $<HTMLInputElement>("debounce");
+  if (dr.min !== String(debMin) || dr.max !== String(debMax)) {
+    dr.min = String(debMin);
+    dr.max = String(debMax);
+    dr.step = String(steps?.[2] ?? 1);
+    $("deb-min").textContent = `${debMin} ms · lebih responsif`;
+    $("deb-max").textContent = `${debMax} ms · anti double-click`;
+  }
   $("deb-opts").innerHTML = opts
     .map((ms) => `<button data-deb="${ms}" class="${s.debounce_ms === ms ? "on" : ""}">${ms}</button>`)
     .join("");
@@ -349,6 +372,11 @@ function renderBody() {
   const hintEl = document.querySelector<HTMLElement>('[data-hint="profile"]')!; // no id: shown as a tooltip of its title
   if (hintEl.dataset.for !== hint) hintEl.textContent = hintEl.dataset.for = hint;
   $("volatile-note").hidden = !caps()?.settings_volatile;
+  $("unk-note").hidden = !dev?.unknown_model;
+  const unkText = caps()?.dpi_readonly
+    ? "Wispmouse mengenali jenisnya, jadi polling, debounce dan stage aktif bisa diatur. DPI, tombol, macro dan lampu belum. Kirim info mouse ke kami supaya didukung penuh."
+    : "Wispmouse mengenali jenisnya, jadi pengaturan dasar (DPI, polling, LOD, debounce) bisa dipakai. Tombol, macro dan lampu belum tampil. Kirim info mouse ke kami supaya didukung penuh.";
+  if ($("unk-text").dataset.for !== unkText) $("unk-text").textContent = $("unk-text").dataset.for = unkText;
   $("profile-out").textContent = pn && !dev?.profile ? "?" : "";
 
   $("scroll").innerHTML = [
@@ -551,16 +579,21 @@ function fitIssue(p: Stored): string | null {
   // 0 (DPI, rate, stage) / 255 (debounce) = "unknown, leave as is": fine on the same model; from another model only
   // when this mouse is unknown in that slot too
   const other = otherMouse(driver);
-  // a multi-stage preset on a single-DPI mouse: its active stage's DPI goes into the one slot
-  const single = cur.dpi_count === 1 && s.dpi_count !== 1 && !takesStages(s.dpi_count);
-  if (s.dpi_count !== cur.dpi_count && !single && !takesStages(s.dpi_count)) return `dibuat untuk mouse dengan ${s.dpi_count} stage DPI, mouse ini ${cur.dpi_count}`;
-  if (s.active_stage > s.dpi_count || (other && s.active_stage < 1 && cur.active_stage >= 1)) return "stage aktifnya tidak ada di mouse ini";
-  const slots: [number, number][] = single
-    ? s.active_stage < 1 ? [] : [[s.dpi[s.active_stage - 1], cur.dpi[0]]]
-    : s.dpi.slice(0, s.dpi_count).map((d, i) => [d, cur.dpi[i]]);
-  for (const [d, has] of slots) {
-    if (d === 0 && other && has !== 0) return "ada DPI stage yang tidak terbaca di mouse asalnya";
-    if (d !== 0 && d !== has && !dpiValid(d)) return `DPI ${d} tidak didukung mouse ini`;
+  // caps.dpi_readonly: the mouse keeps its own DPI and stage count (watch::fit_to_mouse), so only the active stage counts
+  if (c.dpi_readonly) {
+    if (s.active_stage > cur.dpi_count) return "stage aktifnya tidak ada di mouse ini";
+  } else {
+    // a multi-stage preset on a single-DPI mouse: its active stage's DPI goes into the one slot
+    const single = cur.dpi_count === 1 && s.dpi_count !== 1 && !takesStages(s.dpi_count);
+    if (s.dpi_count !== cur.dpi_count && !single && !takesStages(s.dpi_count)) return `dibuat untuk mouse dengan ${s.dpi_count} stage DPI, mouse ini ${cur.dpi_count}`;
+    if (s.active_stage > s.dpi_count || (other && s.active_stage < 1 && cur.active_stage >= 1)) return "stage aktifnya tidak ada di mouse ini";
+    const slots: [number, number][] = single
+      ? s.active_stage < 1 ? [] : [[s.dpi[s.active_stage - 1], cur.dpi[0]]]
+      : s.dpi.slice(0, s.dpi_count).map((d, i) => [d, cur.dpi[i]]);
+    for (const [d, has] of slots) {
+      if (d === 0 && other && has !== 0) return "ada DPI stage yang tidak terbaca di mouse asalnya";
+      if (d !== 0 && d !== has && !dpiValid(d)) return `DPI ${d} tidak didukung mouse ini`;
+    }
   }
   // from another model: the same Hz in this mouse's list; a rate it does not have is no problem, it keeps its own
   const hz = other ? storedHz(p) : c.rates_hz[s.rate_idx - 1];
@@ -700,11 +733,9 @@ function applyCaps() {
   const trayBat = document.querySelector<HTMLOptionElement>('#tray-shows option[value="battery"]')!;
   trayBat.disabled = !!c && !has.battery;
   trayBat.title = trayBat.disabled ? "Mouse ini tidak melaporkan baterai" : "";
-  if (c) $<HTMLInputElement>("debounce").max = String(c.debounce_max || 20);
   setDebounceAdvice(!c || c.debounce_max > 0);
   // the onboard clicker was picked on a mouse that had one: back to the software mode on a mouse without it
   if (c && !c.onboard_autoclick && document.querySelector('[data-ac-mode="onboard"].on')) showMode("soft");
-  $("deb-max").textContent = `${c?.debounce_max || 20} ms · anti double-click`;
   // a hidden tab that is open (e.g. Macro on a mouse without macros) goes back to the Mouse tab
   const tab = document.querySelector<HTMLElement>(`#tabs button[data-tab="${document.body.dataset.tab}"]`);
   if (tab?.classList.contains("cap-off")) showTab("mouse");
@@ -723,6 +754,24 @@ const BRANDS: [RegExp, string][] = [
   [/^noir/, "Noir"],
   [/^dell/, "Dell"],
   [/^rexus/, "Rexus"],
+  [/^corsair/, "Corsair"],
+  [/^(redragon|sinowealth-bank)/, "Redragon"],
+  [/^(sinowealth-520|aula)/, "AULA / LEOBOG"],
+  [/^utechsmart/, "UtechSmart"],
+  [/^dareu/, "Dareu"],
+  [/^motospeed/, "Motospeed"],
+  [/^redgear/, "Redgear"],
+  [/^a4tech/, "A4Tech Bloody"],
+  [/^(delux|xctech)/, "Delux"],
+  [/^fater/, "Fater"],
+  [/^bytech/, "Bytech"],
+  [/^amkette/, "Amkette"],
+  [/^ms-/, "Microsoft"],
+  [/^hyperx/, "HyperX"],
+  [/^roccat/, "ROCCAT"],
+  [/^asus/, "ASUS"],
+  [/^coolermaster/, "Cooler Master"],
+  [/^thermaltake/, "Thermaltake"],
 ];
 const brandOf = (driver: string) => BRANDS.find(([re]) => re.test(driver))?.[1] ?? "Lainnya";
 let sdBrand = ""; // "" = all
@@ -1088,12 +1137,16 @@ async function importProfile(file: File) {
   const rate_idx = rateFits ? rates().indexOf(hz) + 1 : cs.rate_idx;
   if (!rateFits && rates().length && (hz ? hz !== rates()[cs.rate_idx - 1] : s.rate_idx != null && Number(s.rate_idx) !== cs.rate_idx)) fixed.push("polling");
   const stage = Number(s.active_stage ?? cs.active_stage);
-  const count = takesStages(Number(s.dpi_count)) && Array.isArray(s.dpi) && s.dpi.length >= Number(s.dpi_count) ? Number(s.dpi_count) : cs.dpi_count;
+  // caps.dpi_readonly: DPI is never written on this mouse, so the file's DPI and stage count aren't taken (like watch::fit_to_mouse)
+  const dpiRO = !!c?.dpi_readonly;
+  const count = !dpiRO && takesStages(Number(s.dpi_count)) && Array.isArray(s.dpi) && s.dpi.length >= Number(s.dpi_count) ? Number(s.dpi_count) : cs.dpi_count;
   const stageFits = stage >= 1 && stage <= count;
   if (!stageFits && stage !== cs.active_stage && cs.dpi_count > 1) fixed.push("stage aktif");
   const active_stage = stageFits ? stage : Math.min(cs.active_stage, count);
+  if (dpiRO && Array.isArray(s.dpi) && (Number(s.dpi_count) !== cs.dpi_count || s.dpi.slice(0, cs.dpi_count).some((v, i) => Number(v) !== 0 && Number(v) !== cs.dpi[i])))
+    fixed.push("DPI tidak diambil");
   const dpi = cs.dpi.map((d, i) => {
-    if (i >= count) return d; // stages the mouse does not use stay as they are (often 0)
+    if (dpiRO || i >= count) return d; // stages the mouse does not use stay as they are (often 0)
     const v = Array.isArray(s.dpi) && i < s.dpi.length ? Number(s.dpi[i]) : d;
     // 0 = "leave as is" (sent back unchanged); a value the mouse already holds is kept too (like dpiBad)
     const ok = v === 0 || dpiValid(v) || v === d ? v : snapDpi(v);
@@ -1270,6 +1323,23 @@ function showTab(name: string) {
 }
 
 // ---------------------------------------------------------------- events
+
+/** Model not known yet: what to paste into a message to us (driver family, names the mouse reports, connection). */
+$("unk-copy").addEventListener("click", async () => {
+  const f = dev?.firmware;
+  const text = [
+    "Wispmouse: model belum dikenal / unknown model",
+    `driver: ${caps()?.id ?? "?"} (${caps()?.name ?? "?"})`,
+    f && `name: ${f.name} · model: ${f.model} · receiver fw: ${f.receiver} · mouse fw: ${f.mouse} · max DPI: ${f.max_dpi}`,
+    `connection: ${dev?.mode ?? "?"}${dev?.cable ? " (cable)" : ""}`,
+  ].filter(Boolean).join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    say("Info mouse disalin. Tempel di pesan ke kami (GitHub Issues Wispmouse).", "ok");
+  } catch {
+    say("Gagal menyalin. Coba lagi.", "err");
+  }
+});
 
 document.addEventListener("click", (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>("button");

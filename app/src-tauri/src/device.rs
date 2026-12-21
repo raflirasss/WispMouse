@@ -46,6 +46,8 @@ pub struct State {
     pub light: Option<Light>,
     /// Active onboard profile, 1-based (`Caps.onboard.profiles`).
     pub profile: Option<u8>,
+    /// The mouse came in by its protocol family and its model is not in the driver's list: only basic settings.
+    pub unknown_model: bool,
 }
 
 impl State {
@@ -332,7 +334,7 @@ impl Worker {
         match self.scan_error.take() {
             Some((i, e)) if shown.as_ref() == Some(&e) => {
                 let c = self.drivers[i].caps();
-                if blocked(&self.apps, c) || !plugged(c, present) {
+                if blocked(&self.apps, c) || !(plugged(c, present) || family_present(self.drivers[i].family(), present)) {
                     // quietly: emitted below once the round is done (no flash if a driver sets it again)
                     self.cx.shared.lock().unwrap().error = None;
                 } else {
@@ -366,7 +368,7 @@ impl Worker {
         let mut setter = None;
         for i in 0..self.drivers.len() {
             let c = self.drivers[i].caps();
-            if blocked(&self.apps, c) || !maybe_present(c, present) {
+            if blocked(&self.apps, c) || !(maybe_present(c, present) || family_present(self.drivers[i].family(), present)) {
                 continue;
             }
             // limits and "no battery" belong to the mouse a driver is about to open (it sets them in connect/read)
@@ -384,8 +386,10 @@ impl Worker {
                     self.quick = false;
                     // asked again: a driver may know only now which variant it opened (no light, fewer buttons)
                     let c = self.drivers[i].caps();
+                    let unknown = !self.drivers[i].model_known();
                     self.cx.update(|s| {
                         s.set_caps(c);
+                        s.unknown_model = unknown;
                         s.official_app = false; // this mouse is not held by an official app
                         // an error this driver did not touch was left by an earlier driver's scan: not about this mouse
                         if before.is_some() && s.error == before {
@@ -406,6 +410,7 @@ impl Worker {
                 s.connected = false;
                 s.responding = false;
                 s.cable = false;
+                s.unknown_model = false;
             });
         }
         (false, !absent, setter)
@@ -724,6 +729,17 @@ fn maybe_present(c: &Caps, present: &[(u16, u16)]) -> bool {
     UNFILTERED.contains(&c.id)
         || c.usb_ids.iter().any(|id| present.contains(id))
         || BY_VID.iter().any(|(id, vids)| *id == c.id && present.iter().any(|(v, _)| vids.contains(v)))
+}
+
+/// A device of one of the family's vendors is plugged in whose USB id no driver lists (`Driver::family`): worth a
+/// connect, which checks the usage page and asks the mouse who it is before opening it.
+fn family_present(family: &[(u16, u16)], present: &[(u16, u16)]) -> bool {
+    !family.is_empty() && present.iter().any(|&id| family.iter().any(|(v, _)| *v == id.0) && driver::is_unlisted(id))
+}
+
+/// One of the shared ids nothing opens (`NEVER_OPENED`).
+pub fn never_opened(id: (u16, u16)) -> bool {
+    NEVER_OPENED.contains(&id)
 }
 
 /// One of the driver's own USB ids is plugged in (`maybe_present` without the always-asked drivers).
@@ -1073,6 +1089,19 @@ mod tests {
 
     /// AERO and Ignix Xtreme share 3554:FB35/FB36: no driver opens them, and the mouse is not shown as AERO (held by
     /// an official app) either. The Ignix Xtreme ids of its own belong to its driver alone.
+    #[test]
+    fn family_takes_only_unlisted_ids_of_its_vendors() {
+        let listed = *driver::listed_ids().iter().next().unwrap();
+        let fam = [(listed.0, 0xFF00)];
+        assert!(!family_present(&[], &[(listed.0, 0xFFFE)])); // no family: own ids only
+        assert!(!family_present(&fam, &[listed])); // a listed id stays with its own driver
+        assert!(family_present(&fam, &[(listed.0, 0xFFFE)])); // a new id of the vendor is offered
+        assert!(!family_present(&fam, &[(listed.0 ^ 0x0101, 0xFFFE)])); // another vendor is not
+        for id in NEVER_OPENED {
+            assert!(!driver::is_unlisted(*id) && !family_present(&[(id.0, 0xFF00)], &[*id]));
+        }
+    }
+
     #[test]
     fn shared_aero_ids_open_nothing() {
         use driver::{compx, vortex_xtreme};

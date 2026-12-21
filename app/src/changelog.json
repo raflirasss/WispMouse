@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.0.4",
+    "date": "2026-12-21",
+    "added": [
+      {
+        "id": "Mouse ATK yang modelnya belum ada di daftar tetap tersambung dengan pengaturan dasar, diberi tanda \"model belum dikenal\" dan tombol \"Salin info mouse\"",
+        "en": "ATK mice whose model isn't in the list yet still connect with the basic settings, marked \"unknown model\", with a \"Copy mouse info\" button"
+      },
+      {
+        "id": "Merek baru (belum diverifikasi di mouse asli): Corsair, Microsoft, HyperX, ROCCAT, ASUS, Cooler Master, Thermaltake",
+        "en": "New brands (not yet verified on real mice): Corsair, Microsoft, HyperX, ROCCAT, ASUS, Cooler Master, Thermaltake"
+      },
+      {
+        "id": "Mouse murah ikut didukung: Redragon, AULA / LEOBOG, UtechSmart, Dareu, Motospeed, Redgear, A4Tech Bloody, plus Delux, Fater, Bytech dan Amkette (terdeteksi saja)",
+        "en": "Budget mice supported too: Redragon, AULA / LEOBOG, UtechSmart, Dareu, Motospeed, Redgear, A4Tech Bloody, plus Delux, Fater, Bytech and Amkette (detected only)"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Di model yang sensornya belum dikenal, DPI hanya ditampilkan (tidak bisa diubah), dan preset atau profil tidak mengubah DPI-nya",
+        "en": "On models with an unknown sensor, DPI is shown but can't be changed, and presets or profiles leave it as it is"
+      },
+      {
+        "id": "Lisensi sekarang AGPL-3.0 atau lebih baru (supaya driver dari OpenMouse bisa ikut)",
+        "en": "License is now AGPL-3.0 or later (so drivers ported from OpenMouse can be included)"
+      },
+      {
+        "id": "Pilihan debounce yang panjang tampil sebagai slider, bukan deretan tombol",
+        "en": "A long list of debounce values shows as a slider instead of a row of buttons"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Halaman Pengaturan tidak lagi bisa digulir melewati ujungnya ke area kosong (bilah judul tidak ikut terdorong)",
+        "en": "Settings no longer scrolls past its end into a blank area (the title bar stays in place)"
+      }
+    ]
+  },
+  {
     "version": "1.0.3",
     "date": "2026-12-21",
     "added": [
