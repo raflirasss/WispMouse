@@ -11,16 +11,17 @@
 //! What a mouse really has is asked from the mouse itself (`Can`), and its caps are built from that.
 //!
 //! Model: one current DPI, shown as 1 stage. In onboard mode the running profile's DPI stages are read and shown, the
-//! active one can be chosen (volatile), their values cannot be changed. Profile memory is never written; pairing and DFU
-//! are never touched.
+//! active one can be chosen (volatile). Profile memory is written only from "Simpan permanen di mouse" (`save_profile`:
+//! DPI stages, buttons with their G-Shift layer, macros and profile name; enabling profiles is switched off), only on a format 4
+//! Superlight. Pairing and DFU are never touched.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use super::{ButtonAction, Caps, Connect, Ctx, Driver, Extra, Limits, Onboard, CONFIG_DIR, RAW_BUTTON, TOGGLE};
+use super::{ButtonAction, Caps, Connect, Ctx, Draft, Driver, Extra, Limits, Onboard, Stored, CONFIG_DIR, RAW_BUTTON, TOGGLE};
 use crate::device::Event;
 use crate::hid;
-use crate::protocol::{Battery, Button, Firmware, Settings, DEFAULT_BUTTONS};
+use crate::protocol::{macro_event_ok, Battery, Button, Firmware, MacroEvent, MacroKind, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD};
 
 // Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: the product id lists in src/logitech/index.ts and
 // src/drivers/vendors.ts (LOGITECH_DIRECT_PRODUCT_IDS, LOGITECH_RECEIVER_PRODUCT_IDS, LOGITECH_BOOTLOADER_PRODUCT_IDS)
@@ -29,6 +30,13 @@ use crate::protocol::{Battery, Button, Firmware, Settings, DEFAULT_BUTTONS};
 // @f9aa90b: 0x1004 / 0x1001 / 0x1F20 charging states and the voltage curve (src/logitech/index.ts, hidpp.ts
 // readBatteryVoltage / readAdcMeasurement); 0x8100 profile memory reads, sector layouts, checksum and the DPI stage
 // index (src/drivers/logitech/onboard-profiles.ts, hidpp.ts readProfileSector).
+// @f9aa90b: the sector write (hidpp.ts writeProfileSector, writeActiveProfile) and the DPI stage fields it changes
+// (onboard-profiles.ts encodeDpiStages, validateDpiStagePlan).
+// @f9aa90b: button records, macro sectors, profile name and directory (onboard-profiles.ts ACTION_RECORDS,
+// encodeButtonAssignment, encodeMacroSector, encodeProfileName, setDirectoryEnabled, isBlankSector) and the choice of a
+// free macro sector (hidpp.ts writeActiveProfile, setCurrentProfile, setProfileEnabled).
+// @f9aa90b: 0x0003 getDeviceInfo and its transports / model id bytes (hidpp.ts readIdentity) and the product names of
+// src/logitech/index.ts (LOGITECH_PRODUCTS).
 const VID: u16 = 0x046D;
 /// Our HID++ software id (1..15; 0 marks notifications). Replies echo it, so other software's traffic is ignored.
 const SWID: u8 = 0x0A;
@@ -43,11 +51,19 @@ const ERR_V1: u8 = 0x8F;
 /// HID++ 2.0 error feature index (`11 ix FF fi fn|sw err ..`), as the Linux driver matches it.
 const ERR_V2: u8 = 0xFF;
 const REPLY_TIMEOUT: Duration = Duration::from_millis(800);
+/// The memory functions of 0x8100 (erase, write, commit) may answer late: OpenMouse waits this long for them.
+const FLASH_TIMEOUT: Duration = Duration::from_millis(6000);
+/// Writing the profile directory (sector 0: which profiles are enabled). Off: OpenMouse notes that this write sequence
+/// was never verified on hardware, and a bad directory affects every profile at once.
+const DIRECTORY_WRITES: bool = false;
 /// How long the reading of `fresh_settings` stands for the mouse in the apply_settings that follows it.
 const FRESH: Duration = Duration::from_secs(1);
 /// While a receiver has no mouse that answers, ping it again only this often.
 const QUIET_RETRY: Duration = Duration::from_secs(10);
 
+/// Device information: only getDeviceInfo, for the product ids. The unit id in the same reply is dropped at once, and
+/// the serial number function is not in the whitelist.
+const F_INFO: u16 = 0x0003;
 const F_NAME: u16 = 0x0005;
 const F_BATTERY: u16 = 0x1000;
 const F_DPI: u16 = 0x2202;
@@ -76,13 +92,186 @@ const STAGE_FORMATS: [u8; 8] = [2, 3, 4, 5, 6, 7, 8, 10];
 const REPORT_ONLY: [u16; 4] = [0x8070, 0x8071, 0x8090, 0x8110];
 /// Where a profile sector keeps the name the user typed: masked in the report.
 const PROFILE_NAME: std::ops::Range<usize> = 0xA0..0xD0;
+/// Extras: which stage the profile starts on, and which one "DPI Shift" takes (1-based; stored in the profile).
+const X_DEFAULT: &str = "default_stage";
+const X_SHIFT: &str = "shift_stage";
+const STAGE_CHOICES: &[(u16, &str)] = &[(1, "Stage 1"), (2, "Stage 2"), (3, "Stage 3"), (4, "Stage 4"), (5, "Stage 5")];
+/// Profile memory is not written below this charge (a write cut short can leave the profile unreadable).
+const LOW_BATTERY: u8 = 15;
+
+/// How long the reply to this frame may take: the profile memory functions answer late.
+fn reply_timeout(q: &[u8], ft: &Feats) -> Duration {
+    let flash = ft.profiles != 0 && q[2] == ft.profiles && (6..=8).contains(&(q[3] >> 4));
+    if flash { FLASH_TIMEOUT } else { REPLY_TIMEOUT }
+}
+
+/// Button records of a format 1..5 profile: 16 of 4 bytes per layer, the main one and G-Shift.
+const LAYERS: [usize; 2] = [0x20, 0x60];
+const RECORDS: usize = 16;
+/// Physical buttons of the Superlight: records 0..5 are the window's slots 0..5 (left, right, middle, back, forward).
+const BUTTONS: usize = 5;
+const NAME_MAX: usize = 23;
+/// getInfo byte 2: the only macro format the encoder writes (0 = no onboard macros).
+const MACRO_FORMAT: u8 = 1;
+/// Which app macro each sector written here holds: {"sector": [slot, mode, checksum]}, in CONFIG_DIR.
+const MACRO_FILE: &str = "logitech-macro.json";
+const LEFT_CLICK: [u8; 4] = [0x80, 1, 0, 1];
+
+const fn action(group: &'static str, label: &'static str, code: Button) -> ButtonAction {
+    ButtonAction { group, label, code }
+}
+
+/// What a button of the stored profile can do, besides a keyboard key and a macro.
+static ONBOARD_ACTIONS: &[ButtonAction] = &[
+    action("Mouse", "Klik kiri", [0x20, 1, 0, 0]),
+    action("Mouse", "Klik kanan", [0x20, 2, 0, 0]),
+    action("Mouse", "Klik tengah", [0x20, 4, 0, 0]),
+    action("Mouse", "Back", [0x20, 8, 0, 0]),
+    action("Mouse", "Forward", [0x20, 16, 0, 0]),
+    action("Mouse", "Nonaktif", [0, 0, 0, 0]),
+    action("DPI", "DPI +", [0xF0, 1, 1, 0]),
+    action("DPI", "DPI −", [0xF0, 1, 2, 0]),
+    action("DPI", "Ganti stage DPI", [0xF0, 1, 3, 0]),
+    action("DPI", "DPI Shift (tahan)", [RAW_BUTTON, 0x90, 7, 0]),
+    action("DPI", "DPI bawaan", [RAW_BUTTON, 0x90, 6, 0]),
+    action("Media", "Volume +", [0x30, 0xE9, 0, 0]),
+    action("Media", "Volume −", [0x30, 0xEA, 0, 0]),
+    action("Media", "Mute", [0x30, 0xE2, 0, 0]),
+    action("Media", "Play / Pause", [0x30, 0xCD, 0, 0]),
+    action("Media", "Lagu berikutnya", [0x30, 0xB5, 0, 0]),
+    action("Media", "Lagu sebelumnya", [0x30, 0xB6, 0, 0]),
+    action("Khusus", "G-Shift (lapis kedua)", [RAW_BUTTON, 0x90, 0x0B, 0]),
+    action("Khusus", "Profil berikutnya", [RAW_BUTTON, 0x90, 8, 0]),
+    action("Khusus", "Profil sebelumnya", [RAW_BUTTON, 0x90, 9, 0]),
+    action("Khusus", "Ganti profil", [RAW_BUTTON, 0x90, 0x0A, 0]),
+];
+
+/// The window's code of a button record; a record it has no action for keeps its own bytes in a code never written.
+fn to_code(r: [u8; 4]) -> Button {
+    match r {
+        [0x80, 1, 0, m @ (1 | 2 | 4 | 8 | 16)] => [0x20, m, 0, 0],
+        [0x80, 2, mods, key] if mods != 0 || key != 0 => [0x10, mods, key, 0],
+        [0x80, 3, hi, lo] if hi != 0 || lo != 0 => [0x30, lo, hi, 0],
+        [0xFF, 0xFF, 0xFF, 0xFF] => [0; 4],
+        [0x90, f @ 3..=5, 0, 0] => [0xF0, 1, f - 2, 0],
+        [0x90, f @ 6..=0x0B, 0, 0] => [RAW_BUTTON, 0x90, f, 0],
+        [0, sector, 0, _] if sector != 0 => [RAW_BUTTON, 0xFD, sector, 0], // a macro this app does not know
+        [a, b, _, d] => [RAW_BUTTON, 0xFE, a ^ b, d],
+    }
+}
+
+/// The record that stores a window code; None = a code the profile cannot hold.
+fn to_record(b: Button) -> Option<[u8; 4]> {
+    Some(match b {
+        [0x20, m @ (1 | 2 | 4 | 8 | 16), 0, 0] => [0x80, 1, 0, m],
+        [0x10, mods, key, 0] if mods != 0 || key != 0 => [0x80, 2, mods, key],
+        [0x30, lo, hi, 0] if lo != 0 || hi != 0 => [0x80, 3, hi, lo],
+        [0, 0, 0, 0] => [0xFF; 4],
+        [0x21, 0x55, 0, 0] => [0x90, 5, 0, 0],
+        [0xF0, 1, f @ 1..=3, 0] => [0x90, f + 2, 0, 0],
+        [RAW_BUTTON, 0x90, f @ 6..=0x0B, 0] => [0x90, f, 0, 0],
+        _ => return None,
+    })
+}
+
+fn record(sector: &[u8], layer: usize, i: usize) -> [u8; 4] {
+    let at = layer + 4 * i;
+    std::array::from_fn(|k| sector[at + k])
+}
+
+/// The macro sector a record points to.
+fn macro_ref(r: [u8; 4]) -> Option<u8> {
+    (r[0] == 0 && r[1] != 0).then_some(r[1])
+}
+
+/// One macro sector (macro format 1): key down 0x43 / up 0x44 [modifier bit, key], delay 0x40 [ms], 0x02 = repeat while
+/// held, 0xFF = end; padded with 0xFF, checksum last.
+fn macro_sector(events: &[MacroEvent], hold: bool, size: usize) -> Result<Vec<u8>, String> {
+    let (mut out, mut down) = (Vec::new(), Vec::new());
+    for e in events {
+        if e.kind != MacroKind::Key || !macro_event_ok(e) {
+            return Err("macro di mouse ini hanya bisa berisi tombol keyboard".into());
+        }
+        match (e.down, down.iter().position(|&c| c == e.code)) {
+            (true, None) => down.push(e.code),
+            (false, Some(i)) => drop(down.remove(i)),
+            _ => return Err("setiap tombol harus ditekan sekali lalu dilepas".into()),
+        }
+        let (modifier, key) = if e.code >= 224 { (1u8 << (e.code - 224), 0) } else { (0, e.code) };
+        out.extend([if e.down { 0x43 } else { 0x44 }, modifier, key]);
+        if e.delay > 0 {
+            let [hi, lo] = e.delay.to_be_bytes();
+            out.extend([0x40, hi, lo]);
+        }
+    }
+    if out.is_empty() || !down.is_empty() {
+        return Err("setiap tombol harus ditekan sekali lalu dilepas".into());
+    }
+    if hold {
+        out.push(0x02);
+    }
+    out.push(0xFF);
+    if out.len() > size - 2 {
+        return Err("terlalu panjang untuk memori mouse".into());
+    }
+    out.resize(size, 0xFF);
+    set_crc(&mut out);
+    Ok(out)
+}
+
+/// An unused sector: erased, or all zero.
+fn blank(sector: &[u8]) -> bool {
+    let n = sector.len();
+    sector.iter().all(|&b| b == 0) || sector.iter().enumerate().all(|(i, &b)| b == 0xFF || (i == n - 1 && b == 0))
+}
+
+/// What the window's edit is tied to: the profile's sector, its content and which profiles are enabled.
+fn draft_rev(sector: u16, profile: &[u8], directory: &[(u16, bool)]) -> u32 {
+    let mut seen = profile[..profile.len().saturating_sub(2)].to_vec();
+    seen.extend(directory.iter().map(|d| d.1 as u8));
+    (sector as u32) << 16 | crc16(&seen) as u32
+}
+
+/// A sector's checksum as it should be: what tells two contents apart.
+fn revision(sector: &[u8]) -> u16 {
+    crc16(&sector[..sector.len().saturating_sub(2)])
+}
+
+/// Profile names are UTF-16LE.
+fn decode_name(sector: &[u8]) -> String {
+    let units = sector[PROFILE_NAME].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+    String::from_utf16_lossy(&units.take_while(|&u| u != 0 && u != 0xFFFF).collect::<Vec<_>>()).trim().to_string()
+}
+
+fn encode_name(sector: &mut [u8], name: &str) -> Result<(), String> {
+    // a character outside the basic range takes two units and could be cut in half
+    if name.chars().any(|c| c as u32 > 0xFFFF) {
+        return Err("Nama profil tidak boleh berisi emoji atau karakter sejenisnya. Tidak ada yang ditulis.".into());
+    }
+    let units: Vec<u16> = name.trim().encode_utf16().collect();
+    if units.len() > NAME_MAX {
+        return Err(format!("Nama profil maksimal {NAME_MAX} karakter. Tidak ada yang ditulis."));
+    }
+    sector[PROFILE_NAME].fill(if units.is_empty() { 0xFF } else { 0 });
+    for (i, u) in units.iter().enumerate() {
+        sector[PROFILE_NAME.start + 2 * i..][..2].copy_from_slice(&u.to_le_bytes());
+    }
+    Ok(())
+}
+
+/// {sector: (slot, mode, checksum)} of the macros this app has written.
+fn macro_map() -> BTreeMap<u8, (u8, u8, u16)> {
+    let text = CONFIG_DIR.get().and_then(|d| std::fs::read_to_string(d.join(MACRO_FILE)).ok());
+    text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
 /// DPI stage slots of a profile.
 const STAGE_SLOTS: usize = 5;
 const F_HAPTIC: u16 = 0x19B0;
 /// Features this driver asks the device for (IRoot getFeature); nothing else is ever looked up.
-const FEATURES: [u16; 16] = [
+const FEATURES: [u16; 17] = [
     F_NAME, F_BATTERY, F_DPI, F_RATE, F_RATE_EXT, F_DPI_OLD, F_BATTERY_UNIFIED, F_KEYS, F_SMART, F_SMART_FORCE, F_WHEEL,
-    F_SNAP, F_PROFILES, F_HAPTIC, F_VOLT, F_ADC,
+    F_SNAP, F_PROFILES, F_HAPTIC, F_VOLT, F_ADC, F_INFO,
 ];
 
 /// Receivers (PIDs from the Linux receiver driver table, whose first version Logitech wrote).
@@ -132,6 +321,126 @@ const FAMILY: [(u16, u16); 2] = [(VID, 0xFF00), (VID, 0xFF43)];
 /// An unlisted device that did not turn out to be a mouse is asked again only this often.
 const FAMILY_RETRY: Duration = Duration::from_secs(60);
 const MODE_CABLE: &str = "Kabel USB";
+const MODE_BLUETOOTH: &str = "Bluetooth";
+
+/// (name shown, listed in `caps.models`, product ids: wireless id, USB cable PID, Bluetooth PID). Not listed = known by
+/// name only: this driver has nothing to set on it. A name here decides nothing but the text on screen; what a mouse can
+/// do is asked from the mouse, and `writable` looks at the mouse's own name. Sources: docs/logitech-protocol.md,
+/// "Putaran 10".
+const MODELS: &[(&str, bool, &[u16])] = &[
+    ("PRO X Superlight", true, &[0x4093, 0xC094]),
+    ("PRO X Superlight 2", true, &[0x40A9, 0xC09B]),
+    ("PRO X Superlight 2 DEX", true, &[0x40B8, 0xC0A0]),
+    ("PRO X Superlight 2c", true, &[0x40B7, 0xC09F]),
+    ("PRO X 2 Superstrike", true, &[0x40BD, 0xC0A8]),
+    ("G PRO Wireless", true, &[0x4079, 0xC088]),
+    ("G PRO 2 Lightspeed", true, &[0xC09A]),
+    ("G PRO", true, &[0xC085, 0xC08C]),
+    ("G102 / G203 Prodigy", true, &[0xC084]),
+    ("G102 / G203 Lightsync", true, &[0xC089, 0xC092, 0xC09D]),
+    ("G302", true, &[0xC07F]),
+    ("G303", true, &[0xC080]),
+    ("G303 Shroud Edition", true, &[0xC097]),
+    ("G304 / G305 Lightspeed", true, &[0x4074]),
+    ("G309 Lightspeed", true, &[0x40B1, 0xB03C]),
+    ("G402", true, &[0xC07E]),
+    ("G403", true, &[0xC083]),
+    ("G403 Hero", true, &[0xC08F]),
+    ("G403 Wireless", true, &[0x405D, 0xC082]),
+    ("G502 Proteus Core", true, &[0xC07D]),
+    ("G502 Proteus Spectrum", true, &[0xC332]),
+    ("G502 Hero", true, &[0xC08B]),
+    ("G502 Lightspeed", true, &[0x407F, 0xC08D]),
+    ("G502 X", true, &[0xC099]),
+    ("G502 X Lightspeed", true, &[0x409F, 0xC098]),
+    ("G502 X Plus", true, &[0x4099, 0xC095]),
+    ("G602", true, &[0x402C]),
+    ("G603", true, &[0x406C, 0xB01C]),
+    ("G604", true, &[0x4085, 0xB024]),
+    ("G703", true, &[0x4070, 0xC087]),
+    ("G703 Hero", true, &[0x4086, 0xC090]),
+    ("G705", true, &[0x409D, 0xC096, 0xB02E]),
+    ("G900", true, &[0x4053, 0xC081]),
+    ("G903", true, &[0x4067, 0xC086]),
+    ("G903 Hero", true, &[0x4087, 0xC091]),
+    ("MX518", true, &[0xC08E]),
+    ("MX Master", true, &[0x4041, 0x4060, 0x4071, 0xB012, 0xB017, 0xB01E]),
+    ("MX Master 2S", true, &[0x4069, 0xB019]),
+    ("MX Master 3", true, &[0x4082, 0xB023]),
+    ("MX Master 3 for Business", true, &[0xB028]),
+    ("MX Master 3S", true, &[0xB034]),
+    ("MX Master 3S for Business", true, &[0xB035]),
+    ("MX Master 4", true, &[0xB042]),
+    ("MX Master 4 for Business", true, &[0xB048]),
+    ("MX Anywhere 2", true, &[0x404A, 0x4063, 0x4072, 0xB013, 0xB018, 0xB01F]),
+    ("MX Anywhere 2S", true, &[0x406A, 0xB01A]),
+    ("MX Anywhere 3", true, &[0x4090, 0xB025]),
+    ("MX Anywhere 3 for Business", true, &[0xB02D]),
+    ("MX Anywhere 3S", true, &[0xB037]),
+    ("MX Anywhere 3S for Business", true, &[0xB038]),
+    ("MX Vertical", true, &[0x407B, 0xC08A, 0xB020]),
+    ("MX Ergo", true, &[0x406F, 0xB01D]),
+    ("MX Ergo S", true, &[0xB03E]),
+    ("ERGO M575", true, &[0x4096, 0xB027]),
+    ("Lift", true, &[0xB031]),
+    ("Lift for Business", true, &[0xB033]),
+    ("Signature M550", true, &[0xB02B]),
+    ("Signature M650", true, &[0xB02A]),
+    ("Signature Plus M750", true, &[0xB02C]),
+    ("POP Mouse", true, &[0xB030]),
+    ("Pebble M350", true, &[0x4080, 0xB021]),
+    ("Pebble Mouse 2 M350s", true, &[0xB036]),
+    ("M185 / M235 / M310", true, &[0x4055]),
+    ("M240 Silent", true, &[0xB03A]),
+    ("M500s", true, &[0xC093]),
+    ("M510", true, &[0x4051]),
+    ("M585 / M590", true, &[0x406B, 0xB01B]),
+    ("M705 Marathon", true, &[0x406D]),
+    ("M720 Triathlon", true, &[0x405E, 0xB015]),
+    ("M150", false, &[0x4022]),
+    ("M185", false, &[0x4008, 0x4054]),
+    ("M215", false, &[0x401B]),
+    ("M310", false, &[0x4031]),
+    ("M325", false, &[0x400A]),
+    ("M345", false, &[0x4017]),
+    ("M515", false, &[0x4007]),
+    ("M525", false, &[0x4013]),
+    ("M545", false, &[0x4052]),
+    ("M560", false, &[0x402D]),
+];
+/// Mice that share the ids of the model in the middle and tell themselves apart only by their own name (left).
+const VARIANTS: &[(&str, &str, &str)] = &[
+    ("PRO X SUPERLIGHT 2 SE", "PRO X Superlight 2", "PRO X Superlight 2 SE"),
+    ("G304 Lightspeed Wireless Gaming Mouse", "G304 / G305 Lightspeed", "G304 Lightspeed"),
+    ("G305 Lightspeed Wireless Gaming Mouse", "G304 / G305 Lightspeed", "G305 Lightspeed"),
+    ("G502 HERO SE", "G502 Hero", "G502 Hero SE"),
+    ("MX Master 3 for Mac", "MX Master 3", "MX Master 3 for Mac"),
+    ("MX Master 3S For Mac", "MX Master 3S", "MX Master 3S for Mac"),
+];
+/// The first Superlight's own name, for when its product ids could not be read.
+const SUPERLIGHT_NAME: &str = "PRO X Wireless";
+
+const LISTED: usize = {
+    let (mut n, mut i) = (0, 0);
+    while i < MODELS.len() {
+        n += MODELS[i].1 as usize;
+        i += 1;
+    }
+    n
+};
+/// `caps.models`: the listed names, then one row for every other HID++ 2.0 mouse.
+const MODEL_NAMES: [&str; LISTED + 1] = {
+    let mut names = ["Mouse Logitech G / MX lain"; LISTED + 1];
+    let (mut n, mut i) = (0, 0);
+    while i < MODELS.len() {
+        if MODELS[i].1 {
+            names[n] = MODELS[i].0;
+            n += 1;
+        }
+        i += 1;
+    }
+    names
+};
 
 /// Report rates by 0x8061 code (0 = 125 Hz .. 5 = 4 kHz): `Settings.rate_idx` = code + 1. Code 6 (8 kHz) is never
 /// offered or written (project rule); a mouse already at 8 kHz reads as rate 0 (unknown, kept).
@@ -145,7 +454,7 @@ const ASLEEP_MSG: &str = "mouse tidak menjawab (tidur?)";
 pub static CAPS: Caps = Caps {
     id: "logitech",
     name: "Logitech",
-    models: &["Mouse Logitech (receiver Unifying / Lightspeed / Bolt)", "Mouse Logitech G / MX via kabel USB"],
+    models: &MODEL_NAMES,
     verified: false,
     settings: true,
     // Real limits come from the mouse (0x2202 DPI ranges -> Firmware.max_dpi); writes are checked against them.
@@ -207,6 +516,13 @@ pub struct Feats {
     pub haptic: u8,
     pub volt: u8,
     pub adc: u8,
+    pub info: u8,
+    /// The one profile or macro sector the whitelist lets the memory write functions touch; set only by `write_sector`.
+    pub write: Option<u8>,
+    /// The same for sector 0, the profile directory: its own grant, never given with a profile's.
+    pub directory: bool,
+    /// The one profile sector setCurrentProfile may name; set only by `set_profile`.
+    pub choose: Option<u8>,
 }
 
 impl Feats {
@@ -228,6 +544,7 @@ impl Feats {
             F_VOLT => Some(&mut self.volt),
             F_ADC => Some(&mut self.adc),
             F_HAPTIC => Some(&mut self.haptic),
+            F_INFO => Some(&mut self.info),
             _ => None,
         }
     }
@@ -249,6 +566,7 @@ impl Feats {
             F_VOLT => self.volt,
             F_ADC => self.adc,
             F_HAPTIC => self.haptic,
+            F_INFO => self.info,
             _ => 0,
         };
         fi != 0 && idx == fi
@@ -291,6 +609,9 @@ pub fn allowed(f: &[u8], ft: &Feats) -> bool {
             1 => zero_from(1),
             _ => false,
         };
+    }
+    if ft.is(fi, F_INFO) {
+        return func == 0 && zero_from(0); // getDeviceInfo; function 2 (serial number) stays refused
     }
     if ft.is(fi, F_BATTERY) {
         return func == 0 && zero_from(0); // GetBatteryLevelStatus
@@ -385,10 +706,20 @@ pub fn allowed(f: &[u8], ft: &Feats) -> bool {
             1 => matches!(p[0], MODE_ONBOARD | MODE_HOST) && zero_from(1),
             // getInfo, getOnboardMode, getCurrentProfile, getCurrentDpiIndex
             0 | 2 | 4 | 0x0B => zero_from(0),
-            // memoryRead(user sector, offset): 16 bytes. The memory write functions (6, 7, 8) are never sent
+            // memoryRead(user sector, offset): 16 bytes. The write functions 6, 7 and 8 are further down, behind grants
             5 => p[0] == 0 && u16::from_be_bytes([p[2], p[3]]) <= 1024 - 16 && zero_from(4),
             // setCurrentDpiIndex(slot): which stage runs now, not stored
             0x0C => (p[0] as usize) < STAGE_SLOTS && zero_from(1),
+            // flash, only while `write_sector` holds the grant: memoryAddrWrite(that sector, offset 0, length),
+            // memoryWrite(16 bytes), memoryWriteEnd. Never a ROM sector
+            6 => {
+                let sector = ft.write.is_some_and(|s| s != 0 && p[..4] == [0, s, 0, 0]) || ft.directory && p[..4] == [0; 4];
+                sector && (0x80..=1024).contains(&u16::from_be_bytes([p[4], p[5]])) && zero_from(6)
+            }
+            7 => ft.write.is_some() || ft.directory,
+            8 => (ft.write.is_some() || ft.directory) && zero_from(0),
+            // setCurrentProfile(user sector): which profile runs, not stored; only while `set_profile` holds the grant
+            3 => ft.choose.is_some_and(|s| s != 0 && p[..2] == [0, s]) && zero_from(2),
             _ => false,
         };
     }
@@ -434,7 +765,7 @@ const X_HAPTIC: &str = "haptic";
 const X_HAPTIC_LEVEL: &str = "haptic_level";
 /// Every extra this driver knows. All Logitech mice share one caps id, so a preset of another one may hold extras
 /// this mouse lacks: those are skipped, anything else is refused.
-const EXTRA_KEYS: [&str; 8] = [X_MODE, X_SMART, X_FORCE, X_LOD, X_SNAP, X_PROFILE, X_HAPTIC, X_HAPTIC_LEVEL];
+const EXTRA_KEYS: [&str; 10] = [X_MODE, X_SMART, X_FORCE, X_LOD, X_SNAP, X_PROFILE, X_HAPTIC, X_HAPTIC_LEVEL, X_DEFAULT, X_SHIFT];
 
 /// A button of the mouse (0x1B04 control id), as getCtrlIdInfo describes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -563,6 +894,12 @@ pub struct Can {
     pub keys: [u8; 3],
     /// The settings show the onboard profile's DPI stages: the active one can be chosen, the values not changed.
     pub staged: bool,
+    /// The stages can be stored into the profile with "Simpan permanen di mouse" (`Logitech::writable`).
+    pub save: bool,
+    /// How many profiles the stored-profile mouse lists (0 = no profile switching offered).
+    pub profiles: u8,
+    /// The stored-profile mouse takes macros (macro format 1).
+    pub macros: bool,
 }
 
 /// `Can.keys` from the controls the mouse listed. A button that only takes its own function has nothing to choose.
@@ -614,22 +951,53 @@ pub fn caps_for(can: Can) -> &'static Caps {
     add(can.haptic, X_HAPTIC, "Getaran", TOGGLE);
     add(can.haptic_levels, X_HAPTIC_LEVEL, "Kekuatan getaran", &[(25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")]);
     add(can.host_mode, X_PROFILE, "Mode profil", &[(MODE_ONBOARD as u16, "Onboard"), (MODE_HOST as u16, "Dari PC")]);
-    let slots: Vec<usize> = KEYS.iter().zip(can.keys).filter(|(_, b)| *b != 0).map(|((s, _), _)| *s).collect();
+    add(can.save, X_DEFAULT, "Stage DPI bawaan", STAGE_CHOICES);
+    add(can.save, X_SHIFT, "Stage DPI shift", STAGE_CHOICES);
+    let mut slots: Vec<usize> = KEYS.iter().zip(can.keys).filter(|(_, b)| *b != 0).map(|((s, _), _)| *s).collect();
     let all = can.keys.iter().fold(0, |a, b| a | b);
+    // buttons stored in the profile: only a mouse without 0x1B04 remapping
+    let stored = can.save && all == 0;
     let actions = TARGETS.iter().enumerate().filter(|(i, _)| all >> i & 1 == 1).map(|(_, (_, a))| a.clone());
+    let mut onboard = Onboard {
+        no_key_combos: true,
+        settings_volatile: true,
+        dpi_readonly: can.staged,
+        save_permanent: can.save,
+        stages_on_save: can.save,
+        ..super::NO_ONBOARD
+    };
+    let mut actions: Vec<ButtonAction> = actions.collect();
+    if stored {
+        slots = (0..BUTTONS).collect();
+        actions = ONBOARD_ACTIONS.to_vec();
+        onboard = Onboard {
+            no_key_combos: false,
+            buttons_on_save: true,
+            button_labels: &["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "", "", ""],
+            profiles: can.profiles,
+            ..onboard
+        };
+        if can.macros {
+            onboard = Onboard {
+                macro_slots: 10,
+                macro_max_events: 40,
+                macro_max_delay: u16::MAX,
+                macro_modes: &[MACRO_MODE_COUNT, MACRO_MODE_HOLD],
+                macro_max_count: 1,
+                macro_keys_only: true,
+                macro_readable: true,
+                macro_needs_button: true,
+                ..onboard
+            };
+        }
+    }
     let caps: &'static Caps = Box::leak(Box::new(Caps {
         max_stages: if can.staged { STAGE_SLOTS as u8 } else { 1 },
+        macros: stored && can.macros,
         scroll_reverse: can.invert,
         buttons: !slots.is_empty(),
         extras: leak(extras),
-        onboard: Onboard {
-            remappable: leak(slots),
-            button_actions: leak(actions.collect()),
-            no_key_combos: true,
-            settings_volatile: true,
-            dpi_readonly: can.staged,
-            ..super::NO_ONBOARD
-        },
+        onboard: Onboard { remappable: leak(slots), button_actions: leak(actions), ..onboard },
         ..CAPS.clone()
     }));
     made.push((can, caps));
@@ -704,14 +1072,23 @@ pub fn parse_battery(p: &[u8]) -> Battery {
 /// CRC-16/CCITT-FALSE over a profile sector without its last two bytes, which hold it big-endian.
 pub fn crc_ok(sector: &[u8]) -> bool {
     let Some((body, stored)) = sector.split_at_checked(sector.len().saturating_sub(2)) else { return false };
-    let crc = body.iter().fold(0xFFFFu16, |mut crc, &b| {
+    stored.len() == 2 && crc16(body).to_be_bytes() == [stored[0], stored[1]]
+}
+
+fn crc16(body: &[u8]) -> u16 {
+    body.iter().fold(0xFFFFu16, |mut crc, &b| {
         crc ^= (b as u16) << 8;
         for _ in 0..8 {
             crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
         }
         crc
-    });
-    stored.len() == 2 && crc.to_be_bytes() == [stored[0], stored[1]]
+    })
+}
+
+fn set_crc(sector: &mut [u8]) {
+    let n = sector.len() - 2;
+    let crc = crc16(&sector[..n]).to_be_bytes();
+    sector[n..].copy_from_slice(&crc);
 }
 
 /// The used DPI slots of a profile sector as (slot, X DPI). Formats 6..8 keep 5-byte stages (X, Y, lift-off) from
@@ -963,6 +1340,36 @@ fn scan() -> (Vec<Found>, bool) {
     (found, !known.is_empty())
 }
 
+/// Product ids in a 0x0003 getDeviceInfo reply: one per transport the mouse has, in the order Bluetooth, Bluetooth LE,
+/// wireless, USB. Bytes 1..5 are the unit id of that one mouse and are not looked at.
+pub fn parse_product_ids(p: &[u8]) -> Vec<u16> {
+    let Some(ids) = p.get(7..13) else { return Vec::new() };
+    let count = (p[6] & 0x0F).count_ones() as usize;
+    ids.chunks(2).take(count).map(|b| u16::from_be_bytes([b[0], b[1]])).filter(|&id| id != 0).collect()
+}
+
+/// The name to show. `ids`: from the mouse (`parse_product_ids`), `direct`: the PID when it is the mouse's own (cable or
+/// Bluetooth, not a receiver), `own`: what the mouse calls itself, used as it is for a model not in `MODELS`.
+pub fn model_name(ids: &[u16], direct: Option<u16>, own: &str) -> String {
+    let of = |id: &u16| MODELS.iter().find(|m| m.2.contains(id)).map(|m| m.0);
+    let shown = match ids.iter().chain(&direct).find_map(of) {
+        Some(name) => VARIANTS.iter().find(|v| (v.0, v.1) == (own, name)).map_or(name, |v| v.2),
+        None if own == SUPERLIGHT_NAME && ids.is_empty() => MODELS[0].0,
+        None => own,
+    };
+    shown.to_string()
+}
+
+/// How an unlisted device that answered on `ix` is connected (None = its own cable). B0xx are Logitech's Bluetooth PIDs
+/// of mice; those answer on 0xFF like a cable does.
+fn family_link(pid: u16, ix: u8) -> Option<&'static str> {
+    match (ix, pid >> 8) {
+        (WIRED_IX, 0xB0) => Some(MODE_BLUETOOTH),
+        (WIRED_IX, _) => None,
+        _ => Some("Receiver"),
+    }
+}
+
 /// Unlisted Logitech PIDs with an HID++ collection that may be asked who they are now (`skip`: tried lately).
 fn family_scan(skip: &[(u16, Instant)]) -> Vec<Found> {
     let mut pids: Vec<u16> = FAMILY.iter().flat_map(|&(v, page)| super::unlisted(v, page)).collect();
@@ -1053,6 +1460,20 @@ pub struct Logitech {
     profile: Option<(u16, Vec<(u8, u16)>)>,
     /// The last settings read showed the onboard profile's stages instead of one DPI.
     staged: bool,
+    /// The running profile as last read with a good checksum, its format, the mouse's sector count and its name.
+    raw: Vec<u8>,
+    format: u8,
+    sectors: u8,
+    /// What the mouse calls itself (0x0005), never the name shown: `writable` and the backups go by it.
+    model: Option<String>,
+    /// Product ids the mouse gave (None = not read on this connection).
+    ids: Option<Vec<u16>>,
+    /// The directory of the profiles (sector, enabled) and how many profiles the mouse holds.
+    directory: Vec<(u16, bool)>,
+    count: u8,
+    macro_format: u8,
+    /// The window codes of the profile with this revision: main layer and G-Shift.
+    shown: Option<(u16, [Button; 8], [Button; 8])>,
     /// A stage read stayed unanswered while the mouse was awake: not tried again until the next connect.
     stages_off: bool,
     /// Why an onboard mouse's stages are not shown, for the window.
@@ -1067,9 +1488,20 @@ pub struct Logitech {
     /// Simulated mouse that answers instead of the HID devices.
     #[cfg(test)]
     fake: Option<tests::Fake>,
+    /// Lets a test exercise the directory write while `DIRECTORY_WRITES` is off.
+    #[cfg(test)]
+    test_directory: bool,
 }
 
 impl Logitech {
+    fn directory_writes(&self) -> bool {
+        #[cfg(test)]
+        if self.test_directory {
+            return true;
+        }
+        DIRECTORY_WRITES
+    }
+
     fn open(&self) -> bool {
         self.short.is_some() || self.long.is_some()
     }
@@ -1126,7 +1558,7 @@ impl Logitech {
             return (Err(XErr::Io(e)), seen);
         }
         // the reply may come on either collection (a short request often gets a long reply)
-        let deadline = Instant::now() + REPLY_TIMEOUT;
+        let deadline = Instant::now() + reply_timeout(q, &self.feats);
         let mut buf = [0u8; 65];
         while Instant::now() < deadline {
             for dev in [self.short.as_mut(), self.long.as_mut()].into_iter().flatten() {
@@ -1190,6 +1622,20 @@ impl Logitech {
         let s: String = name.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { ' ' }).collect();
         let s = s.trim().to_string();
         (!s.is_empty()).then_some(s)
+    }
+
+    /// Product ids of the mouse, read once per connection.
+    fn read_ids(&mut self, cx: &Ctx) {
+        let fi = self.feats.info;
+        if self.ids.is_none() && fi != 0 {
+            self.ids = self.call(cx, fi, 0, &[]).ok().map(|r| parse_product_ids(&r[4..]));
+        }
+    }
+
+    /// The name to show for a mouse that calls itself `own`.
+    fn shown_model(&self, own: &str) -> String {
+        let direct = matches!(self.receiver, None | Some(MODE_BLUETOOTH)).then_some(self.pid);
+        model_name(self.ids.as_deref().unwrap_or(&[]), direct, own)
     }
 
     /// Sensor 0: capabilities and DPI ranges (static), cached for validation.
@@ -1309,17 +1755,17 @@ impl Logitech {
         // [memory model, format, macro format, profiles, profiles out of box, buttons, sectors, size MSB, size LSB]
         let Some(info) = self.ask(cx, fi, 0, &[], 9)? else { return Ok(Err("fn 0 getInfo ditolak".into())) };
         let (format, size) = (info[1], u16::from_be_bytes([info[7], info[8]]) as usize);
+        (self.format, self.sectors) = (format, info[6]);
         let what = format!("format profil {format}, sektor {size} byte, profil aktif 0x{sector:04X}");
         if !STAGE_FORMATS.contains(&format) || !(0x80..=1024).contains(&size) {
             return Ok(Err(format!("format belum didukung ({what})")));
         }
         // the directory: [sector MSB, sector LSB, enabled, 0] per profile, ended by FFFF or 0000
         let Some(dir) = self.read_memory(cx, 0, 32)? else { return Ok(Err(format!("fn 5 memoryRead directory ditolak ({what})"))) };
-        let listed = dir
-            .chunks_exact(4)
-            .map(|e| u16::from_be_bytes([e[0], e[1]]))
-            .take_while(|&s| s != 0 && s != 0xFFFF)
-            .any(|s| s == sector);
+        let entries = dir.chunks_exact(4).map(|e| (u16::from_be_bytes([e[0], e[1]]), e[2] == 1));
+        self.directory = entries.take_while(|&(s, _)| s != 0 && s != 0xFFFF).collect();
+        (self.count, self.macro_format) = (info[3], info[2]);
+        let listed = self.directory.iter().any(|&(s, _)| s == sector);
         if !listed {
             return Ok(Err(format!("profil aktif tidak ada di directory ({what})")));
         }
@@ -1328,6 +1774,7 @@ impl Logitech {
             return Ok(Err(format!("CRC tidak cocok ({what})")));
         }
         let stages = profile_stages(&bytes, format);
+        self.raw = bytes;
         Ok(if stages.is_empty() { Err(format!("tidak ada stage di profil, CRC cocok ({what})")) } else { Ok(stages) })
     }
 
@@ -1345,6 +1792,446 @@ impl Logitech {
         Ok(Some(out))
     }
 
+    /// Profile writes are offered only where the layout was seen on this very mouse: format 4 on the Superlight (C094
+    /// on its cable, or the "PRO X Wireless" behind a C547 receiver).
+    fn writable(&self) -> bool {
+        let superlight = self.pid == 0xC094 || self.pid == 0xC547 && self.model.as_deref() == Some(SUPERLIGHT_NAME);
+        !self.unknown && self.format == 4 && superlight
+    }
+
+    /// Positions (1-based) in the stage list of the profile's default and DPI-shift slots (bytes 1 and 2, formats 2..5).
+    fn stage_marks(&self) -> (u16, u16) {
+        let position = |at: usize| {
+            let slot = self.raw.get(at).copied().unwrap_or(0);
+            let stages = self.profile.iter().flat_map(|(_, s)| s);
+            stages.enumerate().find(|(_, (s, _))| *s == slot).map_or(1, |(i, _)| i as u16 + 1)
+        };
+        (position(1), position(2))
+    }
+
+    /// Writes one user profile sector. The whitelist lets the memory functions through only for it, only while this runs.
+    fn write_sector(&mut self, cx: &Ctx, sector: u8, bytes: &[u8]) -> Result<(), String> {
+        if sector >= self.sectors {
+            return Err("tulis memori profil: sektor di luar memori mouse".into());
+        }
+        if sector == 0 {
+            if !self.directory_writes() {
+                return Err("tulis memori profil: daftar profil tidak ditulis aplikasi ini".into());
+            }
+            self.feats.directory = true;
+        } else {
+            self.feats.write = Some(sector);
+        }
+        let r = self.send_sector(cx, sector, bytes);
+        (self.feats.write, self.feats.directory) = (None, false);
+        r
+    }
+
+    fn send_sector(&mut self, cx: &Ctx, sector: u8, bytes: &[u8]) -> Result<(), String> {
+        let fi = self.feats.profiles;
+        let [hi, lo] = (bytes.len() as u16).to_be_bytes();
+        // not `err_text`: its advice for a refusal ("Dari PC") is wrong here, profile memory is written in onboard mode
+        let sent = |e| match e {
+            XErr::Hidpp(c) => format!("tulis memori profil: mouse menolak (kode HID++ {c})"),
+            e => Self::err_text(e, "tulis memori profil"),
+        };
+        self.call(cx, fi, 6, &[0, sector, 0, 0, hi, lo]).map_err(sent)?;
+        for chunk in bytes.chunks(16) {
+            let mut p = [0xFF; 16];
+            p[..chunk.len()].copy_from_slice(chunk);
+            self.call(cx, fi, 7, &p).map_err(sent)?;
+        }
+        self.call(cx, fi, 8, &[]).map_err(sent)?;
+        Ok(())
+    }
+
+    /// Profile memory read back after a write. No answer: wait for the mouse (a few seconds of pings), then read once
+    /// more. None: what the mouse holds is not known.
+    fn read_written(&mut self, cx: &Ctx, sector: u8, len: usize) -> Option<Vec<u8>> {
+        if let Ok(Some(bytes)) = self.read_memory(cx, sector, len) {
+            return Some(bytes);
+        }
+        if !(0..6).any(|_| self.ping(cx).is_some()) {
+            return None;
+        }
+        self.read_memory(cx, sector, len).ok().flatten()
+    }
+
+    /// The sector as it was, in `mouse-backup` (no serial number; a file already holding it is reused, none replaced).
+    fn backup_sector(&self, sector: u8, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+        let fail = |e: String| format!("gagal menyimpan cadangan isi mouse, tidak ada yang diubah: {e}");
+        let dir = CONFIG_DIR.get().ok_or_else(|| fail("folder config tidak ada".into()))?.join("mouse-backup");
+        let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
+        let name = "logitech-profil-";
+        let same = |p: &std::path::PathBuf| {
+            let old = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+            old.is_some_and(|o| o["bytes"] == hex.as_str() && o["sector"] == sector)
+        };
+        let had = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path());
+        if let Some(p) = had.filter(|p| p.file_name().is_some_and(|f| f.to_string_lossy().starts_with(name))).find(same) {
+            return Ok(p);
+        }
+        let now = crate::history::now();
+        let path = (0..).map(|i| dir.join(format!("{name}{}.json", now + i))).find(|p| !p.exists()).unwrap_or_default();
+        let file = serde_json::json!({ "mouse": CAPS.id, "model": self.model, "time": now, "sector": sector, "bytes": hex });
+        std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, file.to_string()).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| fail(e.to_string()))?;
+        Ok(path)
+    }
+
+    /// The mouse as it is now, into State.
+    fn publish_read(&mut self, cx: &Ctx) {
+        (self.profile, self.shown) = (None, None);
+        if let Some(s) = self.read_settings(cx) {
+            let buttons = self.read_buttons(cx);
+            self.publish_caps(cx);
+            cx.update_event(|st| (st.settings, st.buttons) = (Some(s), Some(buttons)), Event::Reread);
+        }
+    }
+
+    /// Writes one sector and settles it by reading back (replies can be lost after a good write). Anything but the new
+    /// bytes: the old ones go back. Err: (the mouse holds the old bytes for sure, the message).
+    fn put_sector(&mut self, cx: &Ctx, sector: u8, old: &[u8], new: &[u8], backup: &std::path::Path) -> Result<(), (bool, String)> {
+        let wrote = self.write_sector(cx, sector, new);
+        let back = self.read_written(cx, sector, new.len());
+        if back.as_deref() == Some(new) {
+            return Ok(());
+        }
+        let why = wrote.err().unwrap_or_else(|| "baca balik tidak sama dengan yang ditulis".into());
+        let backup = backup.display();
+        Err(match back {
+            None => (false, format!("Hasil simpan tidak diketahui ({why}): mouse tidak menjawab. Nyalakan mouse lalu periksa profilnya. Cadangan isi lama: {backup}")),
+            Some(b) if b == old => (true, format!("Gagal menyimpan ({why}). Isi lama mouse utuh.")),
+            Some(_) => {
+                let _ = self.write_sector(cx, sector, old);
+                if self.read_written(cx, sector, old.len()).as_deref() == Some(old) {
+                    (true, format!("Gagal menyimpan ({why}). Isi lama mouse sudah dipulihkan dan dicek ulang."))
+                } else {
+                    (false, format!("Gagal menyimpan ({why}) DAN pemulihan TIDAK terkonfirmasi. Cadangan isi lama: {backup}"))
+                }
+            }
+        })
+    }
+
+    /// The last of `steps` failed (`intact`: it holds its old bytes for sure). Every sector written before it goes back,
+    /// last one first, and the message says which are not confirmed.
+    fn roll_back(&mut self, cx: &Ctx, steps: &[(u8, Vec<u8>, Vec<u8>)], intact: bool, is_profile: bool, mut why: String) -> String {
+        let Some(((failed, ..), done)) = steps.split_last() else { return why };
+        let mut open = if intact { vec![] } else { vec![*failed] };
+        let mut kept = Vec::new();
+        for (s, was, _) in done.iter().rev() {
+            // a profile that may hold the new bytes may point to the new macros: those stay, they are complete
+            if is_profile && !intact && *s != 0 {
+                kept.push(*s);
+                continue;
+            }
+            let _ = self.write_sector(cx, *s, was);
+            if self.read_written(cx, *s, was.len()).as_deref() != Some(was.as_slice()) {
+                open.push(*s);
+            }
+        }
+        let list = |s: &[u8]| s.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
+        // one sector: put_sector already said how it stands
+        if done.is_empty() {
+            return why;
+        }
+        if !open.is_empty() {
+            why += &format!(" Sektor belum terkonfirmasi: {}.", list(&open));
+        } else if kept.is_empty() {
+            why += " Sektor lain yang sudah ditulis juga dipulihkan dan dicek ulang.";
+        }
+        if !kept.is_empty() {
+            why += &format!(" Sektor macro {} dibiarkan berisi macro baru supaya tombol tidak menunjuk sektor kosong.", list(&kept));
+        }
+        why
+    }
+
+    /// A sector read once per save.
+    fn sector_bytes(&mut self, cx: &Ctx, seen: &mut BTreeMap<u8, Vec<u8>>, sector: u8, len: usize) -> Result<Vec<u8>, String> {
+        if let Some(b) = seen.get(&sector) {
+            return Ok(b.clone());
+        }
+        let read = self.read_memory(cx, sector, len).map_err(|e| Self::err_text(e, "baca memori mouse"))?;
+        let b = read.ok_or("Baca memori mouse ditolak. Tidak ada yang ditulis.")?;
+        seen.insert(sector, b.clone());
+        Ok(b)
+    }
+
+    /// Where `image` goes: a sector that already holds it, or a free one (above the profiles, in no directory, pointed to
+    /// by no profile, and blank or an old macro of this app). `plan.writes` gets what has to be written.
+    fn place_macro(&mut self, cx: &Ctx, image: &[u8], now: Option<u8>, plan: &mut Plan) -> Result<u8, String> {
+        let range = self.count.saturating_add(1)..self.sectors;
+        let listed: Vec<u16> = self.directory.iter().map(|d| d.0).collect();
+        let usable = |s: u8| range.contains(&s) && !listed.contains(&(s as u16));
+        for s in now.into_iter().chain(range.clone()).filter(|&s| usable(s)) {
+            // a sector about to be overwritten no longer holds what was read from it
+            if plan.writes.iter().any(|w| w.0 == s) {
+                continue;
+            }
+            if self.sector_bytes(cx, &mut plan.seen, s, image.len())? == image {
+                return Ok(s);
+            }
+        }
+        if plan.referenced.is_none() {
+            const UNPROVEN: &str = "jadi sektor kosong untuk macro tidak bisa dibuktikan. Tidak ada yang ditulis.";
+            if !crc_ok(&self.sector_bytes(cx, &mut plan.seen, 0, image.len())?) {
+                return Err(format!("Daftar profil di mouse tidak cocok CRC-nya, {UNPROVEN}"));
+            }
+            let mut used = Vec::new();
+            for &sector in &listed {
+                let [0, low] = sector.to_be_bytes() else { continue };
+                let b = self.sector_bytes(cx, &mut plan.seen, low, image.len())?;
+                if !crc_ok(&b) && !blank(&b) {
+                    return Err(format!("Profil di sektor {low} tidak cocok CRC-nya, {UNPROVEN}"));
+                }
+                for at in LAYERS {
+                    used.extend((0..RECORDS).filter_map(|i| macro_ref(record(&b, at, i))));
+                }
+            }
+            plan.referenced = Some(used);
+        }
+        let ours = macro_map();
+        for s in range.clone().filter(|&s| usable(s)) {
+            if plan.referenced.as_ref().is_some_and(|r| r.contains(&s)) || plan.used.iter().any(|u| u.2 == s) {
+                continue;
+            }
+            let old = self.sector_bytes(cx, &mut plan.seen, s, image.len())?;
+            if blank(&old) || ours.get(&s).is_some_and(|m| crc_ok(&old) && revision(&old) == m.2) {
+                plan.writes.push((s, old, image.to_vec()));
+                return Ok(s);
+            }
+        }
+        Err("Tidak ada sektor kosong untuk macro di mouse. Tidak ada yang ditulis.".into())
+    }
+
+    /// The edited button layers into `bytes`; a record that was not changed keeps its bytes.
+    fn plan_buttons(&mut self, cx: &Ctx, bytes: &mut [u8], d: &Draft) -> Result<Plan, String> {
+        const NOTHING: &str = "Tidak ada yang ditulis.";
+        let mut plan = Plan::default();
+        let (main, gshift) = self.profile_buttons(cx);
+        let shown = [main, gshift];
+        let wanted = [d.buttons.unwrap_or(main), d.gshift.unwrap_or(gshift)];
+        for (layer, at) in LAYERS.into_iter().enumerate() {
+            for i in 0..BUTTONS {
+                let code = wanted[layer][i];
+                let changed = code != shown[layer][i];
+                let new = if code[0] == 0x70 {
+                    if self.macro_format != MACRO_FORMAT {
+                        if !changed {
+                            continue;
+                        }
+                        return Err(format!("Format macro mouse ini tidak dikenal, jadi macro tidak bisa disimpan. {NOTHING}"));
+                    }
+                    let (slot, count, mode) = (code[1], code[2], code[3]);
+                    let Some(m) = d.macros.get(slot as usize).and_then(|m| m.as_ref()) else {
+                        if !changed {
+                            continue;
+                        }
+                        return Err(format!("Macro slot {} belum disimpan di aplikasi. {NOTHING}", slot + 1));
+                    };
+                    if !matches!(mode, MACRO_MODE_COUNT | MACRO_MODE_HOLD) || count > 1 {
+                        return Err(format!("Macro di mouse hanya bisa sekali atau selama ditahan. {NOTHING}"));
+                    }
+                    let sector = match plan.used.iter().find(|u| u.0 == slot && u.1 == mode) {
+                        Some(u) => u.2,
+                        None => {
+                            let image = macro_sector(&m.events, mode == MACRO_MODE_HOLD, bytes.len())
+                                .map_err(|e| format!("Macro \"{}\": {e}. {NOTHING}", m.name))?;
+                            let sector = self.place_macro(cx, &image, macro_ref(record(bytes, at, i)), &mut plan)?;
+                            plan.used.push((slot, mode, sector, revision(&image)));
+                            sector
+                        }
+                    };
+                    [0, sector, 0, 0]
+                } else if changed {
+                    to_record(code).ok_or_else(|| format!("Tombol {}: fungsi ini tidak bisa disimpan di mouse. {NOTHING}", i + 1))?
+                } else {
+                    continue;
+                };
+                bytes[at + 4 * i..][..4].copy_from_slice(&new);
+            }
+        }
+        if d.buttons.is_some() && (0..BUTTONS).all(|i| record(bytes, LAYERS[0], i) != LEFT_CLICK) {
+            return Err(format!("Minimal satu tombol harus tetap Klik kiri. {NOTHING}"));
+        }
+        Ok(plan)
+    }
+
+    /// The directory with the wanted profiles enabled: (as read, to write). None = no change.
+    fn plan_directory(&mut self, cx: &Ctx, want: &[bool], size: usize, current: u16, plan: &mut Plan) -> Result<Option<(Vec<u8>, Vec<u8>)>, String> {
+        const NOTHING: &str = "Tidak ada yang ditulis.";
+        let listed = self.directory.clone();
+        if listed.iter().map(|d| d.1).eq(want.iter().copied()) {
+            return Ok(None);
+        }
+        if !self.directory_writes() {
+            return Err(format!("Mengaktifkan atau menonaktifkan profil belum bisa dari aplikasi ini. {NOTHING}"));
+        }
+        let now = listed.iter().position(|d| d.0 == current);
+        if want.len() != listed.len() || now.is_none_or(|i| !want[i]) || !want.contains(&true) {
+            return Err(format!("Profil yang sedang dipakai tidak bisa dinonaktifkan. {NOTHING}"));
+        }
+        let old = self.sector_bytes(cx, &mut plan.seen, 0, size)?;
+        if !crc_ok(&old) {
+            return Err(format!("Daftar profil di mouse tidak cocok CRC-nya, tidak diubah. {NOTHING}"));
+        }
+        let mut new = old.clone();
+        for (i, (&(sector, was), &on)) in listed.iter().zip(want).enumerate() {
+            if on && !was {
+                let [0, low] = sector.to_be_bytes() else { return Err(format!("Profil {} bukan profil pengguna. {NOTHING}", i + 1)) };
+                if !crc_ok(&self.sector_bytes(cx, &mut plan.seen, low, size)?) {
+                    return Err(format!("Profil {} belum berisi data yang sah, tidak diaktifkan. {NOTHING}", i + 1));
+                }
+            }
+            if on != was {
+                new[4 * i + 2] = on as u8;
+            }
+        }
+        set_crc(&mut new);
+        Ok(Some((old, new)))
+    }
+
+    /// "Simpan permanen di mouse" with the window's edit: DPI stages, buttons and G-Shift, their macros, the profile name
+    /// and which profiles are enabled. The profile is read again (it must be what the window showed), every sector about
+    /// to change is backed up, then written macros first, directory next, profile last, each settled by reading back.
+    fn save_profile(&mut self, cx: &Ctx, d: Draft) -> Result<(), String> {
+        const NOTHING: &str = "Tidak ada yang ditulis.";
+        const CHANGED: &str = "Profil di mouse sudah berubah sejak dibaca. Periksa lagi nilainya, lalu simpan.";
+        let shown = self.raw.clone(); // kept when the read fails, so the next try compares with the same
+        self.profile = None; // the sector itself, not what was read before
+        self.no_reply = false;
+        let cur = self.read_now(cx)?;
+        let at = self.profile.as_ref().map(|p| p.0);
+        let (true, true, Some(sector)) = (self.staged, self.writable(), at) else {
+            return Err(format!("Profil mouse ini tidak bisa disimpan sekarang (Mode profil harus Onboard). {NOTHING}"));
+        };
+        let edits = d.buttons.is_some() || d.gshift.is_some() || d.name.is_some() || d.enabled.is_some();
+        if self.raw != shown || d.rev.is_some_and(|r| r != draft_rev(sector, &self.raw, &self.directory)) || (edits && d.rev.is_none()) {
+            self.publish_read(cx);
+            return Err(format!("{CHANGED} {NOTHING}"));
+        }
+        if edits && !self.stored() {
+            return Err(format!("Mouse ini tidak bisa menyimpan tombol di profilnya. {NOTHING}"));
+        }
+        let [0, low] = sector.to_be_bytes() else { return Err(format!("Profil aktif bukan profil pengguna. {NOTHING}")) };
+        if low == 0 || low >= self.sectors {
+            return Err(format!("Nomor profil aktif tidak dikenal. {NOTHING}"));
+        }
+        let old = self.raw.clone();
+        let mut bytes = old.clone();
+        let mut active = None;
+        if let Some(new) = &d.settings {
+            active = Some(self.put_stages(&mut bytes, &cur, new)?);
+        }
+        if let Some(name) = d.name.as_ref().filter(|n| n.trim() != decode_name(&old)) {
+            encode_name(&mut bytes, name)?;
+        }
+        let mut plan = if self.stored() { self.plan_buttons(cx, &mut bytes, &d)? } else { Plan::default() };
+        let directory = match &d.enabled {
+            Some(want) => self.plan_directory(cx, want, old.len(), sector, &mut plan)?,
+            None => None,
+        };
+        set_crc(&mut bytes);
+        let profile = bytes != old;
+
+        if profile || directory.is_some() || !plan.writes.is_empty() {
+            match self.read_battery(cx) {
+                Some(Battery { charging: true, .. }) => {}
+                Some(Battery { percent: Some(p), .. }) if p >= LOW_BATTERY => {}
+                Some(Battery { percent: Some(p), .. }) => {
+                    return Err(format!("Baterai {p}%: isi dulu sebelum menulis memori mouse. {NOTHING}"));
+                }
+                _ => return Err(format!("Baterai tidak terbaca, jadi memori mouse tidak ditulis. {NOTHING}")),
+            }
+            // in the order written: the macros before anything points to them, the profile last
+            let mut steps = plan.writes.clone();
+            steps.extend(directory.iter().map(|(was, image)| (0, was.clone(), image.clone())));
+            if profile {
+                steps.push((low, old.clone(), bytes.clone()));
+            }
+            let mut backups = Vec::new();
+            for (s, was, _) in &steps {
+                backups.push(self.backup_sector(*s, was)?);
+            }
+            for (k, (s, was, image)) in steps.iter().enumerate() {
+                if let Err((intact, why)) = self.put_sector(cx, *s, was, image, &backups[k]) {
+                    let why = self.roll_back(cx, &steps[..=k], intact, profile && *s == low, why);
+                    self.publish_read(cx);
+                    return Err(why);
+                }
+            }
+        }
+        self.remember_macros(&plan);
+        // the mouse keeps its slot number: move it to the chosen one, which also loads the new value
+        let index = match active {
+            Some(a) if profile || a != cur.active_stage => Some(a - 1),
+            _ => None,
+        };
+        if let Some(i) = index {
+            let moved = self.call(cx, self.feats.profiles, 0x0C, &[i]);
+            if !profile {
+                moved.map_err(|e| Self::err_text(e, "ganti stage"))?;
+            }
+        }
+        if profile || directory.is_some() || index.is_some() {
+            self.publish_read(cx);
+        }
+        Ok(())
+    }
+
+    fn remember_macros(&self, plan: &Plan) {
+        let Some(dir) = CONFIG_DIR.get().filter(|_| !plan.used.is_empty()) else { return };
+        let mut map = macro_map();
+        for &(slot, mode, sector, crc) in &plan.used {
+            map.insert(sector, (slot, mode, crc));
+        }
+        // lost: the button only shows as an unnamed macro
+        let _ = std::fs::create_dir_all(dir);
+        let _ = serde_json::to_string(&map).map(|t| std::fs::write(dir.join(MACRO_FILE), t));
+    }
+
+    /// The stage values, count, default and shift stage of `new` into `bytes`; returns the stage to run (1-based).
+    fn put_stages(&self, bytes: &mut [u8], cur: &Settings, new: &Settings) -> Result<u8, String> {
+        const NOTHING: &str = "Tidak ada yang ditulis.";
+        let other = new.rate_idx != KEEP && new.rate_idx != cur.rate_idx
+            || new.scroll_reversed != cur.scroll_reversed
+            || new.extras.iter().any(|(k, v)| ![X_DEFAULT, X_SHIFT].contains(&k.as_str()) && cur.extras.get(k).is_some_and(|c| c != v));
+        if other {
+            return Err(format!("Terapkan dulu perubahan selain stage DPI, lalu Simpan permanen. {NOTHING}"));
+        }
+        let n = new.dpi_count as usize;
+        if !(1..=STAGE_SLOTS).contains(&n) {
+            return Err(format!("jumlah stage DPI harus 1..{STAGE_SLOTS}. {NOTHING}"));
+        }
+        for (i, &d) in new.dpi[..n].iter().enumerate() {
+            let stored = i < cur.dpi_count as usize && d == cur.dpi[i];
+            if d == 0 || !(stored || dpi_ok(&self.dpi_ranges, d)) {
+                return Err(format!("DPI {d} tidak didukung mouse ini. {NOTHING}"));
+            }
+        }
+        let mark = |key: &str, what: &str| -> Result<(u16, u16), String> {
+            let was = cur.extras.get(key).copied().unwrap_or(1);
+            match new.extras.get(key).copied().unwrap_or(was) {
+                v if (1..=n as u16).contains(&v) => Ok((v, was)),
+                v if v == was => Ok((n as u16, was)), // the stage it named was removed
+                _ => Err(format!("{what} harus stage 1..{n}. {NOTHING}")),
+            }
+        };
+        let (default, default_was) = mark(X_DEFAULT, "Stage bawaan")?;
+        let (shift, shift_was) = mark(X_SHIFT, "Stage shift")?;
+        if new.dpi_count != cur.dpi_count || new.dpi[..n] != cur.dpi[..n] || default != default_was || shift != shift_was {
+            // format 4: default index, shift index, then five u16 LE slots; 0 = unused (as G HUB and OpenMouse)
+            bytes[1] = default as u8 - 1;
+            bytes[2] = shift as u8 - 1;
+            for i in 0..STAGE_SLOTS {
+                let v = if i < n { new.dpi[i] } else { 0 };
+                bytes[3 + 2 * i..5 + 2 * i].copy_from_slice(&v.to_le_bytes());
+            }
+        }
+        Ok(new.active_stage.clamp(1, n as u8))
+    }
+
     fn read_dpi(&mut self, cx: &Ctx) -> Option<(u16, u8)> {
         let fi = self.feats.dpi;
         if fi == 0 {
@@ -1360,7 +2247,8 @@ impl Logitech {
     }
 
     fn conn_type(&self) -> u8 {
-        if self.receiver.is_some() { 1 } else { 0 }
+        // Bluetooth is neither of the two documented values: asked as before it had a name of its own
+        if self.receiver.is_some_and(|r| r != MODE_BLUETOOTH) { 1 } else { 0 }
     }
 
     /// Current rate index (0 = unknown) and the supported ones.
@@ -1492,8 +2380,55 @@ impl Logitech {
         (p[..2] == cid.to_be_bytes()).then(|| p[..6].to_vec())
     }
 
+    /// Buttons, G-Shift, name and macros come from the stored profile and go back only with the permanent save.
+    fn stored(&self) -> bool {
+        self.staged && self.writable() && self.feats.keys == 0 && !self.raw.is_empty()
+    }
+
+    /// The profile's button records as window codes. A record pointing to a macro this app wrote is named by its slot,
+    /// after the macro sector's checksum is seen to be the written one.
+    fn profile_buttons(&mut self, cx: &Ctx) -> ([Button; 8], [Button; 8]) {
+        let rev = revision(&self.raw);
+        if let Some((_, main, gshift)) = self.shown.filter(|s| s.0 == rev) {
+            return (main, gshift);
+        }
+        let (map, mut complete) = (macro_map(), true);
+        let mut layers = [[[0; 4]; 8]; 2];
+        for (layer, at) in LAYERS.into_iter().enumerate() {
+            for i in 0..BUTTONS {
+                let r = record(&self.raw, at, i);
+                let mut code = to_code(r);
+                let ours = macro_ref(r).filter(|_| r[2..] == [0, 0] && self.macro_format == MACRO_FORMAT);
+                if let Some((sector, &(slot, mode, crc))) = ours.and_then(|s| map.get(&s).map(|m| (s, m))) {
+                    match self.read_memory(cx, sector, self.raw.len()) {
+                        Ok(Some(b)) if crc_ok(&b) && revision(&b) == crc => code = [0x70, slot, 1, mode],
+                        Ok(Some(_)) => {}
+                        _ => complete = false,
+                    }
+                }
+                layers[layer][i] = code;
+            }
+        }
+        if complete {
+            self.shown = Some((rev, layers[0], layers[1]));
+        }
+        (layers[0], layers[1])
+    }
+
     /// The mouse's buttons as window codes; what cannot be read is "?" and stays as it is.
     fn read_buttons(&mut self, cx: &Ctx) -> [Button; 8] {
+        if self.stored() {
+            let (main, gshift) = self.profile_buttons(cx);
+            let enabled = self.directory.iter().map(|d| d.1).collect();
+            let sector = self.profile.as_ref().map_or(0, |p| p.0);
+            let stored = Stored { rev: draft_rev(sector, &self.raw, &self.directory), name: decode_name(&self.raw), enabled, gshift };
+            let at = self.profile.as_ref().and_then(|(s, _)| self.directory.iter().position(|d| d.0 == *s));
+            cx.update(|s| (s.stored, s.profile) = (Some(stored), at.map(|i| i as u8 + 1)));
+            return main;
+        }
+        if cx.state().stored.is_some() {
+            cx.update(|s| (s.stored, s.profile) = (None, None));
+        }
         let mut out = DEFAULT_BUTTONS;
         for (slot, cid) in KEYS {
             if self.caps().onboard.remappable.contains(&slot) {
@@ -1501,6 +2436,17 @@ impl Logitech {
             }
         }
         out
+    }
+
+    /// After a settings read: `stored`, `profile` and the buttons follow when the mouse left or entered onboard mode, or
+    /// its profile is another one than State shows.
+    fn follow_profile(&mut self, cx: &Ctx) {
+        let sector = self.profile.as_ref().map_or(0, |p| p.0);
+        let rev = self.stored().then(|| draft_rev(sector, &self.raw, &self.directory));
+        if rev != cx.state().stored.map(|s| s.rev) {
+            let buttons = self.read_buttons(cx);
+            cx.update_event(|s| s.buttons = Some(buttons), Event::Reread);
+        }
     }
 
     /// Keeps what the buttons did before this app's first change to them (one file per different state).
@@ -1518,7 +2464,7 @@ impl Logitech {
             }
         }
         let keys = serde_json::Value::from(keys);
-        let model = serde_json::Value::from(cx.state().firmware.map(|f| f.model).unwrap_or_default());
+        let model = serde_json::Value::from(self.model.clone().unwrap_or_default());
         let same = |p: std::path::PathBuf| {
             let old = std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
             old.is_some_and(|o| o["keys"] == keys && o["model"] == model)
@@ -1672,11 +2618,20 @@ impl Logitech {
         self.rates = rates;
         // `Settings` cannot say "unknown": a direction that was not read is taken out of the caps until it is
         self.staged = stages.is_some();
-        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, ..can }));
+        let save = self.staged && self.writable();
+        let profiles = if save { self.directory.len() as u8 } else { 0 };
+        let macros = save && self.macro_format == MACRO_FORMAT;
+        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, save, profiles, macros, ..can }));
         self.publish_caps(cx);
         self.scroll = wheel.map_or(self.scroll, |w| w[0] & WHEEL_INVERT != 0);
         let scroll_reversed = self.scroll;
         let (list, at) = stages.unwrap_or((vec![dpi], 0));
+        let mut extras = extras;
+        if save {
+            let (default, shift) = self.stage_marks();
+            extras.insert(X_DEFAULT.into(), default);
+            extras.insert(X_SHIFT.into(), shift);
+        }
         let mut d = [0u16; crate::protocol::STAGES];
         d[..list.len()].copy_from_slice(&list);
         Some(Settings { rate_idx, dpi_count: list.len() as u8, active_stage: at + 1, dpi: d, scroll_reversed, debounce_ms: 0, extras })
@@ -1809,8 +2764,13 @@ impl Logitech {
         // switching to "Dari PC" with one DPI in the same change (a preset): it is written there, after the switch
         let to_host = new.extras.get(X_PROFILE) == Some(&(MODE_HOST as u16)) && new.dpi_count == 1;
         if self.staged && !to_host {
-            if new.dpi_count != cur.dpi_count || new.dpi != cur.dpi {
-                return Err("Nilai stage tersimpan di profil mouse dan belum bisa diubah dari Wispmouse (pilih Mode profil \"Dari PC\" untuk mengatur DPI).".into());
+            let marks = [X_DEFAULT, X_SHIFT].iter().any(|&k| new.extras.get(k).is_some_and(|v| Some(v) != cur.extras.get(k)));
+            if new.dpi_count != cur.dpi_count || new.dpi != cur.dpi || marks {
+                return Err(if self.writable() {
+                    "Stage DPI disimpan di memori mouse: pakai tombol \"Simpan permanen di mouse\". Tidak ada yang ditulis.".into()
+                } else {
+                    "Nilai stage tersimpan di profil mouse dan belum bisa diubah dari Wispmouse (pilih Mode profil \"Dari PC\" untuk mengatur DPI).".into()
+                });
             }
             if !(1..=cur.dpi_count).contains(&new.active_stage) {
                 return Err(format!("stage aktif harus 1..{}", cur.dpi_count));
@@ -1919,6 +2879,10 @@ impl Logitech {
         }
         let name = self.read_name(cx);
         out.push(format!("Model: {}", name.as_deref().unwrap_or("tidak terbaca")));
+        self.read_ids(cx);
+        let ids: Vec<String> = self.ids.iter().flatten().map(|id| format!("{id:04X}")).collect();
+        let ids = if ids.is_empty() { "tidak terbaca".into() } else { ids.join(" ") };
+        out.push(format!("Id model: {ids}, tampil sebagai: {}", self.shown_model(name.as_deref().unwrap_or("?"))));
         let ft = self.feats;
         let batteries: [(u8, u16, u8, fn(&[u8]) -> Battery); 4] = [
             (ft.battery, F_BATTERY, 0, parse_battery),
@@ -2026,6 +2990,45 @@ impl Driver for Logitech {
         !self.unknown
     }
 
+    /// Nothing is written: macros reach the mouse with the permanent save, together with the button that plays them.
+    fn upload_macro(&mut self, _cx: &Ctx, _slots: &[Option<crate::prefs::Macro>], _keep: &[u8]) -> Result<(), String> {
+        if self.caps().onboard.buttons_on_save { Ok(()) } else { Err("Mouse ini belum mendukung macro.".into()) }
+    }
+
+    /// setCurrentProfile (volatile) on an enabled profile.
+    fn set_profile(&mut self, cx: &Ctx, n: u8) -> Result<(), String> {
+        self.no_reply = false;
+        self.profile = None;
+        self.read_now(cx)?;
+        if !self.stored() {
+            return Err("Mouse ini tidak punya profil onboard.".into());
+        }
+        let Some(&(sector, on)) = self.directory.get((n as usize).wrapping_sub(1)) else {
+            return Err(format!("profil {n} tidak ada"));
+        };
+        if !on {
+            return Err(format!("Profil {n} nonaktif di mouse, jadi tidak bisa dipilih."));
+        }
+        if self.profile.as_ref().is_some_and(|p| p.0 != sector) {
+            let [0, low] = sector.to_be_bytes() else { return Err(format!("profil {n} bukan profil pengguna")) };
+            self.feats.choose = Some(low);
+            let r = self.call(cx, self.feats.profiles, 3, &[0, low]);
+            self.feats.choose = None;
+            r.map_err(|e| Self::err_text(e, "ganti profil"))?;
+        }
+        self.publish_read(cx);
+        Ok(())
+    }
+
+    /// Without an edit there is nothing to store: the stages are already in the profile.
+    fn save_to_mouse(&mut self, _cx: &Ctx) -> Result<(), String> {
+        if self.writable() { Ok(()) } else { Err("Mouse ini tidak punya simpan permanen.".into()) }
+    }
+
+    fn save_draft(&mut self, cx: &Ctx, draft: Draft) -> Result<(), String> {
+        self.save_profile(cx, draft)
+    }
+
     fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
         self.is_open().then(|| self.report(cx))
     }
@@ -2073,6 +3076,9 @@ impl Driver for Logitech {
             (self.scroll, self.fresh) = (false, None);
             (self.profile, self.staged, self.dpi_event, self.stage_note) = (None, false, false, None);
             self.stages_off = false;
+            (self.raw, self.format, self.sectors, self.model) = (Vec::new(), 0, 0, None);
+            self.ids = None;
+            (self.directory, self.count, self.macro_format, self.shown) = (Vec::new(), 0, 0, None);
             self.unknown = f.family;
             for ix in indexes(f.receiver.is_some(), f.family, f.pid) {
                 self.ix = ix;
@@ -2084,8 +3090,8 @@ impl Driver for Logitech {
                 if proto.is_some_and(|p| p >= 2) && self.probe(cx) && (!needs_dpi || self.feats.dpi != 0 || self.feats.dpi_old != 0) {
                     self.quiet_until = None;
                     self.miss = None;
-                    if f.family && ix != WIRED_IX {
-                        self.receiver = Some("Receiver");
+                    if f.family {
+                        self.receiver = family_link(f.pid, ix);
                     }
                     let mode = self.receiver.unwrap_or(MODE_CABLE);
                     let cable = self.receiver.is_none();
@@ -2149,6 +3155,10 @@ impl Driver for Logitech {
         let woke = self.slept && cx.state().settings.is_some();
         let ((name, bat, set, buttons), asleep) = self.full(|d| {
             let name = d.read_name(cx);
+            if name.is_some() {
+                d.model.clone_from(&name);
+            }
+            d.read_ids(cx);
             let bat = d.read_battery(cx);
             let set = d.read_settings(cx);
             // without remapping this is the stock layout, as for every other mouse like that
@@ -2165,9 +3175,10 @@ impl Driver for Logitech {
         let ok = set.is_some();
         let has_dpi = self.feats.dpi != 0 || self.feats.dpi_old != 0;
         let stage_note = self.stage_note.clone().filter(|_| ok);
+        let name = name.map(|own| (self.shown_model(&own), own));
         let show = |s: &mut crate::device::State| {
-            if let Some(n) = name {
-                s.firmware = Some(Firmware { name: n.clone(), receiver, mouse: String::new(), model: n, max_dpi });
+            if let Some((model, name)) = name {
+                s.firmware = Some(Firmware { name, receiver, mouse: String::new(), model, max_dpi });
             }
             if bat.is_some() {
                 s.battery = bat;
@@ -2263,6 +3274,7 @@ impl Driver for Logitech {
             let s = now.clone();
             cx.update_event(|st| st.settings = Some(s), Event::Reread);
         }
+        self.follow_profile(cx);
         self.fresh = Some((Instant::now(), now.clone()));
         Ok(Some(now))
     }
@@ -2307,6 +3319,9 @@ impl Driver for Logitech {
                 }
             }
         }
+        if after.is_some() {
+            self.follow_profile(cx);
+        }
         let r = match &after {
             Some(a) => self.check_written(cx, wrote, &new, &cur, a, &want),
             None => wrote.and(Err("read-back gagal".into())),
@@ -2344,6 +3359,14 @@ impl Driver for Logitech {
         if !self.caps().buttons {
             return Err("Mouse ini belum mendukung atur tombol.".into());
         }
+        if self.caps().onboard.buttons_on_save {
+            // Terapkan, presets and app rules never write flash
+            return if new == self.read_buttons(cx) {
+                Ok(())
+            } else {
+                Err("Tombol disimpan di memori mouse: pakai tombol \"Simpan permanen di mouse\". Tidak ada yang ditulis.".into())
+            };
+        }
         let cur = self.read_buttons(cx);
         if self.no_reply {
             return Err(format!("baca tombol: {ASLEEP_MSG}; tidak ada yang ditulis"));
@@ -2368,6 +3391,22 @@ impl Driver for Logitech {
         cx.update(|s| s.buttons = Some(after));
         r
     }
+}
+
+/// What one save will write besides the profile: macro sectors (sector, as read, to write), the macros the buttons
+/// will play (slot, mode, sector, checksum), and what was read on the way.
+#[derive(Default)]
+struct Plan {
+    writes: Vec<(u8, Vec<u8>, Vec<u8>)>,
+    used: Vec<(u8, u8, u8, u16)>,
+    referenced: Option<Vec<u8>>,
+    seen: BTreeMap<u8, Vec<u8>>,
+}
+
+/// Caps of a Superlight in onboard mode (stages, buttons, macros and profiles stored on the mouse), for the UI preview.
+#[cfg(test)]
+pub fn superlight_caps() -> &'static Caps {
+    tests::superlight_state()
 }
 
 #[cfg(test)]
@@ -2696,7 +3735,7 @@ mod tests {
 
     const MX: Feats = Feats {
         name: 2, battery: 3, dpi: 4, rate: 0, rate_ext: 5, dpi_old: 0, dpi_old_version: 0, battery_unified: 0, keys: 6, smart: 7,
-        smart_force: 8, wheel: 9, snap: 10, profiles: 11, haptic: 12, volt: 0, adc: 0,
+        smart_force: 8, wheel: 9, snap: 10, profiles: 11, haptic: 12, volt: 0, adc: 0, info: 0, write: None, directory: false, choose: None,
     };
 
     /// Frames of the Options+ agent for the features added from it (addresses in docs/logitech-protocol.md).
@@ -2814,7 +3853,7 @@ mod tests {
     #[test]
     fn caps_follow_the_mouse() {
         assert!(std::ptr::eq(caps_for(Can::default()), &CAPS));
-        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false };
+        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false, save: true, profiles: 5, macros: true };
         let c = caps_for(can);
         assert!(std::ptr::eq(c, caps_for(can)), "built once");
         assert_eq!((c.id, c.scroll_reverse, c.buttons, c.verified, c.macros), ("logitech", true, true, false, false));
@@ -2858,10 +3897,30 @@ mod tests {
         format: u8,
         stage: u8,
         volt: [u8; 3],
+        /// profile memory being written: (sector, length, bytes so far)
+        writing: Option<(u8, usize, Vec<u8>)>,
+        /// this many writes are stored with one byte wrong
+        bad_writes: u8,
+        /// spoil the write after this many good ones (once)
+        bad_after: Option<u8>,
+        /// getInfo byte 2
+        macro_format: u8,
+        /// stop answering at the end of the write after this many good ones
+        gone_after: Option<u8>,
+        /// (0x8100 function, n): that call takes effect but is not answered, and neither are the next n requests (once)
+        doze: Option<(u8, usize)>,
+        deaf: usize,
+        /// sectors besides the profile 1 in `sector` (0 = the directory), and the profile that runs
+        mem: BTreeMap<u8, Vec<u8>>,
+        current: u8,
         /// answers left before it falls asleep
         left: usize,
         asked: usize,
         writes: Vec<String>,
+        /// 0x0003 getDeviceInfo, at feature index 15
+        info: Vec<u8>,
+        /// what it calls itself (empty = that is not answered)
+        name: &'static str,
     }
 
     /// A real PRO X SUPERLIGHT (C094) profile, format 4: one 800 DPI stage (OpenMouse issue #159).
@@ -3047,6 +4106,839 @@ mod tests {
         assert!(!lg.stages_off);
     }
 
+    /// Sector 1 of a friend's PRO X SUPERLIGHT, from the 1.0.6 report: 400 800 1600 3200 6400, default the second, shift
+    /// the first. The masked name bytes are FF here, so the checksum is made again.
+    fn friend_sector() -> Vec<u8> {
+        let mut s = vec![0xFF; 255];
+        for (at, row) in [
+            (0x00, "01 01 00 90 01 20 03 40 06 80 0C 00 19 FF FF FF"),
+            (0x10, "FF 00"),
+            (0x20, "80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08"),
+            (0x30, "80 01 00 10"),
+        ] {
+            let row = hex(row);
+            s[at..at + row.len()].copy_from_slice(&row);
+        }
+        set_crc(&mut s);
+        s
+    }
+
+    fn superlight(sector: Vec<u8>) -> (Logitech, Ctx) {
+        // the Superlight has no button remapping (0x1B04), SmartShift, wheel or haptics
+        let feats = Feats { battery: 0, volt: 13, keys: 0, ..MX };
+        let mut lg = Logitech { ix: 1, pid: 0xC547, receiver: Some("Lightspeed"), feats, model: Some("PRO X Wireless".into()), fake: Some(Fake::new()), ..Default::default() };
+        let f = lg.fake.as_mut().unwrap();
+        (f.mode, f.sector, f.stage) = (MODE_ONBOARD, sector, 1);
+        let c = cx();
+        lg.read_all(&c);
+        (lg, c)
+    }
+
+    pub(super) fn superlight_state() -> &'static Caps {
+        superlight(friend_sector()).0.caps()
+    }
+
+    #[test]
+    fn superlight_caps_for_the_preview() {
+        let caps = superlight_caps();
+        let o = &caps.onboard;
+        assert!(o.stages_on_save && o.buttons_on_save && o.save_permanent && caps.macros && !caps.verified);
+        assert_eq!((o.profiles, caps.models[0]), (5, "PRO X Superlight"));
+    }
+
+    /// getDeviceInfo payload: entity count, unit id (made up), transports, model id.
+    fn device_info(transports: u8, model: &str) -> Vec<u8> {
+        let ids = (0..12).step_by(2).map(|i| u8::from_str_radix(&model[i..i + 2], 16).unwrap());
+        [3, 0xDE, 0xAD, 0xBE, 0xEF, 0, transports].into_iter().chain(ids).chain([0; 3]).collect()
+    }
+
+    /// Transports, model id and own name as printed by real mice (Solaar's device dumps and issue reports).
+    #[test]
+    fn real_mice_get_their_model_name() {
+        for (transports, model, own, want) in [
+            (0x0C, "4093C0940000", "PRO X Wireless", "PRO X Superlight"),
+            (0x0C, "40A9C09B0000", "PRO X 2", "PRO X Superlight 2"),
+            (0x0C, "40A9C09B0000", "PRO X SUPERLIGHT 2 SE", "PRO X Superlight 2 SE"),
+            (0x0C, "40B8C0A00000", "PRO X 2 DEX", "PRO X Superlight 2 DEX"),
+            (0x0C, "40BDC0A80000", "PRO X2 SUPERSTRIKE", "PRO X 2 Superstrike"),
+            (0x0C, "4079C0880000", "G Pro Wireless Gaming Mouse", "G PRO Wireless"),
+            (0x04, "407400000000", "G304 Lightspeed Wireless Gaming Mouse", "G304 Lightspeed"),
+            (0x04, "407400000000", "G305 Lightspeed Wireless Gaming Mouse", "G305 Lightspeed"),
+            (0x06, "B03C40B10000", "G309 LIGHTSPEED", "G309 Lightspeed"),
+            (0x08, "C08B00000000", "G502 HERO Gaming Mouse", "G502 Hero"),
+            (0x0E, "B020407BC08A", "MX Vertical Advanced Ergonomic Mouse", "MX Vertical"),
+            (0x06, "B02340820000", "Wireless Mouse MX Master 3", "MX Master 3"),
+            (0x02, "B03400000000", "MX Master 3S", "MX Master 3S"),
+            (0x04, "405500000000", "Wireless Mouse", "M185 / M235 / M310"),
+        ] {
+            let ids = parse_product_ids(&device_info(transports, model));
+            assert_eq!(ids.len(), transports.count_ones() as usize, "{own}");
+            assert_eq!(model_name(&ids, None, own), want);
+        }
+    }
+
+    #[test]
+    fn a_name_is_never_guessed() {
+        assert_eq!(model_name(&[], Some(0xC094), "PRO X Wireless"), "PRO X Superlight");
+        assert_eq!(model_name(&[], None, "PRO X Wireless"), "PRO X Superlight");
+        // the same own name on a product not in the table is another mouse
+        assert_eq!(model_name(&[0x40FE], None, "PRO X Wireless"), "PRO X Wireless");
+        assert_eq!(model_name(&[0x40FE, 0xC0FE], None, "Mouse Baru"), "Mouse Baru");
+        assert_eq!(model_name(&[], Some(0xC0FE), "Mouse Baru"), "Mouse Baru");
+        // a variant's name counts only on the ids it shares
+        assert_eq!(model_name(&[0x4082], None, "MX Master 3S For Mac"), "MX Master 3");
+        assert!(parse_product_ids(&[0; 16]).is_empty());
+        assert!(parse_product_ids(&[1, 2, 3]).is_empty());
+    }
+
+    #[test]
+    fn model_table_is_consistent() {
+        let mut ids: Vec<u16> = MODELS.iter().flat_map(|m| m.2).copied().collect();
+        let (all, names) = (ids.len(), MODEL_NAMES.iter().collect::<std::collections::BTreeSet<_>>());
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!((ids.len(), names.len()), (all, MODEL_NAMES.len()), "an id or a name is there twice");
+        assert_eq!(MODEL_NAMES.len(), 1 + MODELS.iter().filter(|m| m.1).count());
+        assert!(VARIANTS.iter().all(|v| MODELS.iter().any(|m| m.0 == v.1)));
+        // every cable PID this driver opens has a name
+        assert!(WIRED.iter().all(|p| ids.binary_search(p).is_ok()));
+    }
+
+    #[test]
+    fn only_the_product_ids_are_asked_of_device_info() {
+        let ft = Feats { info: 15, ..MX };
+        assert!(allowed(&req(false, 1, 0, 0, SWID, &F_INFO.to_be_bytes()), &ft));
+        for func in 0..16 {
+            assert_eq!(allowed(&req(false, 1, 15, func, SWID, &[]), &ft), func == 0, "{func}");
+        }
+        assert!(!allowed(&req(false, 1, 15, 0, SWID, &[1]), &ft) && !allowed(&req(false, 1, 15, 0, SWID, &[]), &MX));
+    }
+
+    #[test]
+    fn shown_name_does_not_open_the_profile_memory() {
+        let (mut lg, c) = superlight(friend_sector());
+        assert_eq!(c.state().firmware.map(|f| f.model), None, "this fake has no name to read");
+        lg.feats.info = 15;
+        lg.fake.as_mut().unwrap().info = device_info(0x0C, "4093C0940000");
+        // ids say Superlight, the mouse's own name does not: shown so, never written
+        lg.model = Some("Lain".into());
+        lg.read_all(&c);
+        assert_eq!((lg.shown_model("Lain"), lg.writable()), ("PRO X Superlight".into(), false));
+        lg.model = Some("PRO X Wireless".into());
+        assert!(lg.writable());
+        // read once per connection; a mouse that refuses still shows its own name
+        lg.fake.as_mut().unwrap().refuse = Some((15, 0));
+        lg.read_ids(&c);
+        assert_eq!(lg.ids.as_deref(), Some(&[0x4093, 0xC094][..]));
+        lg.ids = None;
+        lg.read_all(&c);
+        assert_eq!((lg.ids.is_none(), lg.shown_model("Lain")), (true, "Lain".into()));
+        assert!(c.state().responding && writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn the_window_gets_the_shown_name_and_the_driver_keeps_the_own_one() {
+        let (mut lg, c) = superlight(friend_sector());
+        for (info, feature) in [(device_info(0x0C, "4093C0940000"), 15), (vec![], 0)] {
+            (lg.feats.info, lg.ids) = (feature, None);
+            (lg.fake.as_mut().unwrap().info, lg.fake.as_mut().unwrap().name) = (info, "PRO X Wireless");
+            lg.read_all(&c);
+            let f = c.state().firmware.unwrap();
+            assert_eq!((f.model.as_str(), f.name.as_str()), ("PRO X Superlight", "PRO X Wireless"));
+            assert_eq!((lg.model.as_deref(), lg.writable()), (Some("PRO X Wireless"), true));
+        }
+        // a name longer than one reply, on a product not in the table
+        lg.feats.info = 15;
+        (lg.fake.as_mut().unwrap().info, lg.fake.as_mut().unwrap().name) = (device_info(0x04, "40FE00000000"), "Mouse Baru Yang Panjang");
+        lg.ids = None;
+        lg.read_all(&c);
+        assert_eq!(c.state().firmware.unwrap().model, "Mouse Baru Yang Panjang");
+        assert!(!lg.writable() && writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn report_shows_product_ids_without_the_unit_id() {
+        let (mut lg, c) = superlight(friend_sector());
+        lg.feats.info = 15;
+        lg.fake.as_mut().unwrap().info = device_info(0x0C, "4093C0940000");
+        let text = lg.report(&c);
+        assert!(text.contains("Id model: 4093 C094, tampil sebagai: PRO X Superlight"), "{text}");
+        assert!(!text.replace(' ', "").to_uppercase().contains("DEADBEEF"), "{text}");
+    }
+
+    #[test]
+    fn bluetooth_is_not_a_charging_cable() {
+        assert_eq!(family_link(0xB034, WIRED_IX), Some(MODE_BLUETOOTH));
+        assert_eq!((family_link(0xC09F, WIRED_IX), family_link(0xC5FF, 1)), (None, Some("Receiver")));
+        let mut lg = Logitech { pid: 0xB034, receiver: Some(MODE_BLUETOOTH), unknown: true, ..Default::default() };
+        assert_eq!((lg.shown_model("x").as_str(), lg.conn_type(), lg.writable()), ("MX Master 3S", 0, false));
+        // behind a receiver the PID is the receiver's
+        (lg.pid, lg.receiver) = (0x40BD, Some("Lightspeed"));
+        assert_eq!(lg.shown_model("x"), "x");
+    }
+
+    fn draft(c: &Ctx, dpi: &[u16], default: u16, shift: u16) -> Settings {
+        let mut s = c.state().settings.unwrap();
+        (s.dpi, s.dpi_count) = ([0; crate::protocol::STAGES], dpi.len() as u8);
+        s.dpi[..dpi.len()].copy_from_slice(dpi);
+        s.active_stage = s.active_stage.min(s.dpi_count);
+        s.extras.insert(X_DEFAULT.into(), default);
+        s.extras.insert(X_SHIFT.into(), shift);
+        s
+    }
+
+    fn stages(settings: Settings) -> Draft {
+        Draft { settings: Some(settings), ..Default::default() }
+    }
+
+    fn profile_backups() -> Vec<serde_json::Value> {
+        let dir = std::fs::read_dir(CONFIG_DIR.get().unwrap().join("mouse-backup"));
+        let files = dir.into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("logitech-profil-"));
+        files.map(|e| serde_json::from_str(&std::fs::read_to_string(e.path()).unwrap()).unwrap()).collect()
+    }
+
+    fn flash_writes(lg: &mut Logitech) -> usize {
+        writes(lg).iter().filter(|w| ["0B 6A", "0B 7A", "0B 8A"].iter().any(|f| w.starts_with(f))).count()
+    }
+
+    #[test]
+    fn friend_profile_is_shown_with_default_and_shift() {
+        let (_, c) = superlight(friend_sector());
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.active_stage, &s.dpi[..5]), (5, 2, &[400, 800, 1600, 3200, 6400][..]));
+        assert_eq!((s.extras[X_DEFAULT], s.extras[X_SHIFT]), (2, 1));
+        let caps = c.state().caps.unwrap();
+        assert!(caps.onboard.save_permanent && caps.onboard.stages_on_save && caps.onboard.dpi_readonly);
+        assert!(caps.extras.iter().any(|x| x.key == X_DEFAULT));
+    }
+
+    #[test]
+    fn stages_on_save_comes_with_the_button_and_the_lock() {
+        let (_, c) = superlight(friend_sector());
+        let superlight = c.state().caps.unwrap();
+        assert!(superlight.onboard.stages_on_save);
+        for caps in crate::driver::caps_all().into_iter().chain([&superlight]) {
+            let o = &caps.onboard;
+            assert!(!o.stages_on_save || o.save_permanent && o.dpi_readonly, "{}", caps.id);
+        }
+    }
+
+    #[test]
+    fn stages_are_stored_by_the_permanent_button_only() {
+        let (mut lg, c) = superlight(friend_sector());
+        let edit_to = draft(&c, &[450, 900, 1600], 3, 2);
+        // Terapkan never writes profile memory
+        assert!(lg.apply_settings(&c, edit_to.clone()).unwrap_err().contains("Simpan permanen"));
+        assert!(writes(&mut lg).is_empty());
+
+        lg.save_draft(&c, stages(edit_to)).unwrap();
+        let sent = writes(&mut lg);
+        assert_eq!(sent.first().unwrap(), "0B 6A 00 01 00 00 00 FF");
+        assert_eq!(sent.len(), 1 + 16 + 1 + 1, "{sent:?}");
+        assert_eq!(&sent[sent.len() - 2..], ["0B 8A", "0B CA 01"]);
+        // only the default, the shift, the five slots and the checksum differ
+        let (old, new) = (friend_sector(), lg.fake.as_ref().unwrap().sector.clone());
+        assert!(crc_ok(&new));
+        let differs: Vec<usize> = (0..255).filter(|&i| old[i] != new[i]).collect();
+        assert!(differs.iter().all(|&i| (1..13).contains(&i) || i >= 253), "{differs:?}");
+        assert_eq!(new[..13], hex("01 02 01 C2 01 84 03 40 06 00 00 00 00")[..]);
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, &s.dpi[..3], s.extras[X_DEFAULT], s.extras[X_SHIFT]), (3, &[450, 900, 1600][..], 3, 2));
+        // the backup holds what was there
+        let hexed: String = old.iter().map(|b| format!("{b:02X}")).collect();
+        assert_eq!(profile_backups().len(), 1);
+        assert_eq!(profile_backups()[0]["bytes"], hexed.as_str());
+
+        // back to five; a removed default or shift stage falls on the last one
+        lg.save_draft(&c, stages(draft(&c, &[400, 800, 1600, 3200, 6400], 3, 2))).unwrap();
+        lg.save_draft(&c, stages(draft(&c, &[400, 800], 3, 2))).unwrap();
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.extras[X_DEFAULT], s.extras[X_SHIFT]), (2, 2, 2));
+        // only the active stage: no flash
+        writes(&mut lg);
+        let mut n = c.state().settings.unwrap();
+        n.active_stage = 1;
+        lg.save_draft(&c, stages(n)).unwrap();
+        assert_eq!(writes(&mut lg), ["0B CA 00"]);
+        lg.save_to_mouse(&c).unwrap();
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn stage_save_refuses_before_writing() {
+        // not the Superlight, another format, an unlisted mouse: nothing offered, nothing written
+        for case in 0..3 {
+            let (mut lg, c) = superlight(friend_sector());
+            match case {
+                0 => lg.model = Some("G502 X".into()),
+                1 => lg.fake.as_mut().unwrap().format = 2,
+                _ => lg.unknown = true,
+            }
+            lg.read_all(&c);
+            assert!(!c.state().caps.unwrap().onboard.save_permanent, "{case}");
+            assert!(lg.save_draft(&c, stages(c.state().settings.unwrap())).is_err(), "{case}");
+            assert_eq!(flash_writes(&mut lg), 0, "{case}");
+        }
+        // bad values, a default past the list, other edits mixed in
+        let (mut lg, c) = superlight(friend_sector());
+        for bad in [draft(&c, &[50, 800], 1, 1), draft(&c, &[400, 30000], 1, 1), draft(&c, &[400, 800], 5, 1), draft(&c, &[], 1, 1)] {
+            assert!(lg.save_draft(&c, stages(bad)).unwrap_err().contains("Tidak ada yang ditulis"));
+        }
+        let mut mixed = draft(&c, &[450, 800], 1, 1);
+        mixed.rate_idx = 2;
+        assert!(lg.save_draft(&c, stages(mixed)).unwrap_err().contains("Terapkan dulu"));
+        // the profile changed since it was shown
+        let change = draft(&c, &[450, 800], 1, 1);
+        (lg.fake.as_mut().unwrap().sector, lg.fake.as_mut().unwrap().stage) = (c094_sector(), 0);
+        assert!(lg.save_draft(&c, stages(change)).unwrap_err().contains("sudah berubah"));
+        assert_eq!(c.state().settings.unwrap().dpi_count, 1, "State shows what is there now");
+        // asleep: nothing written, and the next try is not taken for a changed profile
+        let (mut lg, c) = superlight(friend_sector());
+        let change = draft(&c, &[450, 800], 1, 1);
+        lg.fake.as_mut().unwrap().asleep = true;
+        assert!(lg.save_draft(&c, stages(change.clone())).is_err());
+        assert_eq!(flash_writes(&mut lg), 0);
+        lg.fake.as_mut().unwrap().asleep = false;
+        lg.save_draft(&c, stages(change)).unwrap();
+        // a battery that cannot be read is not taken for a full one
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().mute = Some((13, 0));
+        assert!(lg.save_draft(&c, stages(draft(&c, &[450, 800], 1, 1))).unwrap_err().contains("tidak terbaca"));
+        assert_eq!(flash_writes(&mut lg), 0);
+        // low battery
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().volt = [0x0E, 0x4D, 0]; // 3661 mV
+        assert!(lg.save_draft(&c, stages(draft(&c, &[450, 800], 1, 1))).unwrap_err().contains("Baterai"));
+        assert_eq!(flash_writes(&mut lg), 0);
+        assert_eq!(profile_backups().len(), 1, "only the one save that went through");
+    }
+
+    #[test]
+    fn failed_stage_write_is_put_back() {
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().bad_writes = 1;
+        let why = lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap_err();
+        assert!(why.contains("sudah dipulihkan"), "{why}");
+        assert_eq!(lg.fake.as_ref().unwrap().sector, friend_sector());
+        assert_eq!(c.state().settings.unwrap().dpi_count, 5);
+        assert_eq!(lg.feats.write, None);
+
+        lg.fake.as_mut().unwrap().bad_writes = 2;
+        let why = lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap_err();
+        assert!(why.contains("TIDAK terkonfirmasi") && why.contains("logitech-profil-"), "{why}");
+
+        // the mouse stays quiet after a bad write: it is waited for, then the old bytes go back
+        let (mut lg, c) = superlight(friend_sector());
+        let f = lg.fake.as_mut().unwrap();
+        (f.bad_writes, f.doze) = (1, Some((8, 4)));
+        let why = lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap_err();
+        assert!(why.contains("sudah dipulihkan"), "{why}");
+        assert_eq!(lg.fake.as_ref().unwrap().sector, friend_sector());
+
+        // a write the mouse refuses leaves it as it was
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().refuse = Some((11, 6));
+        let why = lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap_err();
+        assert!(why.contains("Isi lama mouse utuh") && why.contains("kode HID++ 2") && !why.contains("Dari PC"), "{why}");
+        assert_eq!(lg.fake.as_ref().unwrap().sector, friend_sector());
+    }
+
+    #[test]
+    fn a_lost_reply_is_settled_by_reading_back() {
+        // stored but not answered, at once or after a silence: the save worked, nothing is written again
+        for quiet in [0, 4] {
+            let (mut lg, c) = superlight(friend_sector());
+            lg.fake.as_mut().unwrap().doze = Some((8, quiet));
+            lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap();
+            assert_eq!(writes(&mut lg).iter().filter(|w| w.starts_with("0B 6A")).count(), 1, "{quiet}");
+            assert_eq!(c.state().settings.unwrap().dpi_count, 2);
+        }
+        // the start of the write lost: the old bytes are still there
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().doze = Some((6, 4));
+        let why = lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap_err();
+        assert!(why.contains("Isi lama mouse utuh"), "{why}");
+        assert_eq!(flash_writes(&mut lg), 1);
+        // never answers again: neither outcome is claimed, and nothing more is written
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().doze = Some((8, usize::MAX));
+        let why = lg.save_draft(&c, stages(draft(&c, &[450, 900], 1, 1))).unwrap_err();
+        assert!(why.contains("tidak diketahui") && why.contains("logitech-profil-"), "{why}");
+        assert_eq!(writes(&mut lg).iter().filter(|w| w.starts_with("0B 6A")).count(), 1);
+    }
+
+    #[test]
+    fn flash_functions_get_a_longer_wait() {
+        for func in 0..16 {
+            let q = req(true, 1, 11, func, SWID, &[]);
+            let want = if (6..=8).contains(&func) { FLASH_TIMEOUT } else { REPLY_TIMEOUT };
+            assert_eq!(reply_timeout(&q, &MX), want, "{func}");
+        }
+        assert_eq!(reply_timeout(&req(true, 1, 7, 6, SWID, &[]), &MX), REPLY_TIMEOUT);
+    }
+
+    #[test]
+    fn memory_writes_need_the_grant_and_its_sector() {
+        let long = |func: u8, p: &[u8]| req(true, 1, 11, func, SWID, p);
+        let short = |func: u8| req(false, 1, 11, func, SWID, &[]);
+        let start = |sector: u8| long(6, &[0, sector, 0, 0, 0, 0xFF]);
+        for f in [start(1), long(7, &[0xFF; 16]), short(8)] {
+            assert!(!allowed(&f, &MX), "{f:02X?}");
+        }
+        let granted = Feats { write: Some(1), ..MX };
+        assert!(allowed(&start(1), &granted) && allowed(&long(7, &[0xFF; 16]), &granted) && allowed(&short(8), &granted));
+        // another sector, the directory, a ROM sector, an offset, a silly length; never setCurrentProfile
+        for p in [[0, 2, 0, 0, 0, 0xFF], [0, 0, 0, 0, 0, 0xFF], [1, 1, 0, 0, 0, 0xFF], [0, 1, 0, 16, 0, 0xFF], [0, 1, 0, 0, 8, 0]] {
+            assert!(!allowed(&long(6, &p), &granted), "{p:?}");
+        }
+        assert!(!allowed(&req(false, 1, 11, 3, SWID, &[0, 1]), &granted));
+        // the directory has its own grant; choosing a profile another
+        let directory = Feats { directory: true, ..MX };
+        assert!(allowed(&start(0), &directory) && !allowed(&start(1), &directory));
+        assert!(!allowed(&start(0), &Feats { write: Some(0), ..MX }) && !allowed(&start(0), &granted));
+        // never a ROM sector (high byte set), whatever is granted
+        assert!(!allowed(&req(false, 1, 11, 6, SWID, &[1, 1, 0, 0, 0, 0xFF]), &Feats { write: Some(1), directory: true, ..MX }));
+        let choose = Feats { choose: Some(2), ..MX };
+        assert!(allowed(&req(false, 1, 11, 3, SWID, &[0, 2]), &choose) && !allowed(&start(2), &choose));
+        for p in [[0, 3], [1, 2], [0, 0]] {
+            assert!(!allowed(&req(false, 1, 11, 3, SWID, &p), &choose), "{p:?}");
+        }
+    }
+
+    fn key(code: u8, down: bool, delay: u16) -> MacroEvent {
+        MacroEvent { kind: MacroKind::Key, code, down, delay }
+    }
+
+    fn named(events: Vec<MacroEvent>) -> Option<crate::prefs::Macro> {
+        Some(crate::prefs::Macro { name: "m".into(), events })
+    }
+
+    /// The window's draft of the button layers, on the profile State shows.
+    fn buttons_draft(c: &Ctx, edit: impl FnOnce(&mut [Button; 8], &mut [Button; 8])) -> Draft {
+        let st = c.state();
+        let (mut main, stored) = (st.buttons.unwrap(), st.stored.unwrap());
+        let mut gshift = stored.gshift;
+        edit(&mut main, &mut gshift);
+        Draft { rev: Some(stored.rev), buttons: Some(main), gshift: Some(gshift), ..Default::default() }
+    }
+
+    fn sector_writes(lg: &mut Logitech) -> Vec<u8> {
+        let sent = writes(lg);
+        sent.iter().filter(|w| w.starts_with("0B 6A")).map(|w| u8::from_str_radix(&w[9..11], 16).unwrap()).collect()
+    }
+
+    fn profile_of(lg: &Logitech) -> Vec<u8> {
+        lg.fake.as_ref().unwrap().sector.clone()
+    }
+
+    #[test]
+    fn stored_buttons_are_shown_with_both_layers() {
+        let (_, c) = superlight(friend_sector());
+        let st = c.state();
+        assert_eq!(st.buttons.unwrap()[..5], [[0x20, 1, 0, 0], [0x20, 2, 0, 0], [0x20, 4, 0, 0], [0x20, 8, 0, 0], [0x20, 16, 0, 0]]);
+        let stored = st.stored.unwrap();
+        assert_eq!((stored.gshift, stored.name.as_str(), st.profile), ([[0; 4]; 8], "", Some(1)));
+        assert_eq!(stored.enabled, [true, false, false, false, false]);
+        let caps = st.caps.unwrap();
+        assert!(caps.buttons && caps.macros && caps.onboard.buttons_on_save && caps.onboard.save_permanent && !caps.verified);
+        assert_eq!((caps.onboard.remappable.len(), caps.onboard.profiles, caps.onboard.macro_keys_only), (5, 5, true));
+        for a in ONBOARD_ACTIONS {
+            let r = to_record(a.code).unwrap();
+            assert_eq!(to_code(r), a.code, "{}", a.label);
+        }
+        for r in [[0x80, 2, 1, 6], [0x80, 3, 1, 0x83], [0xFF; 4]] {
+            assert_eq!(to_record(to_code(r)), Some(r));
+        }
+        for r in [[0x90, 1, 0, 0], [0x80, 1, 0, 3], [0, 9, 0, 0], [0x12, 0x34, 0, 0]] {
+            assert_eq!(to_code(r)[0], RAW_BUTTON);
+            assert_eq!(to_record(to_code(r)), None, "{r:02X?}");
+        }
+    }
+
+    #[test]
+    fn buttons_and_name_are_stored_by_the_permanent_button_only() {
+        let (mut lg, c) = superlight(friend_sector());
+        let mut d = buttons_draft(&c, |main, gshift| {
+            (main[3], main[4], gshift[1]) = ([0x10, 1, 6, 0], [RAW_BUTTON, 0x90, 7, 0], [0x30, 0xE9, 0, 0]);
+        });
+        assert!(lg.apply_buttons(&c, d.buttons.unwrap()).unwrap_err().contains("Simpan permanen"));
+        lg.apply_buttons(&c, c.state().buttons.unwrap()).unwrap();
+        assert!(writes(&mut lg).is_empty());
+
+        d.name = Some("Kerja".into());
+        lg.save_draft(&c, d).unwrap();
+        assert_eq!(sector_writes(&mut lg), [1], "one write for buttons and name");
+        let (old, new) = (friend_sector(), profile_of(&lg));
+        assert_eq!(new[0x2C..0x34], hex("80 02 01 06 90 07 00 00")[..]);
+        assert_eq!(new[0x64..0x68], hex("80 03 00 E9")[..]);
+        assert_eq!(new[0xA0..0xAC], hex("4B 00 65 00 72 00 6A 00 61 00 00 00")[..]);
+        let differs: Vec<usize> = (0..255).filter(|&i| old[i] != new[i]).collect();
+        assert!(differs.iter().all(|&i| (0x2C..0x34).contains(&i) || (0x64..0x68).contains(&i) || (0xA0..0xD0).contains(&i) || i >= 253), "{differs:?}");
+        let st = c.state();
+        assert_eq!((st.buttons.unwrap()[3], st.stored.as_ref().unwrap().name.as_str()), ([0x10, 1, 6, 0], "Kerja"));
+        assert_eq!(st.stored.unwrap().gshift[1], [0x30, 0xE9, 0, 0]);
+
+        // nothing changed: nothing written
+        lg.save_draft(&c, buttons_draft(&c, |_, _| {})).unwrap();
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn button_save_refuses_before_writing() {
+        let (mut lg, c) = superlight(friend_sector());
+        for (bad, why) in [
+            (buttons_draft(&c, |main, _| main[0] = [0x20, 2, 0, 0]), "Klik kiri"),
+            (buttons_draft(&c, |main, _| main[3] = [RAW_BUTTON, 0xFE, 1, 2]), "tidak bisa disimpan"),
+            (buttons_draft(&c, |main, _| main[3] = [0x70, 0, 1, 0]), "belum disimpan"),
+            (Draft { rev: None, ..buttons_draft(&c, |main, _| main[3] = [0; 4]) }, "sudah berubah"),
+            (Draft { rev: Some(1), ..buttons_draft(&c, |main, _| main[3] = [0; 4]) }, "sudah berubah"),
+            (Draft { name: Some("x".repeat(24)), ..buttons_draft(&c, |_, _| {}) }, "maksimal 23"),
+        ] {
+            let got = lg.save_draft(&c, bad).unwrap_err();
+            assert!(got.contains(why), "{got}");
+        }
+        // a second left click keeps the rule
+        assert!(writes(&mut lg).is_empty());
+        lg.save_draft(&c, buttons_draft(&c, |main, _| (main[0], main[3]) = ([0x20, 2, 0, 0], [0x20, 1, 0, 0]))).unwrap();
+    }
+
+    #[test]
+    fn macros_go_to_free_sectors_before_the_profile() {
+        let (mut lg, c) = superlight(friend_sector());
+        // sector 6 holds something of another program, profile 2 (disabled) plays the blank sector 7
+        let mut other = vec![0xFF; 255];
+        other[..3].copy_from_slice(&[0x43, 0, 4]);
+        set_crc(&mut other);
+        let mut second = friend_sector();
+        second[0x20..0x24].copy_from_slice(&[0, 7, 0, 0]);
+        set_crc(&mut second);
+        let f = lg.fake.as_mut().unwrap();
+        f.mem.insert(6, other.clone());
+        f.mem.insert(2, second);
+
+        let ab = vec![key(224, true, 0), key(4, true, 50), key(4, false, 0), key(224, false, 0)];
+        let draft = |c: &Ctx, events: &[MacroEvent], mode: u8| {
+            let mut d = buttons_draft(c, |main, _| main[3] = [0x70, 2, 1, mode]);
+            d.macros = vec![None, None, named(events.to_vec())];
+            d
+        };
+        lg.save_draft(&c, draft(&c, &ab, MACRO_MODE_COUNT)).unwrap();
+        assert_eq!(sector_writes(&mut lg), [8, 1]);
+        let image = lg.fake.as_ref().unwrap().memory(8);
+        assert_eq!(image[..19], hex("43 01 00 43 00 04 40 00 32 44 00 04 44 01 00 FF FF FF FF")[..]);
+        assert!(crc_ok(&image));
+        assert_eq!(profile_of(&lg)[0x2C..0x30], [0, 8, 0, 0]);
+        assert_eq!(c.state().buttons.unwrap()[3], [0x70, 2, 1, 0]);
+        assert_eq!(lg.fake.as_ref().unwrap().memory(6), other);
+
+        // the same again writes nothing; held instead of once is another sector, and the old one is free afterwards
+        lg.save_draft(&c, draft(&c, &ab, MACRO_MODE_COUNT)).unwrap();
+        assert!(writes(&mut lg).is_empty());
+        lg.save_draft(&c, draft(&c, &ab, MACRO_MODE_HOLD)).unwrap();
+        assert_eq!(sector_writes(&mut lg), [9, 1]);
+        assert_eq!(lg.fake.as_ref().unwrap().memory(9)[15..17], [0x02, 0xFF]);
+        assert_eq!(c.state().buttons.unwrap()[3], [0x70, 2, 1, MACRO_MODE_HOLD]);
+        lg.save_draft(&c, draft(&c, &ab[1..3], MACRO_MODE_HOLD)).unwrap();
+        assert_eq!(sector_writes(&mut lg), [8, 1]);
+
+        // two buttons with one macro share the sector; the G-Shift layer counts as well
+        let mut d = draft(&c, &ab[1..3], MACRO_MODE_HOLD);
+        d.gshift.as_mut().unwrap()[4] = [0x70, 2, 1, MACRO_MODE_HOLD];
+        lg.save_draft(&c, d).unwrap();
+        assert_eq!(sector_writes(&mut lg), [1]);
+        assert_eq!(profile_of(&lg)[0x70..0x74], [0, 8, 0, 0]);
+
+        // no sector left
+        for s in 9..16 {
+            lg.fake.as_mut().unwrap().mem.insert(s, other.clone());
+        }
+        let got = lg.save_draft(&c, draft(&c, &ab, MACRO_MODE_COUNT)).unwrap_err();
+        assert!(got.contains("Tidak ada sektor kosong"), "{got}");
+        assert!(writes(&mut lg).is_empty());
+        // the app forgot the macro: the button still shows what the mouse holds, and a save leaves it
+        let mut d = buttons_draft(&c, |_, _| {});
+        d.name = Some("baru".into());
+        lg.save_draft(&c, d).unwrap();
+        assert_eq!(sector_writes(&mut lg), [1]);
+        assert_eq!(profile_of(&lg)[0x2C..0x30], [0, 8, 0, 0]);
+        assert_eq!(c.state().buttons.unwrap()[3][0], 0x70);
+        // keys only, every press released
+        for bad in [&ab[..2], &[key(4, false, 0)][..], &[][..]] {
+            assert!(macro_sector(bad, false, 255).is_err(), "{bad:?}");
+        }
+        assert!(macro_sector(&[MacroEvent { kind: MacroKind::Mouse, code: 1, down: true, delay: 0 }], false, 255).is_err());
+        let long: Vec<_> = (0..50).flat_map(|_| [key(4, true, 9), key(4, false, 9)]).collect();
+        assert!(macro_sector(&long, false, 255).unwrap_err().contains("terlalu panjang"));
+    }
+
+    #[test]
+    fn a_sector_being_overwritten_is_not_shared_for_its_old_bytes() {
+        let (mut lg, c) = superlight(friend_sector());
+        let (a, b) = (vec![key(4, true, 0), key(4, false, 0)], vec![key(5, true, 0), key(5, false, 0)]);
+        // sector 6 holds macro b of an earlier save, no profile points to it
+        let old_b = macro_sector(&b, false, 255).unwrap();
+        lg.fake.as_mut().unwrap().mem.insert(6, old_b.clone());
+        std::fs::create_dir_all(CONFIG_DIR.get().unwrap()).unwrap();
+        std::fs::write(CONFIG_DIR.get().unwrap().join(MACRO_FILE), format!(r#"{{"6":[1,0,{}]}}"#, revision(&old_b))).unwrap();
+        let mut d = buttons_draft(&c, |main, _| (main[3], main[4]) = ([0x70, 0, 1, 0], [0x70, 1, 1, 0]));
+        d.macros = vec![named(a), named(b)];
+        lg.save_draft(&c, d).unwrap();
+        assert_eq!(sector_writes(&mut lg), [6, 7, 1]);
+        assert_eq!(profile_of(&lg)[0x2C..0x34], [0, 6, 0, 0, 0, 7, 0, 0]);
+        assert_eq!(c.state().buttons.unwrap()[3..5], [[0x70, 0, 1, 0], [0x70, 1, 1, 0]]);
+    }
+
+    #[test]
+    fn failed_macro_or_profile_write_is_put_back() {
+        let ab = vec![key(4, true, 0), key(4, false, 0)];
+        let draft = |c: &Ctx| {
+            let mut d = buttons_draft(c, |main, _| main[3] = [0x70, 0, 1, 0]);
+            d.macros = vec![named(ab.clone())];
+            d
+        };
+        // the macro write goes wrong: put back, the profile is not touched
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().bad_writes = 1;
+        let why = lg.save_draft(&c, draft(&c)).unwrap_err();
+        assert!(why.contains("sudah dipulihkan"), "{why}");
+        assert_eq!(sector_writes(&mut lg), [6, 6]);
+        assert_eq!(profile_of(&lg), friend_sector());
+
+        // the profile write (the second one) goes wrong: the profile goes back first, then the macro sector
+        let (mut lg, c) = superlight(friend_sector());
+        let edit = draft(&c);
+        lg.fake.as_mut().unwrap().bad_after = Some(1);
+        let why = lg.save_draft(&c, edit).unwrap_err();
+        assert!(why.contains("sudah dipulihkan"), "{why}");
+        assert_eq!(sector_writes(&mut lg), [6, 1, 1, 6]);
+        assert_eq!(profile_of(&lg), friend_sector());
+        assert_eq!(lg.fake.as_ref().unwrap().memory(6), vec![0xFF; 255]);
+    }
+
+    #[test]
+    fn enabling_profiles_is_switched_off() {
+        assert!(!DIRECTORY_WRITES);
+        let (mut lg, c) = superlight(friend_sector());
+        lg.fake.as_mut().unwrap().mem.insert(2, friend_sector());
+        let draft = |c: &Ctx, on: [bool; 5]| {
+            let st = c.state().stored.unwrap();
+            Draft { rev: Some(st.rev), enabled: Some(on.to_vec()), name: Some("baru".into()), ..Default::default() }
+        };
+        let got = lg.save_draft(&c, draft(&c, [true, true, false, false, false])).unwrap_err();
+        assert!(got.contains("belum bisa") && got.contains("Tidak ada yang ditulis"), "{got}");
+        assert!(lg.write_sector(&c, 0, &lg.fake.as_ref().unwrap().memory(0)).is_err());
+        assert!(!lg.feats.directory && writes(&mut lg).is_empty());
+        // the list as it is changes nothing: the rest of the draft is saved
+        lg.save_draft(&c, draft(&c, [true, false, false, false, false])).unwrap();
+        assert_eq!(sector_writes(&mut lg), [1]);
+
+        // a profile the mouse has enabled can be chosen, a disabled one not
+        assert!(lg.set_profile(&c, 2).unwrap_err().contains("nonaktif"));
+        let mut dir = lg.fake.as_ref().unwrap().memory(0);
+        dir[6] = 1;
+        set_crc(&mut dir);
+        lg.fake.as_mut().unwrap().mem.insert(0, dir);
+        lg.publish_read(&c);
+        writes(&mut lg);
+        assert_eq!(c.state().stored.unwrap().enabled, [true, true, false, false, false]);
+        lg.set_profile(&c, 2).unwrap();
+        assert_eq!(writes(&mut lg), ["0B 3A 00 02"]);
+    }
+
+    #[test]
+    fn profiles_are_enabled_in_the_directory_and_chosen() {
+        let (mut lg, c) = superlight(friend_sector());
+        lg.test_directory = true;
+        let enable = |c: &Ctx, on: [bool; 5]| Draft { rev: Some(c.state().stored.unwrap().rev), enabled: Some(on.to_vec()), ..Default::default() };
+        assert!(lg.set_profile(&c, 2).unwrap_err().contains("nonaktif"));
+        // a profile without sound data is not enabled; a directory without its checksum is not rewritten
+        let dir = lg.fake.as_ref().unwrap().memory(0);
+        let mut bad = dir.clone();
+        bad[253] ^= 1;
+        lg.fake.as_mut().unwrap().mem.insert(0, bad);
+        let refused = lg.save_draft(&c, enable(&c, [true, true, false, false, false])).unwrap_err();
+        assert!(refused.contains("CRC"), "{refused}");
+        lg.fake.as_mut().unwrap().mem.insert(0, dir.clone());
+        assert!(lg.save_draft(&c, enable(&c, [false; 5])).unwrap_err().contains("tidak bisa dinonaktifkan"));
+        assert!(lg.save_draft(&c, enable(&c, [true, true, false, false, false])).unwrap_err().contains("belum berisi data"));
+        assert!(lg.save_draft(&c, enable(&c, [false, true, false, false, false])).unwrap_err().contains("tidak bisa dinonaktifkan"));
+        assert!(writes(&mut lg).is_empty());
+
+        lg.fake.as_mut().unwrap().mem.insert(2, friend_sector());
+        lg.save_draft(&c, enable(&c, [true, true, false, false, false])).unwrap();
+        assert_eq!(sector_writes(&mut lg), [0]);
+        let new = lg.fake.as_ref().unwrap().memory(0);
+        assert!(crc_ok(&new));
+        // one enabled byte of an existing entry, and the checksum
+        assert_eq!((0..253).filter(|&i| new[i] != dir[i]).collect::<Vec<_>>(), [6]);
+        assert_eq!(new[6], 1);
+        assert!(profile_backups().iter().any(|b| b["sector"] == 0));
+        assert_eq!(c.state().stored.unwrap().enabled, [true, true, false, false, false]);
+
+        lg.set_profile(&c, 2).unwrap();
+        assert_eq!(writes(&mut lg), ["0B 3A 00 02"]);
+        assert_eq!((c.state().profile, lg.feats.choose), (Some(2), None));
+        assert!(lg.set_profile(&c, 3).is_err() && lg.set_profile(&c, 0).is_err() && lg.set_profile(&c, 6).is_err());
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn macros_need_macro_format_1() {
+        for format in [0, 2] {
+            let (mut lg, c) = superlight(friend_sector());
+            lg.fake.as_mut().unwrap().macro_format = format;
+            lg.publish_read(&c);
+            let caps = c.state().caps.unwrap();
+            assert!(caps.buttons && caps.onboard.buttons_on_save && !caps.macros && caps.onboard.macro_modes.is_empty(), "{format}");
+            let mut d = buttons_draft(&c, |main, _| main[3] = [0x70, 0, 1, 0]);
+            d.macros = vec![named(vec![key(4, true, 0), key(4, false, 0)])];
+            writes(&mut lg);
+            let got = lg.save_draft(&c, d).unwrap_err();
+            assert!(got.contains("Format macro") && got.contains("Tidak ada yang ditulis"), "{got}");
+            assert!(writes(&mut lg).is_empty(), "{format}");
+        }
+    }
+
+    #[test]
+    fn profile_names_stay_in_the_basic_range() {
+        let (mut lg, c) = superlight(friend_sector());
+        let mut d = buttons_draft(&c, |_, _| {});
+        d.name = Some("Kerja \u{1F600}".into());
+        let got = lg.save_draft(&c, d).unwrap_err();
+        assert!(got.contains("emoji") && got.contains("Tidak ada yang ditulis"), "{got}");
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn a_draft_of_another_profile_is_refused() {
+        // two profiles with the same content: the sector tells them apart
+        let (mut lg, c) = superlight(friend_sector());
+        let mut dir = lg.fake.as_ref().unwrap().memory(0);
+        dir[6] = 1;
+        set_crc(&mut dir);
+        lg.fake.as_mut().unwrap().mem.insert(0, dir);
+        lg.fake.as_mut().unwrap().mem.insert(2, friend_sector());
+        lg.publish_read(&c);
+        let old = buttons_draft(&c, |main, _| main[3] = [0; 4]);
+        lg.set_profile(&c, 2).unwrap();
+        assert_ne!(c.state().stored.unwrap().rev, old.rev.unwrap());
+        writes(&mut lg);
+        let got = lg.save_draft(&c, old).unwrap_err();
+        assert!(got.contains("sudah berubah") && got.contains("Tidak ada yang ditulis"), "{got}");
+        assert!(writes(&mut lg).is_empty());
+
+        // the same after another program changed which profiles are enabled
+        let now = buttons_draft(&c, |main, _| main[3] = [0; 4]);
+        let mut dir = lg.fake.as_ref().unwrap().memory(0);
+        dir[10] = 1;
+        set_crc(&mut dir);
+        lg.fake.as_mut().unwrap().mem.insert(0, dir);
+        assert!(lg.save_draft(&c, now).unwrap_err().contains("sudah berubah"));
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn macro_sectors_must_be_provably_free() {
+        let ab = vec![key(4, true, 0), key(4, false, 0)];
+        let draft = |c: &Ctx| {
+            let mut d = buttons_draft(c, |main, _| main[3] = [0x70, 0, 1, 0]);
+            d.macros = vec![named(ab.clone())];
+            d
+        };
+        // a listed profile or the directory without its checksum proves nothing
+        let (mut lg, c) = superlight(friend_sector());
+        let mut broken = friend_sector();
+        broken[0x40] ^= 1;
+        lg.fake.as_mut().unwrap().mem.insert(3, broken);
+        let got = lg.save_draft(&c, draft(&c)).unwrap_err();
+        assert!(got.contains("sektor 3") && got.contains("Tidak ada yang ditulis"), "{got}");
+        lg.fake.as_mut().unwrap().mem.remove(&3);
+        let mut dir = lg.fake.as_ref().unwrap().memory(0);
+        dir[254] ^= 1;
+        lg.fake.as_mut().unwrap().mem.insert(0, dir);
+        assert!(lg.save_draft(&c, draft(&c)).unwrap_err().contains("Daftar profil"));
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn unknown_bindings_stay_byte_for_byte() {
+        let mut sector = friend_sector();
+        sector[0x28..0x2C].copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        sector[0x2C..0x30].copy_from_slice(&[0x80, 1, 7, 8]);
+        sector[0x60..0x64].copy_from_slice(&[0x90, 1, 0, 0]);
+        sector[0x74..0x78].copy_from_slice(&[0xAB, 0xCD, 1, 2]); // beyond the five buttons
+        set_crc(&mut sector);
+        let (mut lg, c) = superlight(sector.clone());
+        let mut d = buttons_draft(&c, |main, gshift| (main[4], gshift[1]) = ([0; 4], [0x20, 2, 0, 0]));
+        d.name = Some("X".into());
+        lg.save_draft(&c, d).unwrap();
+        let new = profile_of(&lg);
+        for at in [0x28..0x30, 0x60..0x64, 0x74..0x78] {
+            assert_eq!(new[at.clone()], sector[at]);
+        }
+        assert_eq!(new[0x30..0x34], [0xFF; 4]);
+        // and the report leaves that name out
+        assert!(!lg.report(&c).contains("58 00 00 00"));
+    }
+
+    #[test]
+    fn a_failed_step_puts_every_sector_back() {
+        let ab = vec![key(4, true, 0), key(4, false, 0)];
+        let setup = || {
+            let (mut lg, c) = superlight(friend_sector());
+            lg.test_directory = true;
+            lg.fake.as_mut().unwrap().mem.insert(2, friend_sector());
+            lg.publish_read(&c);
+            writes(&mut lg);
+            let mut d = buttons_draft(&c, |main, _| main[3] = [0x70, 0, 1, 0]);
+            d.macros = vec![named(ab.clone())];
+            d.enabled = Some(vec![true, true, false, false, false]);
+            (lg, c, d)
+        };
+        let dir = setup().0.fake.unwrap().memory(0);
+
+        // the profile, written last, goes wrong: itself, then the directory, then the macro
+        let (mut lg, c, d) = setup();
+        lg.fake.as_mut().unwrap().bad_after = Some(2);
+        let why = lg.save_draft(&c, d).unwrap_err();
+        assert!(why.contains("sudah dipulihkan") && why.contains("Sektor lain"), "{why}");
+        assert_eq!(sector_writes(&mut lg), [6, 0, 1, 1, 0, 6]);
+        let f = lg.fake.as_ref().unwrap();
+        assert_eq!((profile_of(&lg), f.memory(0), f.memory(6)), (friend_sector(), dir.clone(), vec![0xFF; 255]));
+
+        // the directory goes wrong: the profile is never written
+        let (mut lg, c, d) = setup();
+        lg.fake.as_mut().unwrap().bad_after = Some(1);
+        assert!(lg.save_draft(&c, d).is_err());
+        assert_eq!(sector_writes(&mut lg), [6, 0, 0, 6]);
+        assert_eq!(lg.fake.as_ref().unwrap().memory(0), dir);
+
+        // the mouse stops answering at the profile: the new macro stays, and the sectors not confirmed are named
+        let (mut lg, c, d) = setup();
+        lg.fake.as_mut().unwrap().gone_after = Some(2);
+        let why = lg.save_draft(&c, d).unwrap_err();
+        assert!(why.contains("tidak diketahui") && why.contains("belum terkonfirmasi: 1, 0.") && why.contains("Sektor macro 6"), "{why}");
+        assert_ne!(lg.fake.as_ref().unwrap().memory(6), vec![0xFF; 255]);
+    }
+
+    #[test]
+    fn presets_leave_the_stored_stage_marks_alone() {
+        let (mut lg, c) = superlight(friend_sector());
+        let mut preset = c.state().settings.unwrap();
+        preset.extras.insert(X_DEFAULT.into(), 4);
+        preset.extras.insert(X_SHIFT.into(), 5);
+        (preset.dpi[0], preset.active_stage) = (999, 3);
+        use_setup(&mut lg, &c, preset).unwrap();
+        assert_eq!(writes(&mut lg), ["0B CA 02"]);
+        assert_eq!(c.state().settings.unwrap().extras[X_DEFAULT], 2);
+        // a preset's buttons are dropped: the mouse keeps its own
+        let st = c.state();
+        let (mut s, mut b) = (st.settings.clone().unwrap(), st.buttons.unwrap());
+        b[3] = [0; 4];
+        crate::watch::fit_to_mouse("logitech", None, true, &st, &mut s, &mut b, &mut None).unwrap();
+        assert_eq!(Some(b), st.buttons);
+    }
+
     #[test]
     fn report_reads_only_and_masks_the_profile_name() {
         let (mut lg, c) = onboard_mouse(superlight2_sector());
@@ -3085,8 +4977,8 @@ mod tests {
         for id in REPORT_ONLY {
             assert!(allowed(&get(id), &MX), "{id:04X}");
         }
-        // pairing, host switching, firmware and device info stay refused
-        for id in [0x0001u16, 0x0003, 0x00C0, 0x00C2, 0x00D0, 0x1500, 0x1814, 0x1815] {
+        // pairing, host switching and firmware stay refused
+        for id in [0x0001u16, 0x00C0, 0x00C2, 0x00D0, 0x1500, 0x1814, 0x1815] {
             assert!(!allowed(&get(id), &MX), "{id:04X}");
         }
     }
@@ -3143,6 +5035,60 @@ mod tests {
     }
 
     #[test]
+    fn stored_profile_leaves_and_returns_with_the_mode() {
+        let (mut lg, c) = superlight(friend_sector());
+        let before = c.state();
+        let mode = |m: u8| move |s: &mut Settings| { s.extras.insert(X_PROFILE.into(), m as u16); };
+        edit(&mut lg, &c, mode(MODE_HOST)).unwrap();
+        let st = c.state();
+        assert!(st.stored.is_none() && st.profile.is_none());
+        assert!(!st.caps.unwrap().onboard.buttons_on_save);
+        assert_eq!(st.buttons, Some(DEFAULT_BUTTONS));
+        // the profile was changed elsewhere meanwhile: the new content shows, with its own revision
+        let mut other = friend_sector();
+        other[0x2C..0x30].copy_from_slice(&[0x80, 2, 1, 6]);
+        set_crc(&mut other);
+        lg.fake.as_mut().unwrap().sector = other;
+        edit(&mut lg, &c, mode(MODE_ONBOARD)).unwrap();
+        let st = c.state();
+        assert_eq!((st.profile, st.buttons.unwrap()[3]), (Some(1), [0x10, 1, 6, 0]));
+        assert!(st.stored.unwrap().rev != before.stored.unwrap().rev && st.caps.unwrap().onboard.buttons_on_save);
+        // another program switched the mode: seen at the next change
+        lg.fake.as_mut().unwrap().mode = MODE_HOST;
+        lg.fresh_settings(&c).unwrap();
+        assert!(c.state().stored.is_none() && c.state().profile.is_none());
+    }
+
+    /// What the window sends when only a macro's content may have changed: revision and buttons, nothing else.
+    #[test]
+    fn buttons_only_draft_writes_just_what_changed() {
+        let (mut lg, c) = superlight(friend_sector());
+        let only = |c: &Ctx, events: Vec<MacroEvent>| {
+            let st = c.state();
+            let mut buttons = st.buttons.unwrap();
+            buttons[3] = [0x70, 2, 1, MACRO_MODE_COUNT];
+            Draft { rev: st.stored.map(|s| s.rev), buttons: Some(buttons), macros: vec![None, None, named(events)], ..Default::default() }
+        };
+        let (a, b) = (vec![key(4, true, 50), key(4, false, 0)], vec![key(5, true, 50), key(5, false, 0)]);
+        lg.save_draft(&c, only(&c, a.clone())).unwrap();
+        assert_eq!(sector_writes(&mut lg).len(), 2);
+        lg.save_draft(&c, only(&c, a)).unwrap();
+        assert!(writes(&mut lg).is_empty(), "same content");
+        lg.save_draft(&c, only(&c, b)).unwrap();
+        assert_eq!(sector_writes(&mut lg).len(), 2, "new content");
+        // records of other programs come back untouched
+        let mut foreign = friend_sector();
+        foreign[0x2C..0x30].copy_from_slice(&[0, 9, 0, 0]);
+        foreign[0x30..0x34].copy_from_slice(&[0x12, 0x34, 0, 0]);
+        set_crc(&mut foreign);
+        let (mut lg, c) = superlight(foreign.clone());
+        let st = c.state();
+        let d = Draft { rev: st.stored.map(|s| s.rev), buttons: st.buttons, ..Default::default() };
+        lg.save_draft(&c, d).unwrap();
+        assert!(writes(&mut lg).is_empty() && profile_of(&lg) == foreign);
+    }
+
+    #[test]
     fn rule_restore_returns_to_the_same_stage() {
         let (mut lg, c) = onboard_mouse(four_stages());
         lg.fake.as_mut().unwrap().stage = 2;
@@ -3187,12 +5133,31 @@ mod tests {
 
     impl Fake {
         fn new() -> Self {
-            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], left: usize::MAX, asked: 0, writes: vec![] }
+            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], writing: None, mem: BTreeMap::new(), current: 1, bad_writes: 0, bad_after: None, gone_after: None, macro_format: 1, doze: None, deaf: 0, left: usize::MAX, asked: 0, writes: vec![], info: vec![], name: "" }
         }
+        /// Profile memory as it stands: profile 1, the directory or a blank sector.
+        pub(super) fn memory(&self, sector: u8) -> Vec<u8> {
+            match (sector, self.mem.get(&sector)) {
+                (1, _) => self.sector.clone(),
+                (_, Some(b)) => b.clone(),
+                (0, None) => {
+                    let mut dir = hex("00 01 01 ff 00 02 00 ff 00 03 00 ff 00 04 00 ff 00 05 00 ff");
+                    dir.resize(255, 0xFF);
+                    set_crc(&mut dir);
+                    dir
+                }
+                _ => vec![0xFF; 255],
+            }
+        }
+
         pub(super) fn answer(&mut self, q: &[u8]) -> Result<Vec<u8>, XErr> {
             let (fi, func, p) = (q[2], q[3] >> 4, &q[4..]);
             self.asked += 1;
             if self.asleep || self.left == 0 || self.mute == Some((fi, func)) {
+                return Err(XErr::NoReply);
+            }
+            if self.deaf > 0 {
+                self.deaf -= 1;
                 return Err(XErr::NoReply);
             }
             self.left -= 1;
@@ -3200,7 +5165,7 @@ mod tests {
                 return Err(XErr::Hidpp(2));
             }
             // parameter bytes of each write; the padding after them must be zero
-            let writes = [((4, 6), 6), ((5, 3), 1), ((6, 3), 6), ((7, 1), 2), ((8, 2), 3), ((9, 2), 3), ((10, 1), 1), ((11, 1), 1), ((11, 12), 1), ((12, 2), 2)];
+            let writes = [((4, 6), 6), ((5, 3), 1), ((6, 3), 6), ((7, 1), 2), ((8, 2), 3), ((9, 2), 3), ((10, 1), 1), ((11, 1), 1), ((11, 3), 2), ((11, 6), 6), ((11, 7), 16), ((11, 8), 0), ((11, 12), 1), ((12, 2), 2)];
             if let Some((_, n)) = writes.iter().find(|(k, _)| *k == (fi, func)) {
                 assert!(p[*n..].iter().all(|b| *b == 0), "{q:02X?}");
                 self.writes.push(q[2..4 + n].iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "));
@@ -3209,6 +5174,13 @@ mod tests {
             let out: Vec<u8> = match (fi, func) {
                 (0, 0) => vec![if p[..2] == [0x81, 0x00] { 11 } else { 0 }, 0, 0],
                 (0, 1) => vec![4, 0, p[2]],
+                (15, 0) => self.info.clone(),
+                (2, 0) if !self.name.is_empty() => vec![self.name.len() as u8],
+                (2, 1) if !self.name.is_empty() => {
+                    let mut part: Vec<u8> = self.name.bytes().skip(p[0] as usize).take(16).collect();
+                    part.resize(16, 0);
+                    part
+                }
                 (3, 0) => vec![80, 50, 0],
                 (4, 1) => vec![0, 0, 0b10],
                 (4, 2) => hex("00 00 00 00 64 E0 32 64 00 00 00"),
@@ -3257,18 +5229,52 @@ mod tests {
                     vec![]
                 }
                 (11, 2) => vec![self.mode],
-                (11, 0) => vec![1, self.format, 1, 5, 1, 5, 16, 0, 255],
-                (11, 4) => vec![0, 1],
+                (11, 0) => vec![1, self.format, self.macro_format, 5, 1, 5, 16, 0, 255],
+                (11, 3) => {
+                    self.current = p[1];
+                    vec![]
+                }
+                (11, 4) => vec![0, self.current],
                 (11, 5) => {
                     let at = u16::from_be_bytes([p[2], p[3]]) as usize;
-                    let mut dir = hex("00 01 01 ff 00 02 00 ff 00 03 00 ff 00 04 00 ff 00 05 00 ff");
-                    dir.resize(255, 0xFF);
-                    let sector = if p[1] == 0 { &dir } else { &self.sector };
-                    sector[at..at + 16].to_vec()
+                    self.memory(p[1])[at..at + 16].to_vec()
                 }
                 (11, 11) => vec![self.stage],
                 (11, 12) => {
                     self.stage = p[0];
+                    vec![]
+                }
+                (11, 6) => {
+                    assert_eq!((p[0], &p[2..4]), (0, &[0, 0][..]));
+                    self.writing = Some((p[1], u16::from_be_bytes([p[4], p[5]]) as usize, Vec::new()));
+                    vec![]
+                }
+                (11, 7) => {
+                    self.writing.as_mut().unwrap().2.extend_from_slice(&p[..16]);
+                    vec![]
+                }
+                (11, 8) => {
+                    let (to, len, mut data) = self.writing.take().unwrap();
+                    data.truncate(len);
+                    match self.gone_after {
+                        Some(0) => (self.gone_after, self.asleep) = (None, true),
+                        Some(n) => self.gone_after = Some(n - 1),
+                        None => {}
+                    }
+                    match self.bad_after {
+                        Some(0) => (self.bad_after, self.bad_writes) = (None, 1),
+                        Some(n) => self.bad_after = Some(n - 1),
+                        None => {}
+                    }
+                    if self.bad_writes > 0 {
+                        self.bad_writes -= 1;
+                        data[5] ^= 0x10;
+                    }
+                    if to == 1 {
+                        self.sector = data;
+                    } else {
+                        self.mem.insert(to, data);
+                    }
                     vec![]
                 }
                 (13, 0) | (14, 0) => self.volt.to_vec(),
@@ -3280,6 +5286,10 @@ mod tests {
                 }
                 _ => return Err(XErr::Hidpp(7)),
             };
+            if let Some((_, n)) = self.doze.filter(|d| fi == 11 && d.0 == func) {
+                (self.deaf, self.doze) = (n, None);
+                return Err(XErr::NoReply);
+            }
             let mut r = vec![0u8; LONG_LEN];
             r[..4].copy_from_slice(&[LONG, q[1], fi, q[3]]);
             r[4..4 + out.len()].copy_from_slice(&out);

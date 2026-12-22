@@ -59,19 +59,26 @@
       <button data-tab="settings" class="gear" title="Pengaturan" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.91-1.15l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.88 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" /></svg></button>
     </nav>
 
+    <!-- on every tab while a problem is being recorded (record.ts) -->
+    <div class="rec-bar" id="rec-bar" role="status" hidden>
+      <i class="rec-dot"></i><span id="rec-text"></span><b id="rec-time" aria-live="off"></b>
+      <button id="rec-cancel">Batal</button><button id="rec-stop" class="primary">Selesai</button>
+    </div>
+
     <main id="main">
       <div class="page" data-page="mouse">
         <section class="panel dpi">
           <h2><span id="dpi-title">Stage DPI</span> <small id="dpi-hint">klik nomor untuk menjadikan aktif</small><span class="stage-count" id="stage-count" hidden><button type="button" id="stage-less" aria-label="Kurangi stage">−</button><output id="stage-n"></output><button type="button" id="stage-more" aria-label="Tambah stage">+</button></span></h2>
           <div class="unk-note" id="unk-note" hidden>
             <p><b>Model mouse ini belum dikenal.</b> <span id="unk-text"></span></p>
-            <span class="unk-btns"><button id="unk-copy">Salin info mouse</button><button class="dev-report">Salin info perangkat</button></span>
+            <button class="mouse-report">Salin laporan mouse</button>
           </div>
           <p class="hint" id="volatile-note" hidden>Di mouse ini setting mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           <p class="hint" id="ro-note" hidden>Mouse ini baru bisa dibaca: settingnya tampil, tapi belum bisa diubah dari Wispmouse.</p>
           <div class="unk-note onb-note" id="onb-note" hidden>
-            <p>Stage ini tersimpan di profil mouse. Klik nomor untuk pindah stage. Untuk mengubah angka DPI, pilih Mode profil "Dari PC".</p>
+            <p id="onb-text">Stage ini tersimpan di profil mouse. Klik nomor untuk pindah stage. Untuk mengubah angka DPI, pilih Mode profil "Dari PC".</p>
             <button id="to-pc-dpi">Atur DPI dari PC</button>
+            <button id="to-memory" hidden>Pakai memori mouse</button>
           </div>
           <ol id="stages"></ol>
         </section>
@@ -80,10 +87,15 @@
           <div class="field" data-cap="profiles">
             <h2>Profil onboard<small data-hint="profile">tersimpan di mouse; tiap profil punya setting, tombol, dan lampu sendiri</small> <output id="profile-out"></output></h2>
             <div class="seg" id="profile"></div>
+            <!-- only on a mouse whose profile is edited here and written with "Simpan permanen" -->
+            <div class="extras" id="stored-rows" hidden>
+              <div class="extra"><span>Nama profil</span><input type="text" id="profile-name" maxlength="23" placeholder="tanpa nama" aria-label="Nama profil" /></div>
+            </div>
           </div>
           <div class="field" data-cap="rates">
             <h2>Polling rate<small>seberapa sering mouse melapor ke PC; makin tinggi makin responsif tapi lebih boros baterai</small></h2>
             <div class="seg" id="rate"></div>
+            <p class="hint" id="rate-volatile" hidden>Di mouse ini polling rate mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           </div>
           <div class="field" data-cap="debounce">
             <h2>Debounce<small>jeda minimal antar klik; klik yang lebih cepat dianggap pantulan switch dan diabaikan</small> <output id="deb-out"></output></h2>
@@ -103,6 +115,8 @@
           </div>
           <div class="field" data-cap="buttons">
             <h2>Tombol <small>arahkan kursor ke baris atau gambar</small></h2>
+            <div id="layer-row" hidden><div class="seg" id="layer"><button data-layer="0">Utama</button><button data-layer="1">G-Shift</button></div></div>
+            <p class="hint" id="layer-note" hidden></p>
             <div class="btnmap">
               <!-- own drawing of the Spirit seen from above (not the product photo) -->
               <svg id="mouse-svg" viewBox="0 0 132 214" role="img" aria-label="Tombol mouse dari atas">
@@ -125,6 +139,7 @@
             </div>
           </div>
         </section>
+        <p class="report-line"><span>Ada fitur yang kurang?</span> <button class="mouse-report">Salin laporan mouse</button> <button class="rec-start">Rekam masalah</button></p>
 
       </div>
 
@@ -431,8 +446,8 @@
               <span class="inline"><button id="app-export">Ekspor</button><button id="app-import">Impor</button><input type="file" id="app-import-file" accept=".json,application/json" hidden /></span>
             </li>
             <li><label>Tur singkat<small>4 langkah: status mouse, pengaturan, tray, dan notifikasi</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
-            <li id="dev-report-row"><label>Info perangkat<small>daftar perangkat USB yang belum dikenali, untuk dikirim ke kami; hanya dibaca, tidak ada yang dikirim ke perangkat</small></label><button class="dev-report">Salin info perangkat</button></li>
-            <li id="logi-report-row" hidden><label>Laporan Logitech<small>isi mouse Logitech yang tersambung, untuk dikirim ke kami; hanya membaca dari mouse, lalu menyalin ke clipboard</small></label><button id="logi-report">Salin laporan Logitech</button></li>
+            <li><label data-find="lapor report bug tidak terdeteksi not detected">Laporan mouse<small>info mouse dan perangkat USB lain yang tercolok, untuk dikirim ke pembuat Wispmouse; hanya membaca, tanpa nomor seri atau nama pengguna</small></label><button class="mouse-report">Salin laporan mouse</button></li>
+            <li><label data-find="rekam record recorder gagal fail bug lapor report">Rekam masalah<small>rekam komunikasi Wispmouse dengan mouse sambil mengulangi hal yang gagal, lalu kirim teksnya</small></label><button class="rec-start">Rekam masalah</button></li>
             <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
           </ul>
         </section>
@@ -566,7 +581,7 @@
       <p id="blocker-msg"></p>
       <button id="retry">Coba lagi</button>
       <button class="to-devices" id="to-devices" data-tab="devices" hidden>Lihat mouse yang didukung <i>→</i></button>
-      <button class="to-devices dev-report" id="blocker-report" hidden>Mouse-mu tidak terdeteksi? Salin info perangkat</button>
+      <p class="report-line" id="blocker-report" hidden><span id="blocker-ask">Mouse tidak terdeteksi?</span> <button class="mouse-report">Salin laporan mouse</button> <button class="rec-start">Rekam masalah</button></p>
     </div>
 
     <footer class="bar">

@@ -1,7 +1,7 @@
 // "Macro" tab: edit / record the user macros (how many: caps.macro_slots), upload them to the mouse (Rust save_macros) and bind one to a button.
 // The mouse can't be read back, so what was last saved lives in prefs.macros.
 import { invokeAsking } from "./consent";
-import type { DevState, Macro, MacroEvent, Prefs } from "./types";
+import type { Button, DevState, Macro, MacroEvent, Prefs } from "./types";
 import { HID, KEY_NAME } from "./keys";
 import { ONBOARD_SLOT } from "./autoclick";
 import { ask } from "./dialog";
@@ -21,7 +21,10 @@ const DEFAULT_DELAY = 10;
 const MOUSE_NAME: Record<number, string> = { 1: "Klik kiri", 2: "Klik kanan", 4: "Klik tengah", 8: "Back", 16: "Forward" };
 // PointerEvent.button -> mouse code
 const POINTER: Record<number, number> = { 0: 1, 1: 4, 2: 2, 3: 8, 4: 16 };
-const btn = (i: number) => buttonName(dev?.caps ?? null, i);
+/** 8 and up: the G-Shift layer. */
+const btn = (i: number) => (i > 7 ? `${buttonName(dev?.caps ?? null, i - 8)} (G-Shift)` : buttonName(dev?.caps ?? null, i));
+/** Macros are kept in the app; "Simpan permanen" in the Mouse tab puts them in the mouse, with the buttons. */
+const onSave = () => !!dev?.caps?.buttons_on_save;
 
 export const eventName = (e: MacroEvent) => (e.kind === "mouse" ? MOUSE_NAME[e.code] : KEY_NAME[e.code]) ?? `#${e.code}`;
 
@@ -31,6 +34,8 @@ interface Deps {
   run: <T>(label: string, fn: () => Promise<T>) => Promise<T | undefined>;
   onPrefs: (p: Prefs) => void;
   onDev: (d: DevState) => void;
+  /** caps.buttons_on_save: puts the macro on a button in the open edit (button + 8 = its G-Shift layer) */
+  onBind?: (button: number, code: Button) => void;
   /** "Simpan otomatis" is on */
   auto: () => boolean;
 }
@@ -56,7 +61,7 @@ const norm = (list: (Macro | null)[]) => Array.from({ length: userSlots(dev) }, 
 const dirtyAt = (i: number) => JSON.stringify(draft[i]?.events.length ? draft[i] : null) !== JSON.stringify(saved[i]);
 const anyDirty = () => draft.some((_, i) => dirtyAt(i));
 const online = () => !!dev && dev.connected && dev.responding && !dev.official_app;
-const boundTo = (slot: number) => (dev?.buttons ?? []).flatMap((b, i) => (b[0] === 0x70 && b[1] === slot ? [i] : []));
+const boundTo = (slot: number) => [...(dev?.buttons ?? []), ...((dev?.buttons && dev.stored?.gshift) || [])].flatMap((b, i) => (b[0] === 0x70 && b[1] === slot ? [i] : []));
 
 /** The macro being edited; created on first change of an empty slot. */
 function cur(): Macro {
@@ -107,7 +112,7 @@ function stopRec(note?: string) {
   const ev = draft[sel]?.events;
   if (ev?.length) ev[ev.length - 1].delay = DEFAULT_DELAY;
   render();
-  deps.say(note ?? "Rekaman selesai. Cek event-nya, lalu Simpan semua ke mouse.", note ? "err" : "ok");
+  deps.say(note ?? (onSave() ? "Rekaman selesai. Cek event-nya, lalu Simpan macro." : "Rekaman selesai. Cek event-nya, lalu Simpan semua ke mouse."), note ? "err" : "ok");
 }
 
 let deps: Deps;
@@ -237,12 +242,12 @@ export function initMacro(d: Deps) {
 async function removeSlot(i: number) {
   const m = draft[i];
   if (!m || recording) return;
-  const used = boundTo(i).length ? "\n\nTombol yang memakai macro ini kembali ke fungsi aslinya." : "";
+  const used = onSave() ? (boundTo(i).length ? "\n\nIsinya tetap ada di mouse sampai tombolnya diganti di tab Mouse." : "") : boundTo(i).length ? "\n\nTombol yang memakai macro ini kembali ke fungsi aslinya." : "";
   if (!(await ask(`Hapus macro "${m.name || `Macro ${i + 1}`}"?${used}`, { title: "Hapus macro", ok: "Hapus", danger: true }))) return;
   draft[i] = null;
   sel = i;
   render();
-  if (!deps.auto() || !saved.some(Boolean)) deps.say(wholePool() ? "Macro dihapus. Tekan Simpan semua ke mouse supaya hilang juga dari mouse." : "Macro dihapus. Tekan Simpan semua ke mouse supaya tombolnya dilepas.", "info");
+  if (!deps.auto() || !saved.some(Boolean)) deps.say(onSave() ? "Macro dihapus. Tekan Simpan macro." : wholePool() ? "Macro dihapus. Tekan Simpan semua ke mouse supaya hilang juga dari mouse." : "Macro dihapus. Tekan Simpan semua ke mouse supaya tombolnya dilepas.", "info");
 }
 
 async function save(auto: boolean) {
@@ -264,28 +269,36 @@ async function save(auto: boolean) {
     : `Simpan ${n} macro ke mouse? Macro dari app resmi akan tertimpa (mouse tidak bisa dibaca, jadi tidak bisa di-backup).`) +
     (lost.length ? `\n\nTombol yang memakai slot yang dikosongkan kembali ke fungsi aslinya.` : "");
   // writing macros overwrites the official app's ones: always ask first, auto save included
-  if (!(await ask(msg, { title: "Simpan ke mouse", ok: "Simpan" }))) {
+  if (!onSave() && !(await ask(msg, { title: "Simpan ke mouse", ok: "Simpan" }))) {
     if (auto) $("mc-dirty").textContent = "Belum disimpan. Tekan Simpan semua ke mouse kalau sudah siap.";
     return;
   }
   const sent = JSON.stringify(draft);
-  const st = await deps.run("Menyimpan macro ke mouse…", () => deps.invoke<DevState>("save_macros", { macros, confirmed: true }));
+  const st = await deps.run(onSave() ? "Menyimpan macro…" : "Menyimpan macro ke mouse…", () => deps.invoke<DevState>("save_macros", { macros, confirmed: true }));
   if (st) {
     const editedMeanwhile = JSON.stringify(draft) !== sent;
     const keep = clone(draft);
     deps.onDev(st);
     deps.onPrefs(await deps.invoke<Prefs>("get_prefs"));
     if (editedMeanwhile) (draft = keep), render(); // auto save picks those up next
+    if (onSave()) {
+      const on = saved[sel] && boundTo(sel).length;
+      return deps.say(on ? "Macro tersimpan di aplikasi. Tekan Simpan permanen di tab Mouse supaya isinya masuk ke mouse." : "Macro tersimpan di aplikasi. Pasang ke tombol, lalu Simpan permanen di tab Mouse.", "ok");
+    }
     deps.say(auto ? "Macro tersimpan otomatis ke mouse." : `${n} macro tersimpan di mouse.${saved[sel] && !boundTo(sel).length ? " Pasang ke tombol supaya bisa dipakai." : ""}`, "ok");
   }
 }
 
 async function bind() {
-  if (!saved[sel] || dirtyAt(sel)) return deps.say("Simpan macro ke mouse dulu, baru pasang ke tombol.", "err");
+  if (!saved[sel] || dirtyAt(sel)) return deps.say(onSave() ? "Simpan macro dulu, baru pasang ke tombol." : "Simpan macro ke mouse dulu, baru pasang ke tombol.", "err");
   const button = Number($<HTMLSelectElement>("mc-button").value);
   const v = $<HTMLSelectElement>("mc-mode").value;
   const mode = v.startsWith("c") ? 0 : Number(v);
   const count = v === "cn" ? Math.max(2, Math.min(maxCount(), Math.round(Number($<HTMLInputElement>("mc-times").value) || 2))) : 1;
+  if (onSave()) {
+    deps.onBind?.(button, [0x70, sel, count, mode]);
+    return deps.say(`"${saved[sel]!.name}" dipasang di tombol ${btn(button)}. Tekan Simpan permanen di tab Mouse supaya masuk ke mouse.`, "ok");
+  }
   const st = await deps.run("Memasang macro…", () => invokeAsking<DevState>("bind_macro", { button, slot: sel, mode, count }));
   if (st) {
     deps.onDev(st);
@@ -376,6 +389,11 @@ function renderList() {
 function renderNote() {
   const b = dev?.caps?.macro_budget;
   const own = !!dev?.caps?.macro_slot_is_button;
+  if (onSave()) {
+    $("mc-note").hidden = false;
+    $("mc-note").textContent = "Macro disimpan di aplikasi. Macro masuk ke mouse lewat Simpan permanen di tab Mouse, bersama tombolnya.";
+    return;
+  }
   $("mc-note").hidden = !b && !own && !dev?.caps?.macro_needs_button;
   if (!b) {
     $("mc-note").textContent = own ? "Di mouse ini tiap tombol punya slot macro sendiri." : "Di mouse ini macro baru masuk ke mouse setelah dipasang ke tombol.";
@@ -415,7 +433,8 @@ function renderEditor() {
 
 function renderDirty() {
   const d = anyDirty();
-  $("mc-dirty").textContent = d ? "Ada perubahan yang belum disimpan ke mouse." : saved.some(Boolean) ? "Semua macro sudah tersimpan di mouse." : "";
+  $("mc-dirty").textContent = d ? (onSave() ? "Ada perubahan yang belum disimpan." : "Ada perubahan yang belum disimpan ke mouse.") : !saved.some(Boolean) ? "" : onSave() ? "Semua macro sudah tersimpan di aplikasi." : "Semua macro sudah tersimpan di mouse.";
+  $("mc-save").textContent = onSave() ? "Simpan macro" : "Simpan semua ke mouse";
   $<HTMLButtonElement>("mc-save").disabled = !d || recording || !online();
   $("mc-save").title = online() ? "" : "Mouse tidak terhubung";
   $<HTMLButtonElement>("mc-revert").disabled = !d || recording;
@@ -436,7 +455,8 @@ function renderDirty() {
 function renderBind() {
   // the buttons this mouse lets us change; rebuilt only when they differ, so a choice stays
   const pick = $<HTMLSelectElement>("mc-button");
-  const all = remappable(dev?.caps ?? null, dev?.limits);
+  const main = remappable(dev?.caps ?? null, dev?.limits);
+  const all = onSave() ? [...main, ...main.map((i) => i + 8)] : main;
   const slots = dev?.caps?.macro_slot_is_button && all.includes(sel) ? [sel] : all;
   const html = slots.map((i) => `<option value="${i}">${esc(btn(i))}</option>`).join("");
   if (pick.dataset.for !== html) {
@@ -460,7 +480,7 @@ function renderBind() {
   const taken = (dev?.buttons ?? []).filter((b, i) => b[0] === 0x70 && i !== Number(pick.value)).length;
   const full = max > 0 && taken >= max;
   $<HTMLButtonElement>("mc-bind").disabled = !ok || full || !usable(sel);
-  $("mc-bind").title = !usable(sel) ? "Tidak ada tombol untuk slot ini. Pakai slot lain." : full ? `Maksimal ${max} tombol macro di mouse ini. Lepas satu dulu di tab Mouse.` : ok ? "" : online() ? "Simpan macro ini ke mouse dulu" : "Mouse tidak terhubung";
+  $("mc-bind").title = !usable(sel) ? "Tidak ada tombol untuk slot ini. Pakai slot lain." : full ? `Maksimal ${max} tombol macro di mouse ini. Lepas satu dulu di tab Mouse.` : ok ? "" : online() ? (onSave() ? "Simpan macro ini dulu" : "Simpan macro ini ke mouse dulu") : "Mouse tidak terhubung";
 }
 
 const totalMs = (ev: MacroEvent[]) => ev.reduce((s, e) => s + e.delay, 0);

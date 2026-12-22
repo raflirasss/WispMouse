@@ -28,7 +28,7 @@ function mark(el: Element, words: string[], out: Range[]) {
 
 /** What a row can be found by: its text as shown plus, in English, the Indonesian original (so both languages work). */
 function textOf(el: Element) {
-  let s = "";
+  let s = (el as HTMLElement).dataset?.find ?? ""; // words people look for that are not on screen
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) s += ` ${n.textContent} ${originalOf(n) ?? ""}`;
   return s;

@@ -76,7 +76,7 @@ header.top {
 #wc-close:active { background: #b22a1b; }
 .winctl button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 /* title strip, as tall as the window buttons; the message sits centred, clear of the buttons on both sides */
-.titlebar { grid-column: 1 / -1; margin: 0 calc(-1 * var(--gx)); position: relative; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0 150px; min-width: 0; }
+.titlebar { grid-column: 1 / -1; margin: 0 calc(-1 * var(--gx)); position: relative; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0 150px; min-width: 0; contain: inline-size; } /* a long message is cut off, never widens the window */
 /* auto update ready: pill left of the window buttons (update.ts) */
 .upd { position: absolute; right: 146px; top: 5px; height: 22px; padding: 0 11px; border: 0; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 600; cursor: pointer; }
 .upd:hover:not(:disabled) { filter: brightness(1.08); }
@@ -1173,6 +1173,8 @@ input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 .modal h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
 .modal p { margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: var(--dim); white-space: pre-line; }
 .modal-actions { display: flex; gap: 8px; }
+.modal-actions [hidden] { display: none; }
+.modal p { overflow-wrap: anywhere; }
 .modal-actions button {
   flex: 1; height: 36px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; cursor: pointer;
 }
@@ -1323,8 +1325,6 @@ body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !impo
 .lt-hex input { width: 100%; min-width: 0; height: 28px; border: 0; background: none; color: var(--text); font: 12px var(--mono); text-transform: uppercase; outline: none; }
 
 /* dev-only model picker from mock.ts (never in the real app) */
-.mock-pick { position: fixed; top: 4px; right: 150px; z-index: 99; } /* clear of the status text in the middle */
-.mock-pick .csel { height: 24px; max-width: 300px; font-size: 11px; border-style: dashed; }
 /* polling: one row across the column, 4 to 8 rates fit without overflowing */
 #rate { display: flex; }
 #rate button { flex: 1; min-width: 0; padding: 0 4px; }
@@ -1500,9 +1500,18 @@ h2:has(> .stage-count:not([hidden])) { display: flex; align-items: center; gap: 
 .stage-count button:hover:not(:disabled) { border-color: var(--faint); }
 .stage-count button:disabled { opacity: 0.4; cursor: default; }
 #volatile-note, #ro-note { margin: 0 0 10px; }
+#rate-volatile { margin: 8px 0 0; }
+#rate-volatile[hidden], .onb-note button[hidden] { display: none; }
 #stages[inert], .panel.side[inert] .field { opacity: 0.55; }
 #pc-note[hidden] { display: none; }
-#save-perm[hidden] { display: none; }
+#save-perm[hidden], #profile[hidden], #stored-rows[hidden], #stored-rows [hidden] { display: none; }
+/* a profile kept in the mouse's memory: its name, then the two button layers */
+#stored-rows { margin-top: 12px; }
+#profile-name { width: 200px; height: 32px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+#profile-name.bad { border-color: var(--red); color: var(--red); }
+#profile button:disabled { opacity: 0.4; cursor: not-allowed; }
+#layer-note { margin: 8px 0 12px; }
+#save-perm.ready { border-color: var(--accent); }
 #save-perm .beta { font-style: normal; font-size: 10px; color: var(--dim); margin-left: 4px; }
 
 /* Settings > Update */
@@ -1607,5 +1616,34 @@ body.no-motion .set-search, body.no-motion .set-search svg, body.no-motion .set-
 .onb-note button { border-color: var(--accent); }
 /* DPI the driver can't write (unknown ATK Compx model): shown, greyed */
 #stages input:disabled { opacity: 0.45; cursor: not-allowed; }
-.unk-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.dev-report[hidden], #dev-report-row[hidden], #logi-report-row[hidden] { display: none; }
+/* "Salin laporan mouse": a quiet line under the Mouse tab and on the blocker */
+.page[data-page="mouse"] { grid-template-rows: 1fr auto; }
+.page[data-page="mouse"] > .report-line { grid-column: 1 / -1; margin: 0; padding: 10px 24px; border-top: 1px solid var(--line); text-align: center; }
+.report-line { font-size: 12px; color: var(--faint); }
+.report-line[hidden] { display: none; }
+.report-line :is(.mouse-report, .rec-start) { height: auto; padding: 2px 4px; border: 0; background: none; font-size: inherit; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.report-line :is(.mouse-report, .rec-start):hover:not(:disabled) { color: var(--text); }
+:is(.mouse-report, .rec-start):disabled { opacity: 0.5; cursor: default; }
+.modal textarea { width: 100%; height: 200px; margin: 0 0 18px; padding: 10px; box-sizing: border-box; resize: none; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); font: 11.5px/1.5 var(--mono); user-select: text; }
+/* the recorder is the second choice: no underline until hovered */
+.report-line .rec-start { margin-left: 8px; color: var(--faint); text-decoration: none; }
+.report-line .rec-start:hover:not(:disabled) { text-decoration: underline; }
+/* recording a problem: its own row between the tabs and the page, so it covers nothing */
+body.recording { grid-template-rows: auto auto auto 1fr auto; }
+body.recording > main, body.recording > .blocker { grid-row: 4; }
+.rec-bar { grid-row: 3; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px calc(var(--gx) + 24px); border-bottom: 1px solid color-mix(in srgb, var(--red) 40%, var(--line)); background: color-mix(in srgb, var(--red) 9%, var(--bg)); font-size: 13px; }
+.rec-bar[hidden], .rec-bar [hidden] { display: none; }
+.rec-bar[data-state="done"] { border-color: var(--line-2); background: var(--panel); }
+.rec-bar #rec-text { flex: 1; min-width: 0; }
+.rec-bar b { font: 500 13px var(--mono); white-space: nowrap; }
+.rec-bar button { flex: none; height: 30px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; cursor: pointer; }
+.rec-bar button:hover { background: var(--hover); }
+.rec-bar button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.rec-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: rec-blink 1.4s ease-in-out infinite; }
+.rec-bar[data-state="done"] .rec-dot { background: var(--accent); animation: none; }
+@keyframes rec-blink { 50% { opacity: 0.25; } }
+.modal.rec-result { width: min(560px, 100%); }
+.modal.rec-result input { width: 100%; height: 36px; margin: 0 0 10px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); }
+.modal.rec-result textarea { margin: 0 0 8px; }
+.modal .rec-note { min-height: 20px; margin: 0 0 10px; user-select: text; }
+.modal .rec-note.bad { color: var(--red); }

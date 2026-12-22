@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.0.7",
+    "date": "2026-12-22",
+    "added": [
+      {
+        "id": "Logitech: 69 model dikenali dengan namanya sendiri, termasuk PRO X Superlight (sebelumnya tampil sebagai PRO X Wireless)",
+        "en": "Logitech: 69 models are recognised by their own name, including the PRO X Superlight (it used to show as PRO X Wireless)"
+      },
+      {
+        "id": "Logitech Superlight: angka, jumlah, stage bawaan dan stage shift DPI bisa disimpan permanen di memori mouse (beta, belum diverifikasi di mouse asli)",
+        "en": "Logitech Superlight: DPI stage values, their number, and the default and shift stage can be saved permanently in the mouse's memory (beta, not yet verified on a real mouse)"
+      },
+      {
+        "id": "Logitech Superlight: tombol, lapis G-Shift, macro dan nama profil bisa diatur lalu disimpan permanen di memori mouse (beta, belum diverifikasi di mouse asli)",
+        "en": "Logitech Superlight: buttons, the G-Shift layer, macros and the profile name can be set and saved permanently in the mouse's memory (beta, not yet verified on a real mouse)"
+      },
+      {
+        "id": "Rekam masalah: ulangi hal yang gagal, lalu salin atau simpan rekaman komunikasi Wispmouse dengan mouse untuk dikirim ke pembuatnya. Aplikasi tidak mengirim apa pun sendiri",
+        "en": "Record a problem: repeat what fails, then copy or save the recording of what goes between Wispmouse and the mouse and send it to the maker. The app sends nothing by itself"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Satu tombol \"Salin laporan mouse\" menggantikan tiga tombol lama, untuk mouse yang tidak terdeteksi atau fiturnya kurang. Ada di tab Mouse, Pengaturan, dan layar saat mouse tidak ditemukan",
+        "en": "One \"Copy mouse report\" button replaces the three old ones, for a mouse that isn't detected or lacks a feature. It is on the Mouse tab, in Settings, and on the screen shown when no mouse is found"
+      },
+      {
+        "id": "Logitech Superlight: DPI sekarang cuma diatur lewat memori mouse. Kalau mouse sedang diatur dari PC, ada tombol \"Pakai memori mouse\"",
+        "en": "Logitech Superlight: DPI is now set in the mouse's memory only. If the mouse is being controlled from the PC, there is a \"Use the mouse's memory\" button"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Dell MS900 macet di \"Membaca setting…\" saat aplikasi baru dibuka atau setelah ganti dari mouse lain",
+        "en": "Dell MS900 stuck on \"Reading settings…\" when the app had just been opened or after changing from another mouse"
+      },
+      {
+        "id": "Mouse ATK dan VXE yang terdeteksi tapi tidak bisa diatur: perintah sekarang dikirim ke jalur yang benar (belum diverifikasi di mouse asli)",
+        "en": "ATK and VXE mice that were detected but couldn't be set: commands now go to the right channel (not yet verified on a real mouse)"
+      },
+      {
+        "id": "Mouse Logitech lewat Bluetooth tidak lagi tampil sebagai Kabel USB dan sedang dicas",
+        "en": "Logitech mice on Bluetooth no longer show as USB cable and charging"
+      },
+      {
+        "id": "Pesan yang sangat panjang tidak lagi melebarkan jendela",
+        "en": "A very long message no longer widens the window"
+      }
+    ]
+  },
+  {
     "version": "1.0.6",
     "date": "2026-12-22",
     "added": [

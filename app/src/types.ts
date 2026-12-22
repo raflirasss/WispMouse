@@ -13,6 +13,16 @@ export interface Settings {
   extras?: Record<string, number>;
 }
 
+export interface StoredProfile {
+  /** what an edit started from: Rust refuses a save when the mouse has another content by then */
+  rev: number;
+  name: string;
+  /** which profiles are enabled, index 0 = profile 1 */
+  enabled: boolean[];
+  /** the second layer; DevState.buttons is the main one */
+  gshift: Button[];
+}
+
 export interface DevState {
   connected: boolean;
   responding: boolean;
@@ -34,6 +44,8 @@ export interface DevState {
   light?: Light | null;
   /** Onboard profile in use, from 1; null / 0 = unknown. */
   profile?: number | null;
+  /** The running profile of a mouse with caps.buttons_on_save. */
+  stored?: StoredProfile | null;
   /** Came in through its protocol family but the exact model is unknown: caps offer only the basic settings. */
   unknown_model?: boolean;
 }
@@ -126,6 +138,12 @@ export interface Caps {
   macro_max_buttons?: number;
   /** the user can make what the mouse has now permanent (save_to_mouse), beta */
   save_permanent?: boolean;
+  /** with dpi_readonly: the stage values, their number and the default / shift stage can be edited, but only
+   * save_to_mouse writes them (apply_settings refuses them) */
+  stages_on_save?: boolean;
+  /** buttons, their G-Shift layer, macros and the profile name live in the mouse's profile (DevState.stored); only
+   * save_to_mouse writes them (apply_buttons refuses them) */
+  buttons_on_save?: boolean;
   /** button choices are kept on the PC and only work while Wispmouse runs */
   buttons_on_pc?: boolean;
   /** settings and buttons are, or may be, gone once the mouse is switched off or unplugged */

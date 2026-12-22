@@ -12,6 +12,10 @@ mod osd;
 mod sound;
 mod prefs;
 mod protocol;
+mod rec;
+#[cfg(test)]
+mod replay;
+mod report;
 mod stats;
 mod tray;
 mod undo;
@@ -72,10 +76,19 @@ async fn refresh(dev: Dev<'_>) -> Result<device::State, String> {
 }
 
 /// "Simpan permanen di mouse" (caps `save_permanent`): only from that button.
+/// `settings` (with `base`, what the edit started from): the window's edit, for caps `stages_on_save`. `draft`: buttons,
+/// G-Shift, profile name and enabled profiles, for caps `buttons_on_save`; the macros come from the app's own store.
 #[tauri::command]
-async fn save_to_mouse(dev: Dev<'_>) -> Result<device::State, String> {
-    let h = dev.inner().clone();
-    blocking(move || h.call(Cmd::SaveToMouse)).await
+async fn save_to_mouse(app: AppHandle, settings: Option<Settings>, base: Option<Settings>, draft: Option<driver::Draft>) -> Result<device::State, String> {
+    let h = app.state::<Handle>().inner().clone();
+    let draft = draft.map(|mut d| {
+        if let Some(c) = h.snapshot().caps {
+            d.macros = app.state::<Store>().get().macros_of(c.id).to_vec();
+        }
+        Box::new(d)
+    });
+    // flash writes with their read-backs, and restores when one fails, take far longer than a setting
+    blocking(move || h.call_for(device::CALL * 8, |r| Cmd::SaveToMouse(settings, base, draft, r))).await
 }
 
 /// `base`: the settings the window's edit started from, so that only the edited fields are written.
@@ -138,13 +151,14 @@ struct Profile<'a> {
 fn export_profile(app: AppHandle, dev: Dev) -> Result<String, String> {
     let st = dev.snapshot();
     let driver = watch::driver_id(&st);
+    let model = st.firmware.as_ref().map(|_| st.model_name().to_string());
     let (Some(settings), Some(buttons)) = (st.settings, st.buttons) else {
         return Err("Belum ada data dari mouse untuk diekspor.".into());
     };
     let profile = Profile {
         format: "wispmouse-profile",
         version: 2, // 1 could hold a stand-in button table of a mouse whose buttons were not read
-        model: st.firmware.map(|f| f.model),
+        model,
         rate_hz: driver::rate_hz_of(&driver, settings.rate_idx),
         driver,
         settings,
@@ -486,7 +500,8 @@ async fn save_macros(app: AppHandle, macros: Vec<Option<prefs::Macro>>, confirme
         let filled = |s: u8| {
             pool_has(&c, &macros, onboard.is_some(), s) || (!c.onboard.macro_whole_pool && !has(old.macros_of(c.id), s))
         };
-        if unbind_empty(&mut buttons, c.onboard.remappable, filled) {
+        // buttons stored in the mouse's profile only change with the permanent save
+        if !c.onboard.buttons_on_save && unbind_empty(&mut buttons, c.onboard.remappable, filled) {
             return dev.call_on(profile, device::CALL, move |r| Cmd::ApplyButtons(buttons, None, r));
         }
         Ok(dev.snapshot())
@@ -886,19 +901,77 @@ fn set_osd_volume(app: AppHandle, volume: u8) -> Result<PrefsView, String> {
     Ok(prefs_view(&app))
 }
 
-/// "Salin info perangkat" (Settings): plain text of the plugged-in HID devices no driver lists, with each collection's
-/// usage page, usage and report lengths, so a user can paste why a device is not detected. With no mouse connected it
-/// also has the listed ones that could not be opened. Sends nothing.
+/// "Salin laporan": the connected mouse, what the window shows for it, every mouse-like HID device and the driver's own
+/// reading, as one text without private data (report.rs). Only reads; gives a text in every state.
 #[tauri::command]
-fn device_report(dev: Dev) -> String {
-    driver::unlisted_report(dev.snapshot().connected)
+async fn mouse_report(app: AppHandle, dev: Dev<'_>) -> Result<String, String> {
+    let (h, version) = (dev.inner().clone(), app.package_info().version.to_string());
+    blocking(move || Ok(report::gather(&h, &version))).await
 }
 
-/// "Salin laporan Logitech": only reads from the mouse, on the user's click; the window copies the text.
+/// "Rekam masalah" (rec.rs): in memory only; has the worker open and read the mouse again so that this is in it. Works
+/// without a connected mouse too: the tries to open it are recorded then. One that already runs just goes on. The window
+/// hears every change, also when it stops by itself, in the "recording" event.
 #[tauri::command]
-async fn logitech_report(dev: Dev<'_>) -> Result<String, String> {
+async fn record_start(app: AppHandle, dev: Dev<'_>) -> Result<rec::Status, String> {
     let h = dev.inner().clone();
-    blocking(move || h.report()).await
+    blocking(move || {
+        if !rec::start(rec::plugged) {
+            return Ok(rec::status());
+        }
+        h.send(device::Cmd::Reconnect);
+        let st = rec::status();
+        let _ = app.emit("recording", &st);
+        std::thread::spawn(move || {
+            while rec::status().state == "recording" {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            // stop and cancel tell the window themselves
+            let st = rec::status();
+            if matches!(st.ended, Some("time" | "size")) {
+                let _ = app.emit("recording", st);
+            }
+        });
+        Ok(st)
+    })
+    .await
+}
+
+/// Ends the recording: the report of `mouse_report`, then what went over. The same text again until `record_cancel`.
+#[tauri::command]
+async fn record_stop(app: AppHandle, dev: Dev<'_>) -> Result<String, String> {
+    let (h, version) = (dev.inner().clone(), app.package_info().version.to_string());
+    blocking(move || {
+        let running = rec::status().state == "recording";
+        let text = rec::finish(|| report::gather(&h, &version)).ok_or("Tidak ada rekaman.")?;
+        if running {
+            let _ = app.emit("recording", rec::status());
+        }
+        Ok(text)
+    })
+    .await
+}
+
+#[tauri::command]
+fn record_cancel(app: AppHandle) -> rec::Status {
+    rec::cancel();
+    let st = rec::status();
+    let _ = app.emit("recording", &st);
+    st
+}
+
+#[tauri::command]
+fn record_state() -> rec::Status {
+    rec::status()
+}
+
+/// Saves the text the window shows (the recording, with the user's note on top) in Downloads.
+#[tauri::command]
+fn record_save(app: AppHandle, text: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = dir.join(format!("wispmouse-rekaman-{}.txt", history::now()));
+    std::fs::write(&path, text).map_err(|e| format!("gagal menyimpan: {e}"))?;
+    Ok(path.display().to_string())
 }
 
 /// The popup follows the window's theme: its colours, already resolved for the current mode, are saved and used by
@@ -1133,7 +1206,7 @@ fn popup_detail(app: &AppHandle, m: &osd::Msg) -> Option<String> {
             app.state::<History>().estimate_hours().map(|h| format!("{} {}", tray::hours_text(h), t("lagi")))
         }
         (osd::Kind::Full, _) => Some(t("angkat dari dock supaya baterai awet").into()),
-        (osd::Kind::Link(true), _) => st.firmware.as_ref().map(|f| f.model.clone()),
+        (osd::Kind::Link(true), _) => st.firmware.as_ref().map(|_| st.model_name().to_string()),
         _ => None,
     }
 }
@@ -1200,8 +1273,12 @@ fn main() {
             set_sound_master,
             set_osd_volume,
             set_osd_look,
-            device_report,
-            logitech_report,
+            mouse_report,
+            record_start,
+            record_stop,
+            record_cancel,
+            record_state,
+            record_save,
             test_osd_sound,
             set_notify_cfg,
             reset_mouse,

@@ -9,6 +9,10 @@ export interface AskOpt {
   ok?: string;
   /** red OK button (deleting, overwriting) */
   danger?: boolean;
+  /** only something to read: no Cancel button */
+  notice?: boolean;
+  /** a long text to select and copy, selected when it opens */
+  text?: string;
 }
 
 /** the dialog on screen (its close function), if any */
@@ -28,6 +32,13 @@ export function ask(message: string, opt: AskOpt): Promise<boolean> {
     back.querySelector("p")!.textContent = tr(message);
     back.querySelector(".modal-cancel")!.textContent = tr("Batal");
     back.querySelector(".modal-ok")!.textContent = tr(opt.ok ?? "Lanjut");
+    back.querySelector<HTMLElement>(".modal-cancel")!.hidden = !!opt.notice;
+    if (opt.text != null) {
+      const box = document.createElement("textarea");
+      box.readOnly = true;
+      box.value = opt.text;
+      back.querySelector("p")!.after(box);
+    }
     const prev = document.activeElement as HTMLElement | null;
 
     const done = (v: boolean) => {
@@ -54,6 +65,8 @@ export function ask(message: string, opt: AskOpt): Promise<boolean> {
 
     document.body.append(back);
     play("open", "dialog");
-    back.querySelector<HTMLButtonElement>(".modal-ok")!.focus();
+    const box = back.querySelector("textarea");
+    if (box) box.select(), box.scrollTo(0, 0);
+    else back.querySelector<HTMLButtonElement>(".modal-ok")!.focus();
   });
 }

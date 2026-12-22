@@ -42,12 +42,30 @@ Hub command enum (all codes from the bundle):
 | 0A | ReportMouseStatus | receives. [6] bit 0 DPI, bit 1 polling, bit 2 profile, bit 3 DPI light, bit 6 battery |
 | 02 DownLoadDriverStatus, 05/06/13 pairing, 09 RestoreFactory, 0D EnterUSBUpgradeMode, 14/15 4K-RGB mode, 16/17 far-distance mode, 18/19 dongle light, 1D dongle version, 5A/5B upgrade reports | | **never** |
 
+## Which collection (2026-12-22)
+
+The hub filters devices by FF04 / usage 2 and calls `sendReport(8, ...)`. WebHID shows one device with all collections of
+the interface, and the browser sends to the one that has report 8. On Windows every collection has its own path, so
+Wispmouse has to pick it. A real A9 Plus NK, on its cable (373B:1115) and behind its receiver (373B:10C9), has (OpenMouse
+`captures/atk-a9-plus-nk` @f9aa90b):
+
+| Collection | Reports |
+|---|---|
+| 000C / 1 | input 05 |
+| FF02 / 2 | input and output 13 (19 bytes) |
+| FF02 / 2 | input and output **08** (16 bytes): the config channel |
+| FF04 / 2 | feature 06 only |
+
+Up to 1.0.6 the driver wrote to FF04, which has no output report: Windows refuses that with code 1
+(ERROR_INVALID_FUNCTION). OpenMouse also used FF02 / 2 on an X1 PRO MAX, an A9 Ultimate and a VXE R1SE+. `config_channels`
+takes FF02 / 2 or FF04 / 2 with 17-byte input and output reports, on a device that has the hub's FF04 / 2.
+
 ## Model identification
 
 The hub reads CID/MID (cmd 10) and looks it up in its table `CompxFiltersCustomMap` (built from every non-receiver
 filter; a later entry with the same CID/MID wins). The sensor in that entry decides the DPI encoding and the
 limits. Many mice share one PID (for example 3554:F58C holds VXE R1 PRO, R1 PRO MAX and others), so the PID alone is
-not enough. Wispmouse does the same: it opens the FF04 collection, checks online (03), asks CID/MID (10) and takes
+not enough. Wispmouse does the same: it opens the collection with report 8 (see "Which collection"), checks online (03), asks CID/MID (10) and takes
 the mouse only if its sensor belongs to that driver group. An unknown CID/MID is never written to.
 
 ## Settings image (flash)
@@ -125,7 +143,7 @@ bytes. `Group::patch` runs every block through the same whitelist first, so a st
   built from the `fresh_settings` image is not stale.
 - CID/MID is asked again on every full read (probe / wake-up), on the battery tick and before every write. Another
   mouse paired to the same receiver releases the device, so it is identified again (with its own sensor encoding).
-- `connect()` tries every FF04 collection of a (VID, PID), so a second receiver with the same PID is not hidden by a
+- `connect()` tries every config collection of a (VID, PID), so a second receiver with the same PID is not hidden by a
   first one whose mouse sleeps.
 
 ### Values Wispmouse cannot show
@@ -262,7 +280,7 @@ a G mouse.
 
 ## Check first on real hardware (read only)
 
-1. The FF04 collection has report 8 as input and output, 17 bytes.
+1. Done 2026-12-22 from OpenMouse's captures: report 8 (17 bytes, in and out) is on FF02 / 2, not on FF04.
 2. Online (03), CID/MID (10), version (12), battery (04) and a full image read (0..189) answer as described. Note
    whether flash read replies carry the request's addr and len in bytes 3..5 (then set `REPLY_ECHOES_ADDR`).
 3. The CID/MID found is in the table and its sensor matches the mouse.

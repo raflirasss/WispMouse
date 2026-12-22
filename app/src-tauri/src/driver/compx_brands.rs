@@ -4,12 +4,13 @@
 //! Protocol (docs/compx-brands-protocol.md), proven from the official ATK V HUB web configurator (hub.atk.pro, build
 //! 3.2.36, the hub ATK and VXE both point to). Its bundle was saved as text and read, never run. The hub's Compx
 //! controller (`solutionProvider: COMPX`) speaks exactly the Spirit Pro protocol:
-//! - vendor collection usage page 0xFF04, usage 2; 17-byte output/input report ID 8:
+//! - 17-byte output/input report ID 8 on a vendor collection of usage page 0xFF02, usage 2 (`config_channels`; the hub
+//!   picks the device by its FF04 collection, which has no such report, and the browser sends to the one that does):
 //!   `08 cmd 00 addrHi addrLo len data[10] ck`, ck = (0x55 - sum(bytes 0..15)) & 0xFF; replies echo cmd.
 //! - settings in a flash image, each value stored as [v, 0x55 - v]; DPI records [x, y, flags, check].
 //! - the mouse is identified by GetMouseCIDMID (0x10), looked up in the hub's own CID/MID table.
 //!
-//! Differences from the Press Play driver: usage page FF04 (not FF02), 8 DPI slots, DPI encoding by sensor (PAW3950
+//! Differences from the Press Play driver: 8 DPI slots, DPI encoding by sensor (PAW3950
 //! Ultra: 10-DPI steps below 10000), LOD codes by sensor, 12 macros, and the hub writes whole blocks (10 bytes from
 //! address 0, two DPI stages = 8 bytes, 10 bytes from 169, 6 bytes from 181, two stage colours = 8 bytes, 8 bytes of
 //! DPI light from 76). Wispmouse writes the same blocks and keeps every byte it does not manage exactly as read.
@@ -359,6 +360,22 @@ fn is_home(g: &Group) -> bool {
 fn unknown_atk(id: (u8, u8)) -> bool {
     ATK_MICE.iter().any(|m| m.cid == id.0) && !ATK_MICE.iter().any(|m| (m.cid, m.mid) == id)
 }
+
+/// The collections of one (VID, PID) that take this driver's frames: report 8 in and out, 17 bytes with its id.
+/// The hub picks a device by its FF04 / 2 collection and then calls `sendReport(8)`; the browser finds the collection
+/// that has report 8. Windows gives each collection its own path, so that choice is made here. On a real mouse
+/// (OpenMouse captures/atk-a9-plus-nk @f9aa90b, cable and receiver) FF04 / 2 has only feature report 6, so every write to
+/// it fails with code 1, and FF02 / 2 is there twice: report 8 (17 bytes) and report 0x13 (20 bytes).
+fn config_channels(cols: Vec<(String, hid::Collection)>, page: u16, usage: u16) -> Vec<String> {
+    if !cols.iter().any(|(_, c)| (c.page, c.usage) == (page, usage)) {
+        return Vec::new(); // not a device the hub would take
+    }
+    cols.into_iter()
+        .filter(|(_, c)| [page, REPORT_PAGE].contains(&c.page) && c.usage == usage && [c.in_len, c.out_len] == [LEN as u16; 2])
+        .map(|(p, _)| p)
+        .collect()
+}
+const REPORT_PAGE: u16 = 0xFF02;
 
 /// The unlisted ids that may be spoken to: the vendor id also covers keyboards and headsets, so only a device with a
 /// mouse collection gets a report.
@@ -978,6 +995,9 @@ pub(crate) const NO_CONFIG: &str = "Mouse terdeteksi, tapi interface konfigurasi
 /// The mouse behind a plugged-in id did not answer the online / CID-MID query.
 pub(crate) const NO_ANSWER: &str = "Mouse terdeteksi, tapi tidak menjawab (tidur? gerakkan mouse-nya)";
 
+/// Windows did not take the requests, so the mouse was never asked.
+const SEND_REFUSED: &str = "Mouse terdeteksi, tapi perintah ke mouse ini gagal dikirim";
+
 /// Why a plugged-in id of this family gave no mouse, for `State.error` (instead of a silent "not connected").
 /// `paths` = config collections found, `answers` = CID/MID each opened one gave (None = no answer), `known` = a
 /// CID/MID some group of the family takes. None when a group of the family takes an answering mouse: that group
@@ -1017,10 +1037,12 @@ static PROBES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 pub(crate) fn no_answer_note(probes: &[String]) -> String {
     let got: Vec<&String> = probes.iter().filter(|p| p.contains("bukan jawaban") || p.contains("checksum beda") || p.contains("kirim gagal")).collect();
     if got.is_empty() {
-        NO_ANSWER.into()
-    } else {
-        format!("Mouse terdeteksi dan dibuka, tetapi balasan modelnya tidak dikenali Wispmouse ({})", got.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" | "))
+        return NO_ANSWER.into();
     }
+    // nothing came back at all: the requests never reached the mouse, so its reply is not to blame
+    let refused = got.iter().all(|p| p.contains("kirim gagal") && !p.contains("bukan jawaban") && !p.contains("checksum beda"));
+    let what = if refused { SEND_REFUSED } else { "Mouse terdeteksi dan dibuka, tetapi balasan modelnya tidak dikenali Wispmouse" };
+    format!("{what} ({})", got.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" | "))
 }
 
 // ---------- buttons and macros ----------
@@ -1894,14 +1916,14 @@ impl Driver for CompxBrand {
         order.sort_by_key(|id| g.receivers.contains(id));
         let mut last_err = None;
         // config collections found, and the CID/MID each cable path answered with (None = no answer)
-        let mut paths = 0;
+        let mut tried: Vec<String> = Vec::new();
         let mut answers = Vec::new();
         let mut seen = Vec::new();
         for (vid, pid) in order {
-            // every FF04 collection of this (VID, PID): two receivers with the same PID can be plugged in at once,
+            // every config collection of this (VID, PID): two receivers with the same PID can be plugged in at once,
             // and the first may hold a sleeping mouse while the second one's mouse answers
-            for (path, _) in hid::find_named(vid, pid, g.usage_page, Some(g.usage)) {
-                paths += 1;
+            for path in config_channels(hid::collections(vid, pid), g.usage_page, g.usage) {
+                tried.push(path.clone());
                 match hid::Device::open(&path) {
                     Ok(d) => {
                         self.dev = Some(d);
@@ -1962,8 +1984,8 @@ impl Driver for CompxBrand {
             None => {
                 // an id is plugged in but no mouse connected: say why, unless another ATK group takes the mouse
                 let known = |(c, m): (u8, u8)| ATK_MICE.iter().any(|x| (x.cid, x.mid) == (c, m));
-                let probes: Vec<String> = PROBES.lock().unwrap().iter().map(|(_, p)| p.clone()).collect();
-                if let Some(note) = connect_note(paths, &answers, known).map(|n| if n == NO_ANSWER { no_answer_note(&probes) } else { n }) {
+                let probes: Vec<String> = PROBES.lock().unwrap().iter().filter(|(k, _)| tried.contains(k)).map(|(_, p)| p.clone()).collect();
+                if let Some(note) = connect_note(tried.len(), &answers, known).map(|n| if n == NO_ANSWER { no_answer_note(&probes) } else { n }) {
                     cx.update(|s| s.error = Some(note));
                 }
                 Connect::Absent
@@ -3645,7 +3667,41 @@ mod tests {
         assert!(n.contains("balasan modelnya tidak dikenali") && n.contains("09 10 00") && !n.contains("tidur"), "{n}");
         let n = no_answer_note(&["CID/MID: checksum beda: 08 10".into()]);
         assert!(n.contains("checksum beda"), "{n}");
-        assert!(no_answer_note(&["online: kirim gagal: parameter salah".into()]).contains("kirim gagal"));
+        // refused by Windows: the mouse never replied, so its reply is not blamed (the text a user saw in 1.0.6)
+        let n = no_answer_note(&["online: kirim gagal: menulis ke device gagal (kode 1), CID/MID: kirim gagal: menulis ke device gagal (kode 1)".into()]);
+        assert!(n.starts_with(SEND_REFUSED) && n.contains("kode 1") && !n.contains("balasan"), "{n}");
+        let n = no_answer_note(&["CID/MID: kirim gagal: x".into(), "CID/MID: bukan jawaban: 09".into()]);
+        assert!(n.contains("balasan modelnya tidak dikenali"), "{n}");
+    }
+
+    /// The collections of a real ATK A9 Plus NK and its receiver, and what it answered (OpenMouse
+    /// captures/atk-a9-plus-nk/wired-1.30.json and receiver-1.30.json @f9aa90b). Lengths: payload + the report id.
+    #[test]
+    fn a9_plus_frames_go_to_the_collection_with_report_8() {
+        let col = |page, usage, in_len, out_len, feature_len| hid::Collection { page, usage, in_len, out_len, feature_len };
+        let at = |n: &str, c| (n.to_string(), c);
+        let real = vec![at("consumer", col(0x0C, 1, 3, 0, 0)), at("r13", col(0xFF02, 2, 20, 20, 0)), at("r08", col(0xFF02, 2, 17, 17, 0)), at("ff04", col(0xFF04, 2, 0, 0, 65))];
+        let g = &ATK_3395;
+        assert_eq!(config_channels(real.clone(), g.usage_page, g.usage), ["r08"]);
+        // no FF04: not one of the hub's devices (3554 ids are shared with other brands); BITMOUSE's FF05 is not ours
+        assert!(config_channels(real[..3].to_vec(), g.usage_page, g.usage).is_empty());
+        assert!(config_channels(vec![at("bit", col(0xFF05, 1, 64, 64, 0))], g.usage_page, g.usage).is_empty());
+        // a device with the report on FF04 itself is taken as before
+        assert_eq!(config_channels(vec![at("own", col(0xFF04, 2, 17, 17, 0))], g.usage_page, g.usage), ["own"]);
+
+        let hex = |s: &str| -> [u8; LEN] { s.split(' ').map(|b| u8::from_str_radix(b, 16).unwrap()).collect::<Vec<_>>().try_into().unwrap() };
+        let (ask, reply) = (hex("08 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 3d"), hex("08 10 00 00 00 02 02 53 00 00 00 00 00 00 00 00 e6"));
+        assert_eq!(req_cidmid(), ask);
+        assert!(answers(&ask, &reply, true));
+        assert_eq!(g.mouse(reply[6], reply[7]).unwrap().name, "ATK A9 Plus NK");
+        for (f, r) in [
+            ("08 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 49", "08 04 00 00 00 02 64 00 10 9a 00 00 00 00 00 00 39"),
+            ("08 08 00 00 00 06 00 00 00 00 00 00 00 00 00 00 3f", "08 08 00 00 00 06 01 54 01 54 00 55 00 00 00 00 40"),
+            ("08 08 00 00 a9 0a 00 00 00 00 00 00 00 00 00 00 92", "08 08 00 00 a9 0a 02 53 00 55 0c 49 00 55 00 55 e9"),
+        ] {
+            let (f, r) = (hex(f), hex(r));
+            assert!(allowed(&f) && answers(&f, &r, true));
+        }
     }
 
     /// PAW3955 Master (ATK A9 Air + and the other "+" models): the DPI rows are at 0x1B00, 6 bytes each. The codec is the

@@ -361,6 +361,10 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
     }
     // DPI the mouse cannot take (`dpi_readonly`: model with an unknown sensor): the preset keeps the mouse's own
     let pc = to_pc(driver, st, s);
+    // what only the stored profile holds is never taken from a preset
+    if st.caps.as_ref().is_some_and(|c| c.onboard.dpi_readonly) {
+        s.extras.retain(|k, _| k != "default_stage" && k != "shift_stage");
+    }
     if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
         if pc {
             s.active_stage = 1;
@@ -401,6 +405,10 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
                 *b = *cur;
             }
         }
+    }
+    // buttons stored in the mouse's profile are never taken from a preset
+    if let (Some(cur_b), true) = (st.buttons, st.caps.as_ref().is_some_and(|c| c.onboard.buttons_on_save)) {
+        *b = cur_b;
     }
     if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
         // a mouse without debounce keeps its own value; 255 (unreadable, kept) from this same model is the mouse's own
@@ -471,7 +479,7 @@ pub fn fit_issue(s: &Settings, driver: &str, st: &State) -> Option<String> {
     }
     // DPI: this connection's ranges, else the caps' ranges, else dpi_min..max by dpi_step
     let lim_ranges = lim.and_then(|l| l.dpi_ranges.as_ref()).filter(|r| !r.is_empty());
-    let max_dpi = lim_ranges.and_then(|r| r.last()).map(|r| r.max).or(st.firmware.as_ref().map(|f| f.max_dpi)).unwrap_or(c.dpi_max);
+    let max_dpi = lim_ranges.and_then(|r| r.last()).map(|r| r.max).or(st.told_max_dpi()).unwrap_or(c.dpi_max);
     let min_dpi = lim_ranges.and_then(|r| r.first()).map_or(c.dpi_min, |r| r.min);
     let one = [crate::driver::DpiRange { min: min_dpi, max: max_dpi, step: c.dpi_step }];
     let ranges: &[crate::driver::DpiRange] = match lim_ranges {
@@ -919,6 +927,14 @@ mod tests {
         assert_eq!(fit_issue(&base, "spirit", &ro).as_deref(), Some("mouse ini hanya bisa dibaca"));
         // nothing read yet: no verdict (the caller refuses on its own)
         assert_eq!(fit_issue(&base, "spirit", &State { settings: None, ..cur.clone() }), None);
+        // a mouse that does not tell its highest DPI (0): the caps' limit counts, both ways
+        let c = cur.caps.clone().unwrap();
+        let fw = crate::protocol::Firmware { name: String::new(), receiver: String::new(), mouse: String::new(), model: String::new(), max_dpi: 0 };
+        let quiet = State { firmware: Some(fw), limits: None, ..cur.clone() };
+        let at = |d: u16| Settings { dpi: { let mut v = base.dpi; v[0] = d; v }, ..base.clone() };
+        assert_ne!(quiet.settings.as_ref().unwrap().dpi[0], c.dpi_max);
+        assert_eq!(fit_issue(&at(c.dpi_max), "spirit", &quiet), None);
+        assert!(fit_issue(&at(c.dpi_max + c.dpi_step), "spirit", &quiet).is_some());
     }
 
     #[test]

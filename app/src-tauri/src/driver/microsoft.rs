@@ -264,6 +264,8 @@ struct Link {
     handle: windows_sys::Win32::Foundation::HANDLE,
     feature_len: usize,
     input_len: usize,
+    path: String,
+    col: hid::Collection,
 }
 
 // Only used from the HID worker thread.
@@ -274,6 +276,11 @@ impl Link {
         use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
         use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
         let col = hid::collection(path).ok_or("info collection tidak terbaca")?;
+        #[cfg(test)]
+        if crate::replay::on() {
+            let handle = std::ptr::null_mut();
+            return crate::replay::open(path).map(|col| Link { handle, feature_len: col.feature_len as usize, input_len: col.in_len as usize, path: path.into(), col });
+        }
         let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE;
         // read/write first; the Classic's Consumer Control collection may only open query-only (feature and
@@ -281,7 +288,7 @@ impl Link {
         for access in [GENERIC_READ | GENERIC_WRITE, 0] {
             let h = unsafe { CreateFileW(w.as_ptr(), access, share, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
             if h != INVALID_HANDLE_VALUE {
-                return Ok(Link { handle: h, feature_len: col.feature_len as usize, input_len: col.in_len as usize });
+                return Ok(Link { handle: h, feature_len: col.feature_len as usize, input_len: col.in_len as usize, path: path.into(), col });
             }
         }
         Err(format!("membuka device gagal (kode {})", unsafe { windows_sys::Win32::Foundation::GetLastError() }))
@@ -291,6 +298,16 @@ impl Link {
         let mut buf = vec![0u8; self.feature_len.max(data.len() + 1)];
         buf[0] = RID_WRITE;
         buf[1..1 + data.len()].copy_from_slice(data);
+        let r = self.set_feature_raw(&buf);
+        crate::rec::call(&self.path, self.col, "set_feature", Some(RID_WRITE), Some(&buf), r.as_ref().map(|_| None).map_err(String::as_str));
+        r
+    }
+
+    fn set_feature_raw(&mut self, buf: &[u8]) -> Result<(), String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return crate::replay::set_feature(&self.path, buf);
+        }
         let ok = unsafe {
             windows_sys::Win32::Devices::HumanInterfaceDevice::HidD_SetFeature(self.handle, buf.as_ptr() as _, buf.len() as u32)
         };
@@ -302,6 +319,16 @@ impl Link {
     }
 
     fn get_input(&mut self) -> Result<Vec<u8>, String> {
+        let r = self.get_input_raw();
+        crate::rec::call(&self.path, self.col, "get_input", Some(RID_READ), None, r.as_deref().map(Some).map_err(String::as_str));
+        r
+    }
+
+    fn get_input_raw(&mut self) -> Result<Vec<u8>, String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return crate::replay::get(&self.path, "get_input", RID_READ);
+        }
         let mut buf = vec![0u8; self.input_len.max(8)];
         buf[0] = RID_READ;
         let ok = unsafe {
@@ -317,7 +344,9 @@ impl Link {
 
 impl Drop for Link {
     fn drop(&mut self) {
-        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.handle) };
+        if !self.handle.is_null() {
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(self.handle) };
+        }
     }
 }
 

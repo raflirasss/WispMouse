@@ -6,6 +6,9 @@
 
 use std::ptr::{null, null_mut};
 
+use crate::rec;
+#[cfg(test)]
+use crate::replay;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
@@ -33,6 +36,10 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// Paths of HID interfaces whose path contains all of `needles` (lower-case). Nothing is opened.
 fn list_paths(needles: &[&str]) -> Vec<String> {
+    #[cfg(test)]
+    if let Some(all) = replay::paths() {
+        return all.into_iter().filter(|p| needles.iter().all(|n| p.contains(n))).collect();
+    }
     let mut out = Vec::new();
     unsafe {
         let mut guid: GUID = std::mem::zeroed();
@@ -111,6 +118,10 @@ unsafe fn handle_caps(h: HANDLE) -> Option<Collection> {
 
 /// Collection info of a path, opened with query-only access (nothing can be sent this way).
 pub fn collection(path: &str) -> Option<Collection> {
+    #[cfg(test)]
+    if replay::on() {
+        return replay::collection(path);
+    }
     unsafe {
         let h = open_handle(path, 0, 0)?;
         let c = handle_caps(h);
@@ -127,6 +138,10 @@ pub fn collections(vid: u16, pid: u16) -> Vec<(String, Collection)> {
 
 /// HID product string of a path (query-only access), e.g. "USB Receiver", "SPIRIT", "ATLAS Lite".
 pub fn product_string(path: &str) -> Option<String> {
+    #[cfg(test)]
+    if replay::on() {
+        return replay::product(path);
+    }
     unsafe {
         let h = open_handle(path, 0, 0)?;
         let mut buf = [0u16; 128];
@@ -190,7 +205,7 @@ pub fn pids_of(vid: u16) -> Vec<u16> {
 }
 
 /// VID/PID in a device path such as `\\?\hid#vid_046d&pid_c52b&mi_02#...`.
-fn path_ids(path: &str) -> Option<(u16, u16)> {
+pub fn path_ids(path: &str) -> Option<(u16, u16)> {
     let lower = path.to_lowercase();
     let hex = |key: &str| {
         let i = lower.find(key)? + key.len();
@@ -203,6 +218,13 @@ fn path_ids(path: &str) -> Option<(u16, u16)> {
 pub fn interface_of(path: &str) -> Option<u8> {
     let lower = path.to_lowercase();
     let i = lower.find("mi_")? + 3;
+    u8::from_str_radix(lower.get(i..i + 2)?, 16).ok()
+}
+
+/// Collection number (`&colxx`) in a device path, when it has one.
+pub fn col_of(path: &str) -> Option<u8> {
+    let lower = path.to_lowercase();
+    let i = lower.find("&col")? + 4;
     u8::from_str_radix(lower.get(i..i + 2)?, 16).ok()
 }
 
@@ -226,6 +248,8 @@ pub struct Device {
     read_buf: Vec<u8>,
     pending: bool,
     write_ov: Box<OVERLAPPED>,
+    /// For the recorder and the replayed mouse.
+    path: String,
     /// Report lengths of the opened collection (zeros if the caps could not be read).
     pub caps: Collection,
 }
@@ -249,6 +273,19 @@ impl Device {
     }
 
     fn open_access(path: &str, access: u32) -> Result<Device, String> {
+        let r = Self::open_raw(path, access);
+        let c = r.as_ref().map(|d| d.caps).unwrap_or_default();
+        rec::call(path, c, if access == 0 { "open0" } else { "open" }, None, None, r.as_ref().map(|_| None).map_err(String::as_str));
+        r
+    }
+
+    fn open_raw(path: &str, access: u32) -> Result<Device, String> {
+        #[cfg(test)]
+        if replay::on() {
+            let caps = replay::open(path)?;
+            let ov = || Box::new(unsafe { std::mem::zeroed() });
+            return Ok(Device { handle: null_mut(), read_ov: ov(), read_buf: Vec::new(), pending: false, write_ov: ov(), path: path.into(), caps });
+        }
         unsafe {
             let handle = open_handle(path, access, FILE_FLAG_OVERLAPPED).ok_or_else(|| last_error("membuka device"))?;
             let mut read_ov: Box<OVERLAPPED> = Box::new(std::mem::zeroed());
@@ -257,12 +294,22 @@ impl Device {
             write_ov.hEvent = CreateEventW(null(), 1, 0, null());
             let caps = handle_caps(handle).unwrap_or_default();
             let read_buf = vec![0; (caps.in_len as usize).max(REPORT_LEN)];
-            Ok(Device { handle, read_ov, read_buf, pending: false, write_ov, caps })
+            Ok(Device { handle, read_ov, read_buf, pending: false, write_ov, path: path.into(), caps })
         }
     }
 
     /// Write one report (65 bytes with the leading report ID 0). Waits up to 1 s.
     pub fn write(&mut self, data: &[u8]) -> Result<usize, String> {
+        let r = self.write_raw(data);
+        rec::call(&self.path, self.caps, "write", data.first().copied(), Some(data), r.as_ref().map(|_| None).map_err(String::as_str));
+        r
+    }
+
+    fn write_raw(&mut self, data: &[u8]) -> Result<usize, String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return replay::write(&self.path, data);
+        }
         unsafe {
             let mut done = 0u32;
             let ov = &mut *self.write_ov as *mut OVERLAPPED;
@@ -299,6 +346,16 @@ impl Device {
         let mut buf = vec![0u8; (self.caps.feature_len as usize).max(data.len() + 1)];
         buf[0] = id;
         buf[1..1 + data.len()].copy_from_slice(data);
+        let r = self.set_feature_raw(&buf);
+        rec::call(&self.path, self.caps, "set_feature", Some(id), Some(&buf), r.as_ref().map(|_| None).map_err(String::as_str));
+        r
+    }
+
+    fn set_feature_raw(&mut self, buf: &[u8]) -> Result<(), String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return replay::set_feature(&self.path, buf);
+        }
         if unsafe { HidD_SetFeature(self.handle, buf.as_ptr() as _, buf.len() as u32) } {
             Ok(())
         } else {
@@ -309,6 +366,16 @@ impl Device {
     /// Read feature report `id` (WebHID `receiveFeatureReport`): returns the report with its ID byte first.
     /// Done with an overlapped IOCTL_HID_GET_FEATURE (HidD_GetFeature is not safe on an overlapped handle). Waits up to 1 s.
     pub fn get_feature(&mut self, id: u8) -> Result<Vec<u8>, String> {
+        let r = self.get_feature_raw(id);
+        rec::call(&self.path, self.caps, "get_feature", Some(id), None, r.as_deref().map(Some).map_err(String::as_str));
+        r
+    }
+
+    fn get_feature_raw(&mut self, id: u8) -> Result<Vec<u8>, String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return replay::get(&self.path, "get_feature", id);
+        }
         const IOCTL_HID_GET_FEATURE: u32 = 0x000B_0192;
         let mut buf = vec![0u8; (self.caps.feature_len as usize).max(2)];
         buf[0] = id;
@@ -342,6 +409,16 @@ impl Device {
     /// Input report `id` asked for over the control pipe (GET_REPORT(Input), HidD_GetInputReport), overlapped like
     /// `get_feature`. The id is the first byte of the answer. Waits up to 1 s.
     pub fn get_input(&mut self, id: u8) -> Result<Vec<u8>, String> {
+        let r = self.get_input_raw(id);
+        rec::call(&self.path, self.caps, "get_input", Some(id), None, r.as_deref().map(Some).map_err(String::as_str));
+        r
+    }
+
+    fn get_input_raw(&mut self, id: u8) -> Result<Vec<u8>, String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return replay::get(&self.path, "get_input", id);
+        }
         const IOCTL_HID_GET_INPUT_REPORT: u32 = 0x000B_01A2;
         let mut buf = vec![0u8; (self.caps.in_len as usize).max(2)];
         buf[0] = id;
@@ -370,6 +447,17 @@ impl Device {
 
     /// Read one input report into `buf`. Returns Ok(0) when nothing arrived within `ms` milliseconds.
     pub fn read_timeout(&mut self, buf: &mut [u8], ms: i32) -> Result<usize, String> {
+        let r = self.read_raw(buf, ms);
+        let got = r.as_ref().map(|&n| Some(&buf[..n])).map_err(String::as_str);
+        rec::call(&self.path, self.caps, "read", None, None, got);
+        r
+    }
+
+    fn read_raw(&mut self, buf: &mut [u8], ms: i32) -> Result<usize, String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return replay::read(&self.path, buf, ms);
+        }
         unsafe {
             let ov = &mut *self.read_ov as *mut OVERLAPPED;
             let mut got = 0u32;
@@ -403,6 +491,10 @@ impl Device {
 
 impl Drop for Device {
     fn drop(&mut self) {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return;
+        }
         unsafe {
             if self.pending {
                 CancelIo(self.handle);
@@ -423,6 +515,7 @@ mod tests {
     #[test]
     fn ids_from_path() {
         assert_eq!(path_ids(r"\\?\hid#vid_046d&pid_c52b&mi_02&col01#8&1#{4d1e55b2}"), Some((0x046D, 0xC52B)));
+        assert_eq!((col_of(r"\\?\hid#vid_046d&pid_c52b&mi_02&Col0a#8"), col_of(r"\\?\hid#vid_046d&mi_02#8")), (Some(10), None));
         assert_eq!(path_ids(r"\\?\HID#VID_A8A5&PID_2255&MI_00#7&1"), Some((0xA8A5, 0x2255)));
         // Bluetooth style paths have no vid_/pid_ pair
         assert_eq!(path_ids(r"\\?\hid#{00001124-0000}_vid&0002046d_pid&b023#9&1"), None);

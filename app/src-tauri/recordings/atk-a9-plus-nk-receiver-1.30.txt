@@ -1,0 +1,26 @@
+ATK A9 Plus NK, NearLink receiver, firmware Mouse 1.30
+Converted from OpenMouse (AGPL-3.0-or-later) @f9aa90b: captures/atk-a9-plus-nk/receiver-1.30.json
+https://github.com/OpenMouse-Project/mouse-protocol
+The capture gives no interface or collection numbers and no report lengths; they are filled in here from the report ids.
+
+== Rekaman lalu lintas mouse ==
+K1 373B:10C9 mi=1 col=1 000C/0001 in=8 out=0 feat=0 "NK mouse NANO dongle"
+K2 373B:10C9 mi=1 col=2 FF02/0002 in=20 out=20 feat=0 "NK mouse NANO dongle"
+K3 373B:10C9 mi=1 col=3 FF02/0002 in=17 out=17 feat=0 "NK mouse NANO dongle"
+K4 373B:10C9 mi=1 col=4 FF04/0002 in=0 out=0 feat=8 "NK mouse NANO dongle"
+0 openmouse K3 write 08 [08 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 3D] -> ok
+5 openmouse K3 read -> ok [08 10 00 00 00 02 02 53 00 00 00 00 00 00 00 00 E6]
+20 openmouse K3 write 08 [08 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 49] -> ok
+25 openmouse K3 read -> ok [08 04 00 00 00 02 64 00 10 9A 00 00 00 00 00 00 39]
+40 openmouse K3 write 08 [08 08 00 00 00 06 00 00 00 00 00 00 00 00 00 00 3F] -> ok
+45 openmouse K3 read -> ok [08 08 00 00 00 06 01 54 01 54 00 55 00 00 00 00 40]
+60 openmouse K3 write 08 [08 08 00 00 0C 04 00 00 00 00 00 00 00 00 00 00 35] -> ok
+65 openmouse K3 read -> ok [08 08 00 00 0C 04 1F 1F 00 17 00 00 00 00 00 00 E0]
+80 openmouse K3 write 08 [08 12 00 00 00 00 00 00 00 00 00 00 00 00 00 00 3B] -> ok
+85 openmouse K3 read -> ok [08 12 00 00 00 02 01 30 00 00 00 00 00 00 00 00 08]
+100 openmouse K3 write 08 [08 08 00 00 0A 02 00 00 00 00 00 00 00 00 00 00 39] -> ok
+105 openmouse K3 read -> ok [08 08 00 00 0A 02 01 54 00 00 00 00 00 00 00 00 E4]
+120 openmouse K3 write 08 [08 08 00 00 A9 0A 00 00 00 00 00 00 00 00 00 00 92] -> ok
+125 openmouse K3 read -> ok [08 08 00 00 A9 0A 02 53 00 55 0C 49 00 55 00 55 E9]
+140 openmouse K3 write 08 [08 08 00 00 BD 04 00 00 00 00 00 00 00 00 00 00 84] -> ok
+145 openmouse K3 read -> ok [08 08 00 00 BD 04 00 55 00 55 00 00 00 00 00 00 DA]

@@ -1,0 +1,66 @@
+/* Dev panel of the browser preview (devmode.ts). Loaded only from the mock, so it is never part of a build. */
+.dv-open { position: fixed; top: 4px; right: 146px; z-index: 230; height: 24px; max-width: 260px; padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px dashed var(--line-2); border-radius: 6px; background: var(--panel); color: var(--dim); font-size: 11px; }
+.dv-open:hover { color: var(--text); border-color: var(--dim); }
+.dv-open b { color: var(--accent); font-weight: 700; letter-spacing: 0.06em; }
+.dv-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-panel { position: fixed; inset: 0 0 0 auto; z-index: 231; width: 312px; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(150px, 1fr) auto; background: var(--panel); border-left: 1px solid var(--line-2); color: var(--text); font-size: 12px; }
+.dv-shell body { display: block; background: #000; }
+.dv-frame { display: block; border: 0; transform-origin: 0 0; }
+.dv-panel button { height: 26px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--text); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.dv-panel button:hover:not(:disabled) { background: var(--hover); }
+.dv-panel button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.dv-panel button:disabled { opacity: 0.35; cursor: default; }
+.dv-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dv-head { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.dv-title { display: flex; align-items: center; gap: 6px; }
+.dv-title b { flex: 1; font-size: 13px; }
+.dv-title button { width: 26px; padding: 0; }
+.dv-now { min-width: 0; }
+.dv-now strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-now small { color: var(--dim); }
+.dv-head input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); user-select: text; }
+.dv-list { overflow: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.dv-list h4 { position: sticky; top: 0; margin: 0; padding: 7px 12px 5px; display: flex; justify-content: space-between; background: var(--panel); color: var(--dim); font-size: 11px; font-weight: 700; }
+.dv-list h4 i { font-style: normal; font-weight: 400; }
+.dv-list button { display: flex; width: 100%; height: 25px; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 0; text-align: left; }
+.dv-list button span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.dv-list button small { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 10px; }
+.dv-list button.on small { color: inherit; }
+.dv-list p { margin: 12px; color: var(--dim); }
+.dv-ctl { max-height: 58vh; overflow: auto; scrollbar-width: thin; padding: 2px 12px 12px; border-top: 1px solid var(--line-2); }
+.dv-ctl h4 { margin: 10px 0 5px; display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; font-weight: 700; }
+.dv-ctl output { color: var(--text); font-family: var(--mono); font-weight: 400; }
+.dv-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.dv-row.c4 { grid-template-columns: repeat(4, 1fr); }
+.dv-row.c2 { grid-template-columns: repeat(2, 1fr); }
+.dv-row + .dv-row { margin-top: 5px; }
+.dv-row button { min-width: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; }
+.dv-ctl input[type="range"] { width: 100%; margin: 2px 0 6px; accent-color: var(--accent); }
+
+/* stand-in for the desktop popup that osd.rs draws */
+.dv-osd { position: fixed; z-index: 229; box-sizing: border-box; display: flex; align-items: center; gap: 14px; min-width: 300px; max-width: 560px; height: 76px; padding: 0 20px; border: 1px solid var(--o-edge); border-radius: 8px; background: var(--o-bg); color: var(--o-text); pointer-events: none; opacity: 0; transform: translateY(var(--from)); transition: opacity 0.22s ease-out, transform 0.22s ease-out; }
+.dv-osd.in { opacity: var(--o-op); transform: none; }
+.dv-osd .o-bar { flex: none; width: 4px; height: 40px; border-radius: 2px; background: var(--c); }
+.dv-osd .o-txt { flex: 1; min-width: 0; display: grid; }
+.dv-osd .o-txt * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-osd small { color: var(--o-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.dv-osd b { font-size: 21px; line-height: 1.25; }
+.dv-osd em { color: color-mix(in srgb, var(--o-muted) 65%, var(--c)); font-size: 11px; font-style: normal; font-weight: 600; }
+.dv-osd.detail { height: 100px; }
+.dv-osd.detail .o-bar { height: 64px; }
+.dv-osd.large { zoom: 1.3; }
+.dv-osd.mini { zoom: 0.8; height: 65px; min-width: 150px; border-radius: 13px; }
+.dv-osd.mini small { display: none; }
+.dv-osd .o-dots { flex: none; display: flex; align-items: center; gap: 5px; }
+.dv-osd .o-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--o-dim); }
+.dv-osd .o-dots i.past { background: color-mix(in srgb, var(--o-dim) 65%, var(--c)); }
+.dv-osd .o-dots i.now { background: var(--c); scale: 1.55; }
+.dv-osd .o-bat { flex: none; position: relative; width: 40px; height: 20px; box-sizing: border-box; margin-right: 4px; padding: 2px; border: 2px solid var(--o-muted); border-radius: 5px; }
+.dv-osd .o-bat::after { content: ""; position: absolute; right: -5px; top: 5px; width: 3px; height: 6px; border-radius: 1px; background: var(--o-muted); }
+.dv-osd .o-bat i { display: block; height: 100%; border-radius: 2px; background: var(--c); }
+.dv-osd.warn .o-bat i { animation: dv-blink 1s infinite; }
+.dv-osd.charge .o-bat i { animation: dv-fill 0.6s ease-out, dv-blink 1.2s 0.6s infinite; }
+.dv-osd .o-plug { flex: none; width: 64px; height: 24px; fill: var(--c); }
+@keyframes dv-blink { 50% { opacity: 0.45; } }
+@keyframes dv-fill { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) { .dv-osd, .dv-osd * { animation: none !important; transition: none; } }

@@ -317,6 +317,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -380,6 +381,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -583,6 +585,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -647,6 +650,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": true,
       "wheel_no_hold": false
@@ -1080,6 +1084,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -1324,6 +1329,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -1756,6 +1762,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -2011,6 +2018,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -2423,6 +2431,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -2866,6 +2875,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -3342,6 +3352,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [
@@ -3574,6 +3585,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -4044,6 +4056,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [
@@ -4276,6 +4289,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -4746,6 +4760,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [
@@ -4953,6 +4968,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -5423,6 +5439,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [
@@ -5724,6 +5741,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -5894,6 +5912,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -6045,6 +6064,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -6213,6 +6233,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -6366,6 +6387,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -6534,6 +6556,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -6700,6 +6723,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -6869,6 +6893,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -7051,6 +7076,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -7220,6 +7246,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -7397,6 +7424,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -7567,6 +7595,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -7747,6 +7776,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -7917,6 +7947,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -8159,6 +8190,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -8329,6 +8361,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -8567,6 +8600,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -8606,6 +8640,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -8780,6 +8815,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -8819,6 +8855,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -8984,6 +9021,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -9023,6 +9061,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -9172,6 +9211,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -9210,6 +9250,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -9332,6 +9373,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -9369,6 +9411,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -9538,6 +9581,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -9577,6 +9621,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -9747,6 +9792,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -9786,6 +9832,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -9955,6 +10002,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -9994,6 +10042,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -10141,6 +10190,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10179,6 +10229,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -10334,6 +10385,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10372,6 +10424,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -10442,6 +10495,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10474,6 +10528,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -10585,6 +10640,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10622,6 +10678,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -10772,6 +10829,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10810,6 +10868,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -10878,6 +10937,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10910,6 +10970,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -10964,6 +11025,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -10996,6 +11058,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -11049,6 +11112,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -11562,6 +11626,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -11763,6 +11828,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -12282,6 +12348,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -12380,6 +12447,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -12863,6 +12931,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -13069,6 +13138,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -13558,6 +13628,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -13752,6 +13823,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -14241,6 +14313,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -14434,6 +14507,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -14723,6 +14797,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 2,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -14881,6 +14956,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -15290,6 +15366,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -15475,6 +15552,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -15883,6 +15961,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [
@@ -16107,6 +16186,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -16507,6 +16587,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -16798,6 +16879,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -17202,6 +17284,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -17466,6 +17549,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -17819,6 +17903,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -17917,6 +18002,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -18102,6 +18188,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -18246,6 +18333,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -18614,6 +18702,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 50,
       "debounce_opts": [
@@ -18778,6 +18867,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -19025,6 +19115,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -19175,6 +19266,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -19532,6 +19624,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -19820,6 +19913,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": true
@@ -20181,6 +20275,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -20445,6 +20540,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": true
@@ -20486,6 +20582,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 10,
       "debounce_opts": [],
@@ -20593,6 +20690,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -20629,6 +20727,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 30,
       "debounce_opts": [
@@ -20752,6 +20851,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -20789,6 +20889,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -20890,6 +20991,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -20926,6 +21028,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -21040,6 +21143,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -21077,6 +21181,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -21187,6 +21292,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -21224,6 +21330,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -21278,6 +21385,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -21310,6 +21418,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 30,
       "debounce_opts": [
@@ -21373,6 +21482,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -21405,6 +21515,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -21456,6 +21567,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -21488,6 +21600,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -21551,6 +21664,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -21904,6 +22018,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 1,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -22100,6 +22215,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -22139,6 +22255,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -22168,8 +22285,76 @@
       "macros": false,
       "max_stages": 1,
       "models": [
-        "Mouse Logitech (receiver Unifying / Lightspeed / Bolt)",
-        "Mouse Logitech G / MX via kabel USB"
+        "PRO X Superlight",
+        "PRO X Superlight 2",
+        "PRO X Superlight 2 DEX",
+        "PRO X Superlight 2c",
+        "PRO X 2 Superstrike",
+        "G PRO Wireless",
+        "G PRO 2 Lightspeed",
+        "G PRO",
+        "G102 / G203 Prodigy",
+        "G102 / G203 Lightsync",
+        "G302",
+        "G303",
+        "G303 Shroud Edition",
+        "G304 / G305 Lightspeed",
+        "G309 Lightspeed",
+        "G402",
+        "G403",
+        "G403 Hero",
+        "G403 Wireless",
+        "G502 Proteus Core",
+        "G502 Proteus Spectrum",
+        "G502 Hero",
+        "G502 Lightspeed",
+        "G502 X",
+        "G502 X Lightspeed",
+        "G502 X Plus",
+        "G602",
+        "G603",
+        "G604",
+        "G703",
+        "G703 Hero",
+        "G705",
+        "G900",
+        "G903",
+        "G903 Hero",
+        "MX518",
+        "MX Master",
+        "MX Master 2S",
+        "MX Master 3",
+        "MX Master 3 for Business",
+        "MX Master 3S",
+        "MX Master 3S for Business",
+        "MX Master 4",
+        "MX Master 4 for Business",
+        "MX Anywhere 2",
+        "MX Anywhere 2S",
+        "MX Anywhere 3",
+        "MX Anywhere 3 for Business",
+        "MX Anywhere 3S",
+        "MX Anywhere 3S for Business",
+        "MX Vertical",
+        "MX Ergo",
+        "MX Ergo S",
+        "ERGO M575",
+        "Lift",
+        "Lift for Business",
+        "Signature M550",
+        "Signature M650",
+        "Signature Plus M750",
+        "POP Mouse",
+        "Pebble M350",
+        "Pebble Mouse 2 M350s",
+        "M185 / M235 / M310",
+        "M240 Silent",
+        "M500s",
+        "M510",
+        "M585 / M590",
+        "M705 Marathon",
+        "M720 Triathlon",
+        "Mouse Logitech G / MX lain"
       ],
       "name": "Logitech",
       "no_key_combos": false,
@@ -22194,6 +22379,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -22456,6 +22642,7 @@
       ],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -22768,6 +22955,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -23037,6 +23225,7 @@
       ],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -23634,6 +23823,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -23951,6 +24141,7 @@
       ],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -24293,6 +24484,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -24333,6 +24525,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -24429,6 +24622,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -24461,6 +24655,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -24696,6 +24891,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -24731,6 +24927,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -24953,6 +25150,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -25079,6 +25277,7 @@
       ],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -25311,6 +25510,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -25417,6 +25617,7 @@
       ],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -25474,6 +25675,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -25506,6 +25708,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -25753,6 +25956,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -25791,6 +25995,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -25912,6 +26117,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -25949,6 +26155,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -26027,6 +26234,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -26212,6 +26420,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 4,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -26298,6 +26507,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -26483,6 +26693,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 4,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -26669,6 +26880,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -26857,6 +27069,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 4,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -27526,6 +27739,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -27571,6 +27785,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -27657,6 +27872,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -27691,6 +27907,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -27764,6 +27981,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -27796,6 +28014,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -27850,6 +28069,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -27882,6 +28102,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -27936,6 +28157,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -27968,6 +28190,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28023,6 +28246,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28055,6 +28279,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28110,6 +28335,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28142,6 +28368,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -28195,6 +28422,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28227,6 +28455,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28279,6 +28508,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28311,6 +28541,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28361,6 +28592,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28393,6 +28625,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28445,6 +28678,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28477,6 +28711,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28558,6 +28793,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -28593,6 +28829,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -28697,6 +28934,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29133,6 +29371,7 @@
       ],
       "buttons": true,
       "buttons_on_pc": true,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29183,6 +29422,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29215,6 +29455,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29262,6 +29503,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29277,6 +29519,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29325,6 +29568,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29340,6 +29584,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29387,6 +29632,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29402,6 +29648,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29479,6 +29726,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29513,6 +29761,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29560,6 +29809,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29592,6 +29842,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29654,6 +29905,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29688,6 +29940,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29795,6 +30048,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29832,6 +30086,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -29925,6 +30180,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -29961,6 +30217,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 10,
       "debounce_opts": [],
@@ -30042,6 +30299,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30077,6 +30335,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -30129,6 +30388,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30161,6 +30421,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -30249,6 +30510,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30284,6 +30546,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -30358,6 +30621,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30392,6 +30656,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -30466,6 +30731,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30500,6 +30766,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -30567,6 +30834,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30601,6 +30869,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -30754,6 +31023,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": true,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30792,6 +31062,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -30881,6 +31152,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -30916,6 +31188,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 6,
       "debounce_opts": [
@@ -31038,6 +31311,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31074,6 +31348,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -31167,6 +31442,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31203,6 +31479,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -31298,6 +31575,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31332,6 +31610,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -31399,6 +31678,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31433,6 +31713,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -31502,6 +31783,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31536,6 +31818,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -31595,6 +31878,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31627,6 +31911,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -31758,6 +32043,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -31796,6 +32082,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -31970,6 +32257,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -32008,6 +32296,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -32145,6 +32434,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -32183,6 +32473,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -32306,6 +32597,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -32344,6 +32636,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -32515,6 +32808,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -32553,6 +32847,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -32703,6 +32998,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -32742,6 +33038,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 8,
       "debounce_opts": [],
@@ -32864,6 +33161,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -32901,6 +33199,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33029,6 +33328,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33066,6 +33366,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33147,6 +33448,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33182,6 +33484,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33266,6 +33569,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33301,6 +33605,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33381,6 +33686,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33416,6 +33722,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 16,
       "debounce_opts": [
@@ -33525,6 +33832,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33559,6 +33867,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 16,
       "debounce_opts": [
@@ -33657,6 +33966,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33689,6 +33999,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33740,6 +34051,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33772,6 +34084,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33840,6 +34153,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33874,6 +34188,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -33936,6 +34251,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -33970,6 +34286,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -34037,6 +34354,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -34071,6 +34389,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 8,
       "debounce_opts": [
@@ -34204,6 +34523,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -34241,6 +34561,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 12,
       "debounce_opts": [
@@ -34346,6 +34667,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -34382,6 +34704,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 80,
       "debounce_opts": [],
@@ -34529,6 +34852,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -34566,6 +34890,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 12,
       "debounce_opts": [],
@@ -34695,6 +35020,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -34733,6 +35059,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -34878,6 +35205,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -34916,6 +35244,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -34997,6 +35326,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -35031,6 +35361,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -35211,6 +35542,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -35251,6 +35583,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -35414,6 +35747,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -35453,6 +35787,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 30,
       "debounce_opts": [],
@@ -35608,6 +35943,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -35647,6 +35983,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -35826,6 +36163,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -35865,6 +36203,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 15,
       "debounce_opts": [],
@@ -36216,6 +36555,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -36263,6 +36603,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -36392,6 +36733,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -36430,6 +36772,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -36570,6 +36913,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -36608,6 +36952,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -36660,6 +37005,7 @@
       "settings": true,
       "settings_volatile": true,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -36692,6 +37038,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -36744,6 +37091,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -36776,6 +37124,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 32,
       "debounce_opts": [
@@ -36911,6 +37260,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -36948,6 +37298,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -37009,6 +37360,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37041,6 +37393,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -37106,6 +37459,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37138,6 +37492,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37185,6 +37540,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37200,6 +37556,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37250,6 +37607,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37265,6 +37623,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37314,6 +37673,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37329,6 +37689,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37376,6 +37737,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37391,6 +37753,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37440,6 +37803,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37455,6 +37819,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37502,6 +37867,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37517,6 +37883,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37564,6 +37931,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37579,6 +37947,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37627,6 +37996,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37642,6 +38012,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37689,6 +38060,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37704,6 +38076,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37763,6 +38136,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37778,6 +38152,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37826,6 +38201,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -37841,6 +38217,7 @@
       "button_labels": [],
       "buttons": false,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
@@ -37894,6 +38271,7 @@
       "settings": false,
       "settings_volatile": false,
       "stages_editable": false,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -38390,6 +38768,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -38619,6 +38998,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -39140,6 +39520,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -39369,6 +39750,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -39900,6 +40282,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -40129,6 +40512,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -40660,6 +41044,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -40873,6 +41258,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -41404,6 +41790,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -41612,6 +41999,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -42143,6 +42531,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -42351,6 +42740,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -42872,6 +43262,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -43037,6 +43428,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -43566,6 +43958,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -43815,6 +44208,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -44346,6 +44740,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -44581,6 +44976,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -45101,6 +45497,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -45199,6 +45596,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -45712,6 +46110,7 @@
       "button_labels": [],
       "buttons": true,
       "buttons_on_pc": false,
+      "buttons_on_save": false,
       "combo_max_keys": 3,
       "debounce_max": 20,
       "debounce_opts": [],
@@ -45862,6 +46261,7 @@
       "settings": true,
       "settings_volatile": false,
       "stages_editable": true,
+      "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
       "wheel_no_hold": false
@@ -45885,6 +46285,796 @@
       "extras": {
         "light_off_moving": 0,
         "light_off_time": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            240,
+            1,
+            3,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            192,
+            144,
+            7,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI Shift (tahan)"
+        },
+        {
+          "code": [
+            192,
+            144,
+            6,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI bawaan"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            11,
+            0
+          ],
+          "group": "Khusus",
+          "label": "G-Shift (lapis kedua)"
+        },
+        {
+          "code": [
+            192,
+            144,
+            8,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil berikutnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            9,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil sebelumnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            10,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Ganti profil"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "",
+        "",
+        ""
+      ],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": true,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 25600,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": true,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "Rendah"
+            ],
+            [
+              2,
+              "Sedang"
+            ],
+            [
+              3,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "wheel_mode",
+          "label": "Mode roda scroll",
+          "options": [
+            [
+              2,
+              "Bergerigi"
+            ],
+            [
+              1,
+              "Bebas"
+            ]
+          ]
+        },
+        {
+          "key": "smartshift",
+          "label": "SmartShift",
+          "options": [
+            [
+              255,
+              "Mati"
+            ],
+            [
+              50,
+              "0%"
+            ],
+            [
+              49,
+              "2%"
+            ],
+            [
+              48,
+              "4%"
+            ],
+            [
+              47,
+              "7%"
+            ],
+            [
+              46,
+              "9%"
+            ],
+            [
+              45,
+              "11%"
+            ],
+            [
+              44,
+              "13%"
+            ],
+            [
+              43,
+              "15%"
+            ],
+            [
+              42,
+              "17%"
+            ],
+            [
+              41,
+              "20%"
+            ],
+            [
+              40,
+              "22%"
+            ],
+            [
+              39,
+              "24%"
+            ],
+            [
+              38,
+              "26%"
+            ],
+            [
+              37,
+              "28%"
+            ],
+            [
+              36,
+              "30%"
+            ],
+            [
+              35,
+              "33%"
+            ],
+            [
+              34,
+              "35%"
+            ],
+            [
+              33,
+              "37%"
+            ],
+            [
+              32,
+              "39%"
+            ],
+            [
+              31,
+              "41%"
+            ],
+            [
+              30,
+              "43%"
+            ],
+            [
+              29,
+              "46%"
+            ],
+            [
+              28,
+              "48%"
+            ],
+            [
+              27,
+              "50%"
+            ],
+            [
+              26,
+              "52%"
+            ],
+            [
+              25,
+              "54%"
+            ],
+            [
+              24,
+              "57%"
+            ],
+            [
+              23,
+              "59%"
+            ],
+            [
+              22,
+              "61%"
+            ],
+            [
+              21,
+              "63%"
+            ],
+            [
+              20,
+              "65%"
+            ],
+            [
+              19,
+              "67%"
+            ],
+            [
+              18,
+              "70%"
+            ],
+            [
+              17,
+              "72%"
+            ],
+            [
+              16,
+              "74%"
+            ],
+            [
+              15,
+              "76%"
+            ],
+            [
+              14,
+              "78%"
+            ],
+            [
+              13,
+              "80%"
+            ],
+            [
+              12,
+              "83%"
+            ],
+            [
+              11,
+              "85%"
+            ],
+            [
+              10,
+              "87%"
+            ],
+            [
+              9,
+              "89%"
+            ],
+            [
+              8,
+              "91%"
+            ],
+            [
+              7,
+              "93%"
+            ],
+            [
+              6,
+              "96%"
+            ],
+            [
+              5,
+              "98%"
+            ],
+            [
+              4,
+              "100%"
+            ]
+          ]
+        },
+        {
+          "key": "wheel_force",
+          "label": "Kekuatan gerigi",
+          "options": [
+            [
+              10,
+              "10%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        },
+        {
+          "key": "haptic",
+          "label": "Getaran",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "haptic_level",
+          "label": "Kekuatan getaran",
+          "options": [
+            [
+              25,
+              "25%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        },
+        {
+          "key": "profile_mode",
+          "label": "Mode profil",
+          "options": [
+            [
+              1,
+              "Onboard"
+            ],
+            [
+              2,
+              "Dari PC"
+            ]
+          ]
+        },
+        {
+          "key": "default_stage",
+          "label": "Stage DPI bawaan",
+          "options": [
+            [
+              1,
+              "Stage 1"
+            ],
+            [
+              2,
+              "Stage 2"
+            ],
+            [
+              3,
+              "Stage 3"
+            ],
+            [
+              4,
+              "Stage 4"
+            ],
+            [
+              5,
+              "Stage 5"
+            ]
+          ]
+        },
+        {
+          "key": "shift_stage",
+          "label": "Stage DPI shift",
+          "options": [
+            [
+              1,
+              "Stage 1"
+            ],
+            [
+              2,
+              "Stage 2"
+            ],
+            [
+              3,
+              "Stage 3"
+            ],
+            [
+              4,
+              "Stage 4"
+            ],
+            [
+              5,
+              "Stage 5"
+            ]
+          ]
+        }
+      ],
+      "id": "logitech",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": true,
+      "macro_max_buttons": 0,
+      "macro_max_count": 1,
+      "macro_max_delay": 65535,
+      "macro_max_events": 40,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2
+      ],
+      "macro_needs_button": true,
+      "macro_one_mode": false,
+      "macro_readable": true,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": false,
+      "macros": true,
+      "max_stages": 5,
+      "models": [
+        "PRO X Superlight",
+        "PRO X Superlight 2",
+        "PRO X Superlight 2 DEX",
+        "PRO X Superlight 2c",
+        "PRO X 2 Superstrike",
+        "G PRO Wireless",
+        "G PRO 2 Lightspeed",
+        "G PRO",
+        "G102 / G203 Prodigy",
+        "G102 / G203 Lightsync",
+        "G302",
+        "G303",
+        "G303 Shroud Edition",
+        "G304 / G305 Lightspeed",
+        "G309 Lightspeed",
+        "G402",
+        "G403",
+        "G403 Hero",
+        "G403 Wireless",
+        "G502 Proteus Core",
+        "G502 Proteus Spectrum",
+        "G502 Hero",
+        "G502 Lightspeed",
+        "G502 X",
+        "G502 X Lightspeed",
+        "G502 X Plus",
+        "G602",
+        "G603",
+        "G604",
+        "G703",
+        "G703 Hero",
+        "G705",
+        "G900",
+        "G903",
+        "G903 Hero",
+        "MX518",
+        "MX Master",
+        "MX Master 2S",
+        "MX Master 3",
+        "MX Master 3 for Business",
+        "MX Master 3S",
+        "MX Master 3S for Business",
+        "MX Master 4",
+        "MX Master 4 for Business",
+        "MX Anywhere 2",
+        "MX Anywhere 2S",
+        "MX Anywhere 3",
+        "MX Anywhere 3 for Business",
+        "MX Anywhere 3S",
+        "MX Anywhere 3S for Business",
+        "MX Vertical",
+        "MX Ergo",
+        "MX Ergo S",
+        "ERGO M575",
+        "Lift",
+        "Lift for Business",
+        "Signature M550",
+        "Signature M650",
+        "Signature Plus M750",
+        "POP Mouse",
+        "Pebble M350",
+        "Pebble Mouse 2 M350s",
+        "M185 / M235 / M310",
+        "M240 Silent",
+        "M500s",
+        "M510",
+        "M585 / M590",
+        "M705 Marathon",
+        "M720 Triathlon",
+        "Mouse Logitech G / MX lain"
+      ],
+      "name": "Logitech",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 5,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "reset": false,
+      "save_permanent": true,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": true,
+      "stages_editable": false,
+      "stages_on_save": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "PRO X Superlight",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "default_stage": 1,
+        "haptic": 0,
+        "haptic_level": 25,
+        "lod": 1,
+        "profile_mode": 1,
+        "shift_stage": 1,
+        "smartshift": 255,
+        "wheel_force": 10,
+        "wheel_mode": 2
       },
       "rate_idx": 4,
       "scroll_reversed": false

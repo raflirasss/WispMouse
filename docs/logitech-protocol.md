@@ -334,3 +334,144 @@ directory, sektor profil aktif (hex) + CRC.
 - Format profil di luar 2..8/10: letak nama tidak diketahui, hanya byte 0x000..0x09F yang ditulis.
 - Satu jawaban hilang = satu baris "tidak dijawab"; ping juga tidak dijawab = laporan berhenti.
 
+## Putaran 8 (2026-12-22): simpan stage DPI ke profil (format 4, Superlight)
+
+Ditawarkan hanya untuk profil format 4 pada PID C094 atau "PRO X Wireless" di receiver C547 (`Logitech::writable`).
+Cap `save_permanent` + `stages_on_save`; `dpi_readonly` tetap, jadi Terapkan, preset dan aturan per-aplikasi tidak
+menulis flash. Ditulis hanya dari "Simpan permanen di mouse" (`Driver::save_draft`).
+**Belum pernah dicoba menulis di mouse asli**; yang terbukti di mouse teman hanya membaca.
+
+Field (OpenMouse `encodeDpiStages`): byte 0x01 stage bawaan, 0x02 stage shift (indeks slot 0..4), 0x03.. lima DPI
+u16 LE, slot tidak dipakai = 0. CRC-16/CCITT-FALSE di 2 byte terakhir. Byte lain dibiarkan seperti dibaca.
+
+| Fungsi 0x8100 | Frame | Parameter |
+|---|---|---|
+| 6 memoryAddrWrite | long | 0, sektor, 0, 0, panjang u16 BE |
+| 7 memoryWrite | long | 16 byte (sisa potongan terakhir 0xFF) |
+| 8 memoryWriteEnd | short | - |
+
+Whitelist: fn 6/7/8 hanya lolos selama `write_sector` (`Feats::write` = nomor sektor pengguna 1..jumlahSektor-1).
+Sektor 0 (directory), sektor ROM, offset selain 0, fn 3, factory reset, DFU, pairing tetap ditolak.
+
+Urutan: baca ulang profil (CRC wajib benar; beda dari yang ditampilkan = batal) → cek nilai terhadap daftar DPI mouse
+(0x2201) → tolak baterai < 15% atau tidak terbaca → cadangan `mouse-backup/logitech-profil-*.json` → tulis → baca balik.
+Yang dibaca balik yang menentukan, bukan balasan tulis: sama dengan yang ditulis = berhasil (lalu setCurrentDpiIndex ke
+stage aktif, karena mouse menyimpan nomor slot lama walau stage-nya sudah dihapus); sama dengan isi lama = utuh; lain =
+tulis lagi isi lama dan baca balik. Mouse tidak menjawab: ditunggu beberapa detik (ping), lalu dibaca lagi; tetap diam =
+hasil dilaporkan tidak diketahui.
+
+Balasan fn 6/7/8 ditunggu sampai 6000 ms (`FLASH_TIMEOUT`, sama dengan OpenMouse), perintah lain 800 ms.
+
+Sumber: OpenMouse mouse-protocol @f9aa90b, `src/drivers/logitech/hidpp.ts` (writeProfileSector, writeActiveProfile),
+`src/drivers/logitech/onboard-profiles.ts` (encodeDpiStages, validateDpiStagePlan).
+
+## Putaran 9 (2026-12-22): tombol, G-Shift, macro, nama dan profil aktif (format 4, Superlight)
+
+Syarat sama dengan Putaran 8, ditambah mouse tanpa 0x1B04. Cap `buttons_on_save`; isi profil dikirim ke jendela lewat
+`State.stored` (rev, nama, profil aktif/nonaktif, lapis G-Shift) dan kembali sebagai `Draft`. Hanya Simpan permanen yang
+menulis. **Belum pernah dicoba menulis di mouse asli**; sektor selain 1 milik mouse teman belum pernah dibaca.
+
+### Record tombol (4 byte; utama 0x20.., G-Shift 0x60..; 5 record pertama = kiri, kanan, tengah, belakang, depan)
+
+| Record | Arti |
+|---|---|
+| 80 01 00 mm | tombol mouse (mm = 01 kiri, 02 kanan, 04 tengah, 08 back, 10 forward) |
+| 80 02 mod key | tombol keyboard + modifier HID |
+| 80 03 hi lo | consumer usage (media) |
+| 90 ff 00 00 | 03 DPI+, 04 DPI-, 05 putar DPI, 06 DPI bawaan, 07 DPI shift, 08/09/0A profil, 0B G-Shift |
+| 00 ss 00 00 | macro di sektor ss |
+| FF FF FF FF | nonaktif |
+
+Record yang tidak diubah dibiarkan byte demi byte. Lapis utama wajib menyisakan satu Klik kiri.
+
+### Macro (macro format 1)
+
+`43 mod key` tekan, `44 mod key` lepas, `40 hi lo` jeda ms, `02` ulang selama ditahan, `FF` selesai; sisa FF, CRC di
+akhir. Hanya ditawarkan dan ditulis bila getInfo byte 2 (macro format) = 1; mouse teman melaporkan 1. Hanya tombol keyboard (klik mouse di dalam macro tidak terbukti di sumber). Mode: sekali dan tahan. Toggle tidak
+bisa disimpan. **Sequence belum dibuat**: macro aplikasi hanya punya satu daftar event.
+
+Sektor tujuan: nomor di atas jumlah profil dan di bawah jumlah sektor, tidak ada di directory, tidak ditunjuk tombol
+profil mana pun (aktif atau tidak), dan kosong atau macro lama tulisan aplikasi (dicocokkan dengan
+`logitech-macro.json`). Sektor yang sedang ditunjuk tidak pernah ditimpa. Slot macro aplikasi yang sama = satu sektor.
+Kalau directory atau salah satu profil terdaftar tidak cocok CRC-nya (dan tidak kosong), tidak ada sektor yang bisa
+dibuktikan kosong: simpan macro ditolak.
+
+### Nama, profil aktif
+
+- Nama: UTF-16LE di 0xA0..0xCF, maksimal 23 unit; kosong = FF. Karakter di luar BMP (emoji) ditolak.
+- Aktif/nonaktif: **dimatikan di v1.0.7** (`DIRECTORY_WRITES = false`; draft yang mengubahnya ditolak, izin sektor 0
+  tidak pernah dibuka). Aplikasi hanya menampilkan profil mana yang aktif dan memilih di antara yang aktif. Kodenya tetap
+  ada: byte ke-3 entri directory (sektor 0), CRC dihitung ulang. Ditolak bila CRC directory tidak cocok,
+  profil yang diaktifkan CRC-nya tidak sah, atau profil yang sedang dipakai dinonaktifkan.
+  Byte-nya sama dengan OpenMouse setDirectoryEnabled, tapi OpenMouse sendiri mencatat urutan tulisnya **belum
+  diverifikasi di hardware** (komentar setProfileEnabled). Jangan dianggap terbukti di mouse.
+- Pindah profil: fn 3 setCurrentProfile (volatile), hanya ke profil yang aktif, lewat grant `Feats::choose`.
+
+Whitelist: fn 6/7/8 hanya untuk satu sektor yang sedang diizinkan (`Feats::write`, tidak pernah 0); directory punya izin
+sendiri (`Feats::directory`). Sektor ROM (byte tinggi bukan 0) tidak pernah bisa ditulis.
+
+`State.stored.rev` = nomor sektor profil + CRC isi profil dan flag aktif directory. Draft dengan rev berbeda dari bacaan
+baru ditolak sebelum menulis apa pun.
+
+Urutan tulis: sektor macro, directory (kalau dinyalakan), profil (terakhir); semua dicadangkan dulu, tiap sektor ditulis lalu dibaca balik.
+Kalau satu langkah gagal, semua sektor yang sudah ditulis dikembalikan dengan urutan terbalik, dan pesan menyebut sektor
+yang belum terkonfirmasi. Satu pengecualian: kalau isi profil tidak diketahui (mouse diam), sektor macro baru dibiarkan,
+supaya tombol tidak menunjuk sektor kosong.
+
+### Cadangan dan cara mengembalikannya
+
+Setiap sektor yang akan ditulis dicadangkan dulu ke `%APPDATA%\com.wispmouse\mouse-backup\logitech-profil-<waktu>.json`:
+
+    {"mouse": "logitech", "model": "PRO X Wireless", "time": ..., "sector": 1, "bytes": "0101009001..."}
+
+`bytes` = seluruh sektor (255 byte untuk Superlight) dalam hex, termasuk CRC di dua byte terakhir. Isi yang sama tidak
+dicadangkan dua kali. Pesan error menyebut path cadangannya.
+
+Aplikasi belum punya tombol "kembalikan cadangan". Dengan tangan (**belum pernah dicoba di mouse asli**; perlu izin pemilik
+mouse, mouse menyala dan baterai cukup, Wispmouse dan G HUB ditutup):
+
+1. Baca dulu sektor itu (fn 5) dan bandingkan. Sama dengan cadangan = tidak perlu menulis.
+2. Kirim ke interface vendor receiver (usage page 0xFF00). Contoh untuk Superlight di Lightspeed (device index 01,
+   0x8100 di index 07), sektor `ss`:
+   - `11 01 07 6A 00 ss 00 00 00 FF` + sepuluh byte 00 (alamat, panjang 255)
+   - 16 kali `11 01 07 7A` + 16 byte berikutnya dari `bytes` (potongan terakhir 15 byte + `FF`)
+   - `10 01 07 8A 00 00 00` (selesai)
+   Tunggu balasan tiap frame, sampai 6 detik. Balasan `8F` atau `FF` = ditolak: berhenti.
+3. Baca lagi seluruh sektor dan bandingkan byte demi byte.
+
+Kalau lebih dari satu sektor: profil (sektor 1..5) dulu, baru sektor macro. Jangan menulis sektor 0 atau sektor ROM. Kalau
+ragu, tulis ulang profilnya lewat G HUB: hasilnya profil G HUB, bukan salinan persis cadangan.
+
+Sumber: OpenMouse @f9aa90b, `onboard-profiles.ts` (ACTION_RECORDS, encodeButtonAssignment, encodeMacroSector,
+encodeProfileName, setDirectoryEnabled, isBlankSector), `hidpp.ts` (writeActiveProfile, setCurrentProfile,
+setProfileEnabled).
+
+## Putaran 10 (2026-12-22): nama model
+
+Nama yang tampil diambil dari tabel `MODELS`, dicari berurutan:
+
+1. id produk dari **0x0003 getDeviceInfo (fn 0)**: byte 6 = jalur yang dimiliki mouse (0x01 Bluetooth, 0x02 Bluetooth LE,
+   0x04 nirkabel, 0x08 USB), byte 7..12 = satu id dua byte per jalur, berurutan. Superlight 1: `0C`, `40 93 C0 94 00 00`.
+   Byte 1..4 (unit id, unik per mouse) dibuang, tidak disimpan, tidak masuk laporan. fn 2 (nomor seri) tetap ditolak.
+2. PID mouse sendiri, kalau lewat kabel atau Bluetooth (PID receiver tidak pernah dipakai).
+3. "PRO X Wireless" tanpa id produk = PRO X Superlight. Kalau id-nya terbaca tapi tidak dikenal, nama aslinya yang tampil.
+4. Selain itu: nama yang disebut mouse sendiri (0x0005), apa adanya.
+
+Superlight 1 memang menyebut dirinya "PRO X Wireless". `writable()` dan cadangan tetap memakai nama asli itu, bukan nama
+tampilan; dikenali namanya tidak membuka simpan ke memori. Superlight 2 SE, G304/G305, G502 Hero SE dan MX Master 3/3S for Mac
+berbagi id dengan model lain, jadi dibedakan dari nama aslinya (`VARIANTS`).
+
+`caps.models` = model yang punya sesuatu untuk diatur (DPI 0x2201/0x2202 atau tombol 0x1B04), ditambah satu baris umum. Model
+yang hanya dikenali namanya (M150, M185 lama, M215, M310, M325, M345, M515, M525, M545, M560) tidak masuk daftar itu.
+Semuanya belum dites di mouse asli oleh aplikasi ini (`verified: false`).
+
+Bluetooth: PID B0xx lewat jalur "Logitech tak terdaftar" (pengaturan dasar saja). Dulu tertulis "Kabel USB" dan dianggap
+sedang dicas; sekarang "Bluetooth".
+
+Tidak dipakai karena belum pasti: C077 (libratbag: MX Vertical, usb.ids hanya "Mouse"), 4091 (mouse tanpa nama jelas),
+PRO X 3 Superstrike dan G PRO 2 Lightspeed nirkabel (id nirkabelnya tidak ditemukan). Mouse HID++ 1.0 (G500, G700, M570
+lama, dst.) tidak didukung driver ini.
+
+Sumber (fakta id dan nama saja): laporan perangkat Solaar (`docs/devices` dan laporan di issue-nya), libratbag
+`data/devices`, tabel Linux `hid-logitech-hidpp`, usb.ids, OpenMouse @f9aa90b (`src/logitech/index.ts`, `hidpp.ts`
+readIdentity). G HUB tidak perlu dibongkar untuk ini.

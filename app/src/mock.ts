@@ -1,6 +1,7 @@
 // Dev-only stand-in for the Rust side, with data shaped like the user's mouse.
 // URL options: ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
 import { rebaseSettings } from "./rebase";
+import { initDev, isUnknown } from "./devmode";
 import type { UpdateInfo, AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "./types";
 import allCaps from "./mock-caps.json";
 // one row per driver (model null); variant rows hold one model's own caps, shown with ?model=<name>
@@ -23,7 +24,10 @@ const supported: Supported[] = (mockCaps as { caps: Caps; hidden?: boolean }[]).
 // ?mouse=<driver id> (pro = spirit-pro): caps + sample settings straight from the Rust drivers
 // (src-tauri: `cargo test export_mock_caps -- --ignored` rewrites mock-caps.json)
 const mouseQ = new URLSearchParams(location.search).get("mouse");
-const pick = ((modelQ ? allCaps : mockCaps) as { caps: Caps; sample_settings: Settings | null; model?: string | null }[]).find((d) => d.caps.id === (mouseQ === "pro" ? "spirit-pro" : mouseQ) && (!modelQ || d.model === modelQ));
+type CapsRow = { caps: Caps; sample_settings: Settings | null; model?: string | null };
+const wantId = mouseQ === "pro" ? "spirit-pro" : mouseQ;
+// a model without its own row uses its driver's row, under its own name
+const pick = (allCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId && !!modelQ && d.model === modelQ) ?? (mockCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId);
 
 let dev: DevState = {
   connected: q !== "off" && q !== "official" && q !== "new",
@@ -41,13 +45,15 @@ let dev: DevState = {
 if (pick && pick.caps.id !== "spirit" && q !== "new")
   dev = {
     ...dev,
-    firmware: { name: pick.caps.name, receiver: "", mouse: "", model: pick.caps.models[0] ?? pick.caps.name, max_dpi: pick.caps.dpi_max },
+    firmware: { name: pick.caps.name, receiver: "", mouse: "", model: modelQ ?? pick.caps.models[0] ?? pick.caps.name, max_dpi: pick.caps.dpi_max },
     battery: pick.caps.battery ? dev.battery : null,
     settings: pick.sample_settings ? structuredClone(pick.sample_settings) : null,
     buttons: structuredClone(buttons), // stand-in, like the worker does for mice without button remap
     caps: pick.caps,
   };
 
+// ?try=no-fw: a driver that does not know the model or the highest DPI (max_dpi 0, model "")
+if (new URLSearchParams(location.search).get("try") === "no-fw" && dev.firmware) dev.firmware = { ...dev.firmware, name: "", model: "", max_dpi: 0 };
 // ?try=new-caps: preview the caps fields the drivers are about to get (debounce_opts, dpi_ranges, slider extra)
 if (new URLSearchParams(location.search).get("try") === "new-caps" && dev.caps && dev.settings) {
   dev.caps = {
@@ -94,7 +100,7 @@ if (tryQ === "limits" && dev.caps) dev = { ...dev, caps: { ...dev.caps, settings
 
 // Spirit Pro: sample light and one set of values per onboard profile (the caps come from mock-caps.json).
 const KEEP = new URLSearchParams(location.search).get("keep") === "1";
-let proProfiles: Pick<DevState, "settings" | "buttons" | "light">[] = [];
+let proProfiles: Pick<DevState, "settings" | "buttons" | "light" | "stored">[] = [];
 if (dev.caps?.lighting && dev.settings) {
   const l = dev.caps.lighting!;
   const light: Light = {
@@ -133,14 +139,75 @@ if (new URLSearchParams(location.search).get("unknown") === "1") dev = { ...dev,
 if (new URLSearchParams(location.search).get("try") === "atk-unknown" && dev.caps)
   dev = { ...dev, unknown_model: true, firmware: { ...dev.firmware!, model: "ATK (model belum dikenal)" }, caps: { ...dev.caps, id: "atk-unknown", name: "ATK (model belum dikenal)", dpi_readonly: true, buttons: false, macros: false, lighting: null, profiles: 0, extras: [] } as unknown as Caps };
 // ?try=onboard: a Logitech mouse on its onboard profile (stages shown, values locked) until Mode profil is "Dari PC"
-const onbCaps = (host: boolean): Caps => ({ ...dev.caps!, dpi_readonly: !host, max_stages: host ? 1 : 5, extras: [{ key: "profile_mode", label: "Mode profil", options: [[1, "Onboard"], [2, "Dari PC"]] }] }) as Caps;
-const onbTry = new URLSearchParams(location.search).get("try") === "onboard" && !!dev.caps;
-if (onbTry) dev = { ...dev, caps: onbCaps(false), settings: { ...dev.settings!, dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0] as unknown as Settings["dpi"], dpi_count: 5, active_stage: 3, extras: { profile_mode: 1 } } };
+// ?try=onboard-save: the same, on a mouse whose stages can be saved into its memory (stages_on_save)
+// ?model=PRO X Superlight does the same by itself: its row in mock-caps.json has buttons_on_save
+const onbSave = tryQ === "onboard-save" || (!tryQ && !!dev.caps?.buttons_on_save);
+const onbTry = (!!tryQ?.startsWith("onboard") || onbSave) && !!dev.caps;
+const stageOpts = [1, 2, 3, 4, 5].map((n): [number, string] => [n, `Stage ${n}`]);
+// as ONBOARD_ACTIONS in logitech.rs
+const ONB_ACTIONS: [string, string, Button][] = [
+  ["Mouse", "Klik kiri", [0x20, 1, 0, 0]],
+  ["Mouse", "Klik kanan", [0x20, 2, 0, 0]],
+  ["Mouse", "Klik tengah", [0x20, 4, 0, 0]],
+  ["Mouse", "Back", [0x20, 8, 0, 0]],
+  ["Mouse", "Forward", [0x20, 16, 0, 0]],
+  ["Mouse", "Nonaktif", [0, 0, 0, 0]],
+  ["DPI", "DPI +", [0xF0, 1, 1, 0]],
+  ["DPI", "DPI −", [0xF0, 1, 2, 0]],
+  ["DPI", "Ganti stage DPI", [0xF0, 1, 3, 0]],
+  ["DPI", "DPI Shift (tahan)", [0xC0, 0x90, 7, 0]],
+  ["DPI", "DPI bawaan", [0xC0, 0x90, 6, 0]],
+  ["Media", "Volume +", [0x30, 0xE9, 0, 0]],
+  ["Media", "Volume −", [0x30, 0xEA, 0, 0]],
+  ["Media", "Mute", [0x30, 0xE2, 0, 0]],
+  ["Media", "Play / Pause", [0x30, 0xCD, 0, 0]],
+  ["Media", "Lagu berikutnya", [0x30, 0xB5, 0, 0]],
+  ["Media", "Lagu sebelumnya", [0x30, 0xB6, 0, 0]],
+  ["Khusus", "G-Shift (lapis kedua)", [0xC0, 0x90, 0x0B, 0]],
+  ["Khusus", "Profil berikutnya", [0xC0, 0x90, 8, 0]],
+  ["Khusus", "Profil sebelumnya", [0xC0, 0x90, 9, 0]],
+  ["Khusus", "Ganti profil", [0xC0, 0x90, 0x0A, 0]],
+];
+const onbCaps = (host: boolean): Caps => ({
+  ...dev.caps!, dpi_readonly: !host, max_stages: host ? 1 : 5, save_permanent: onbSave && !host, stages_on_save: onbSave && !host,
+  buttons_on_save: false, buttons: false, macros: false, profiles: 0,
+  ...(onbSave && !host
+    ? { buttons_on_save: true, buttons: true, macros: true, no_key_combos: false, profiles: 5, remappable: [0, 1, 2, 3, 4], button_labels: ["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "", "", ""],
+        button_actions: ONB_ACTIONS.map(([group, label, code]) => ({ group, label, code })), macro_slots: 10, macro_max_events: 40, macro_max_delay: 65535, macro_modes: [0, 2], macro_max_count: 1, macro_keys_only: true, macro_readable: true, macro_needs_button: true }
+    : {}),
+  extras: [
+    { key: "profile_mode", label: "Mode profil", options: [[1, "Onboard"], [2, "Dari PC"]] },
+    ...(onbSave && !host ? [{ key: "default_stage", label: "Stage DPI bawaan", options: stageOpts }, { key: "shift_stage", label: "Stage DPI shift", options: stageOpts }] : []),
+  ],
+}) as Caps;
+const onbMarks: Record<string, number> = onbSave ? { default_stage: 2, shift_stage: 1 } : {};
+let onbDpi = { dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0], dpi_count: 5 };
+if (onbTry) dev = { ...dev, caps: onbCaps(false), settings: { ...dev.settings!, ...structuredClone(onbDpi), active_stage: 3, extras: { profile_mode: 1, ...onbMarks } } };
+// the profiles in the memory of ?try=onboard-save: profile 1 in use, 2 enabled, 3..5 off
+const off8 = (): Button[] => Array.from({ length: 8 }, () => [0, 0, 0, 0]);
+const revOf = (d: DevState) => [...JSON.stringify([d.profile, d.settings?.dpi, d.settings?.dpi_count, d.settings?.extras, d.buttons, d.stored && { ...d.stored, rev: 0 }])].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+const onbRev = () => {
+  if (dev.stored) dev = { ...dev, stored: { ...dev.stored, rev: revOf(dev) } };
+};
+if (onbSave && dev.caps) {
+  const btns: Button[] = [...structuredClone(buttons.slice(0, 5)), ...off8().slice(5)];
+  const gshift = off8();
+  gshift[1] = [0x30, 0xe9, 0, 0];
+  gshift[3] = [0xc0, 0xfd, 7, 0]; // a macro made by G HUB
+  const enabled = [true, true, false, false, false];
+  proProfiles = enabled.map((_, i) => structuredClone({ settings: dev.settings, buttons: btns, stored: { rev: 0, name: i ? "" : "Kerja", enabled, gshift } }));
+  dev = { ...dev, ...structuredClone(proProfiles[0]), profile: 1 };
+  onbRev();
+}
+const stagePart = (s: Settings) => JSON.stringify([s.dpi_count, s.dpi, s.extras?.default_stage, s.extras?.shift_stage]);
+let onbKept: Pick<DevState, "buttons" | "stored" | "profile"> | null = null;
 function onbSwitch() {
   const s = dev.settings!;
   const host = s.extras?.profile_mode === 2;
-  if (!onbTry || host === (s.dpi_count === 1)) return;
-  dev = { ...dev, caps: onbCaps(host), settings: host ? { ...s, dpi: [s.dpi[s.active_stage - 1], 0, 0, 0, 0, 0, 0, 0], dpi_count: 1, active_stage: 1 } : { ...s, dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0], dpi_count: 5, active_stage: 3 } };
+  if (!onbTry || host === !dev.caps!.dpi_readonly) return;
+  if (onbSave && host) (onbKept = { buttons: dev.buttons, stored: dev.stored, profile: dev.profile }), (dev = { ...dev, buttons: structuredClone(buttons), stored: null, profile: null });
+  else if (onbSave) dev = { ...dev, ...onbKept };
+  dev = { ...dev, caps: onbCaps(host), settings: host ? { ...s, dpi: [s.dpi[s.active_stage - 1], 0, 0, 0, 0, 0, 0, 0], dpi_count: 1, active_stage: 1, extras: { profile_mode: 2 } } : { ...s, ...structuredClone(onbDpi), active_stage: 3, extras: { profile_mode: 1, ...onbMarks } } };
 }
 // ?try=readonly: a mouse the driver only reads
 if (new URLSearchParams(location.search).get("try") === "readonly" && dev.caps) dev = { ...dev, caps: { ...dev.caps, read_only: true, dpi_readonly: true } };
@@ -160,28 +227,7 @@ function needsYes(cmd: string, confirmed: unknown) {
   asked.push(`${cmd}:${confirmed === true}`);
   if (!confirmed) throw "Macro lama di slot 1 tidak bisa dibaca atau dikembalikan. Setujui dulu untuk menimpanya.";
 }
-const reject = new URLSearchParams(location.search).get("reject") === "1";
-
-// dev-only: a small model picker in the title bar to flip through every driver
-const addPicker = () => {
-  const box = document.createElement("div"); // the app's custom select (select.ts) puts its button next to the <select>
-  box.className = "mock-pick";
-  const sel = document.createElement("select");
-  sel.title = "Preview: pilih driver mouse (hanya di mode dev)";
-  sel.innerHTML = (mockCaps as { caps: Caps }[])
-    .map(({ caps: c }) => `<option value="${c.id}" ${c.id === (pick?.caps.id ?? "spirit") ? "selected" : ""}>${c.id} · ${c.models[0] ?? c.name}</option>`)
-    .join("");
-  sel.onchange = () => {
-    const p = new URLSearchParams(location.search);
-    p.set("mouse", sel.value);
-    location.search = p.toString();
-  };
-  box.append(sel);
-  document.body.append(box);
-};
-// the mock loads behind a top-level await, so the page may already be parsed
-if (document.readyState === "loading") addEventListener("DOMContentLoaded", addPicker);
-else addPicker();
+let reject = new URLSearchParams(location.search).get("reject") === "1";
 
 let prefs: Prefs = {
   tray_shows: "battery",
@@ -307,7 +353,9 @@ function history(): BatteryInfo {
     p = charging ? Math.min(100, p + 6) : Math.max(5, p - 0.35);
     samples.push({ t, p: Math.round(p), c: charging });
   }
-  return { samples, estimate_hours: localStorage.getItem("mock-calib") ? null : 26, calib: { used_min: 25, drop: 1 } };
+  // the dev panel moved the battery: the graph ends at that level
+  if (dev.battery?.percent != null && ![62, 84].includes(dev.battery.percent)) samples.push({ t: now, p: dev.battery.percent, c: dev.battery.charging });
+  return { samples, estimate_hours: localStorage.getItem("mock-calib") ? null : Math.max(1, Math.round((26 * (dev.battery?.percent ?? 62)) / 62)), calib: { used_min: 25, drop: 1 } };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -395,10 +443,13 @@ const UPD_NOTES = JSON.stringify({
 let upd: UpdateInfo = tryQ === "update"
   ? { current: "1.0.2", latest: "1.0.3", ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: Date.now() - 12 * 60_000, checking: false, error: null }
   : { current: "1.0.2", latest: "1.0.2", ready: false, progress: null, notes: null, date: null, last_check: Date.now() - 3 * 3600_000, checking: false, error: null };
+let offline = tryQ === "offline";
 /** fake download: progress events, then ready */
 function mockDownload() {
   let p = 0;
+  upd = { ...upd, progress: 0 };
   const t = setInterval(() => {
+    if (upd.progress == null) return clearInterval(t); // the dev panel chose another state meanwhile
     p = Math.min(1, p + 0.12);
     upd = p < 1 ? { ...upd, progress: p } : { ...upd, progress: null, ready: true };
     subs["update-status"]?.forEach((cb) => cb({ payload: structuredClone(upd) }));
@@ -412,8 +463,8 @@ const handlers: Record<string, (a: any) => unknown> = {
   update_info: () => upd,
   check_update: async () => {
     await wait(900);
-    upd = { ...upd, checking: false, last_check: Date.now(), latest: "1.0.3", notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", error: tryQ === "offline" ? "offline" : null };
-    if (tryQ === "offline") upd = { ...upd, latest: null };
+    upd = { ...upd, checking: false, last_check: Date.now(), latest: "1.0.3", notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", error: offline ? "offline" : null };
+    if (offline) upd = { ...upd, latest: null };
     else if (!upd.ready) mockDownload();
     return upd;
   },
@@ -448,6 +499,7 @@ const handlers: Record<string, (a: any) => unknown> = {
     (window as unknown as { mockSent: unknown }).mockSent = { settings, base };
     await wait(400);
     if (reject) throw ((dev = { ...dev, error: "Mouse menolak setting (tes ?reject=1)." }), dev.error);
+    if (dev.caps?.stages_on_save && stagePart(settings as Settings) !== stagePart(dev.settings!)) throw 'Stage DPI disimpan di memori mouse: pakai tombol "Simpan permanen di mouse". Tidak ada yang ditulis.';
     return (dev = { ...dev, settings: base ? rebaseSettings(settings as Settings, base as Settings, dev.settings!) : settings, error: null }), onbSwitch(), dev;
   },
   apply_buttons: async ({ buttons, base, profile, confirmed }) => {
@@ -456,12 +508,37 @@ const handlers: Record<string, (a: any) => unknown> = {
     onProfile(profile);
     await wait(300);
     if (reject) throw "Mouse menolak tombol (tes ?reject=1).";
+    if (dev.caps?.buttons_on_save && JSON.stringify(buttons) !== JSON.stringify(dev.buttons)) throw 'Tombol disimpan di memori mouse: pakai tombol "Simpan permanen di mouse". Tidak ada yang ditulis.';
     return (dev = { ...dev, buttons }), dev;
   },
-  save_to_mouse: async () => {
+  save_to_mouse: async ({ settings, base, draft }) => {
     await wait(400);
-    if (reject) throw "Hubungkan mouse dengan kabel untuk menyimpan permanen.";
-    return dev;
+    if (reject && !draft) throw "Hubungkan mouse dengan kabel untuk menyimpan permanen.";
+    if (dev.caps?.buttons_on_save && draft) {
+      (window as unknown as { mockSaved: unknown }).mockSaved = { settings, base, draft };
+      const d = draft as { rev?: number; buttons?: Button[]; gshift?: Button[]; name?: string; enabled?: boolean[] };
+      onbRev();
+      if (d.rev !== dev.stored!.rev) throw "Profil di mouse sudah berubah sejak dibaca. Periksa lagi nilainya, lalu simpan. Tidak ada yang ditulis.";
+      if (d.buttons && !d.buttons.some((b) => b.join() === "32,1,0,0")) throw "Minimal satu tombol harus tetap Klik kiri. Tidak ada yang ditulis.";
+      if (d.enabled) throw "Mengaktifkan atau menonaktifkan profil belum bisa dari aplikasi ini. Tidak ada yang ditulis.";
+      if (reject) throw "Gagal menyimpan (tes ?reject=1). Isi lama sudah dipulihkan dan dicek ulang. Cadangan: C:/Users/contoh/AppData/Roaming/Wispmouse/cadangan/logitech-profil-1-20261222.bin";
+      const lost = [...(d.buttons ?? []), ...(d.gshift ?? [])].find((b) => b[0] === 0x70 && !prefs.macros?.[b[1]]);
+      if (lost) throw `Macro slot ${lost[1] + 1} belum disimpan di aplikasi. Tidak ada yang ditulis.`;
+      const st = dev.stored!;
+      const store = () => ((dev = { ...dev, buttons: d.buttons ?? dev.buttons, stored: { rev: 0, name: d.name?.trim() ?? st.name, enabled: d.enabled ?? st.enabled, gshift: d.gshift ?? st.gshift } }), proProfiles.forEach((p) => (p.stored!.enabled = dev.stored!.enabled)), onbRev());
+      if (!settings) return store(), emit("state", dev), dev;
+      store();
+    }
+    if (!dev.caps?.stages_on_save || !settings) return dev;
+    (window as unknown as { mockSaved: unknown }).mockSaved = { settings, base, draft };
+    const [s, b, now] = [settings as Settings, base as Settings | undefined, dev.settings!];
+    if (!b) throw "Stage DPI tidak bisa disimpan tanpa setting awalnya. Tidak ada yang ditulis.";
+    if (stagePart(b) !== stagePart(now)) throw "Profil di mouse sudah berubah sejak dibaca. Periksa lagi nilainya, lalu simpan. Tidak ada yang ditulis.";
+    const rest = (x: Settings) => JSON.stringify([x.rate_idx, x.scroll_reversed, x.extras?.profile_mode]);
+    if (rest(s) !== rest(b)) throw "Terapkan dulu perubahan selain stage DPI, lalu Simpan permanen. Tidak ada yang ditulis.";
+    onbDpi = { dpi: s.dpi.map((d, i) => (i < s.dpi_count ? d : 0)), dpi_count: s.dpi_count };
+    Object.assign(onbMarks, { default_stage: s.extras!.default_stage, shift_stage: s.extras!.shift_stage });
+    return (dev = { ...dev, settings: { ...now, ...structuredClone(onbDpi), active_stage: s.active_stage, extras: { ...now.extras, ...onbMarks } } }), onbRev(), emit("state", dev), dev;
   },
   apply_light: async ({ light, base, profile }) => {
     (window as unknown as { mockSentL: unknown }).mockSentL = { light, base };
@@ -474,9 +551,10 @@ const handlers: Record<string, (a: any) => unknown> = {
     if (dev.caps?.profile_may_overwrite && !confirmed) throw "Pindah profil di mouse ini mungkin menimpa setting profil tujuan. Setujui dulu.";
     await wait(400);
     if (reject) throw "Mouse menolak pindah profil (tes ?reject=1).";
-    if (dev.profile) proProfiles[dev.profile - 1] = { settings: dev.settings, buttons: dev.buttons, light: dev.light };
+    if (dev.stored && !dev.stored.enabled[(n as number) - 1]) throw `Profil ${n} nonaktif di mouse, jadi tidak bisa dipilih.`;
+    if (dev.profile) proProfiles[dev.profile - 1] = { settings: dev.settings, buttons: dev.buttons, light: dev.light, stored: dev.stored };
     const p = structuredClone(proProfiles[(n as number) - 1]);
-    return (dev = { ...dev, ...(dev.caps?.profiles_buttons_only ? { buttons: p.buttons } : p), profile: n as number }), dev;
+    return (dev = { ...dev, ...(dev.caps?.profiles_buttons_only ? { buttons: p.buttons } : p), profile: n as number }), onbRev(), dev;
   },
   export_profile: () => "C:\\Users\\you\\Downloads\\wispmouse-profile-1765700000.json",
   get_prefs: () => prefs,
@@ -486,12 +564,25 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_osd_sound: ({ enabled }) => (prefs = { ...prefs, osd_sound: enabled }),
   set_osd_volume: ({ volume }) => (prefs = { ...prefs, osd_volume: volume }),
   test_osd_sound: () => null,
-  logitech_report: async () => (await wait(1500), "Wispmouse Logitech report (read-only, mock)\n0x8100 fn 0: 01 05 10\n"),
-  device_report: () => "Wispmouse device report (read-only)\n373B:1293  \"Wireless Mouse\"\n  if 1  page 0x0001 usage 0x02  in 8 out 0 feat 0\n  if 2  page 0xFF02 usage 0x02  in 32 out 32 feat 0\n",
+  record_state: () => recNow(),
+  record_start: () => {
+    recFrom = Date.now();
+    recT = window.setTimeout(() => recSet("done", "time"), REC_MAX * 1000);
+    return recSet("recording");
+  },
+  record_stop: async () => (recState === "recording" && recSet("done", "user"), await wait(1500), "Rekaman Wispmouse (mock)\n+0.012  >> 08 10 00 00 01\n+0.019  << 08 10 00 00 01 5A\n".repeat(20)),
+  record_cancel: () => recSet("idle"),
+  record_save: () => "C:\\Users\\you\\Downloads\\wispmouse-rekaman-1765700000.txt",
+  mouse_report: async () => (await wait(1500), "Wispmouse mouse report (read-only, mock)\n373B:1293  \"Wireless Mouse\"\n  if 1  page 0x0001 usage 0x02  in 8 out 0 feat 0\n  if 2  page 0xFF02 usage 0x02  in 32 out 32 feat 0\n"),
   set_osd_look: ({ look }) => ((window as unknown as { osdLook: unknown }).osdLook = look, null),
   set_sound_master: ({ enabled }) => (prefs = { ...prefs, sound_master: enabled }),
   set_lang: () => null,
-  set_notify_cfg: ({ cfg }) => (prefs = { ...prefs, ...(cfg as object) }),
+  set_notify_cfg: ({ cfg }) => {
+    const old = prefs;
+    prefs = { ...prefs, ...(cfg as object) };
+    if ((["osd_pos", "osd_time", "osd_style", "osd_opacity"] as const).some((k) => old[k] !== prefs[k])) devMode.sample("dpi");
+    return prefs;
+  },
   reset_mouse: async () => (
     await wait(500),
     (dev = {
@@ -506,7 +597,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   export_app_settings: () => "C:\\Users\\you\\Downloads\\wispmouse-app-settings-1.json",
   import_app_settings: ({ json }) => JSON.parse(json as string).window ?? null,
   delete_presets: () => (prefs = { ...prefs, presets: [], rules: [] }),
-  preview_popup: () => null, // the real one shows a popup on the desktop
+  preview_popup: ({ kind }) => (devMode.sample(kind as string), null), // the real one shows a popup on the desktop
   set_notify: ({ which, enabled }) => (prefs = { ...prefs, [which === "full" ? "notify_full" : "notify_low"]: enabled }),
   save_preset: ({ name }) => (prefs = { ...prefs, presets: [...prefs.presets.filter((p) => p.name !== name), { name, driver: dev.caps?.id, rate_hz: dev.caps?.rates_hz[dev.settings!.rate_idx - 1], settings: dev.settings!, buttons: dev.buttons! }] }),
   delete_preset: ({ name }) => (prefs = { ...prefs, presets: prefs.presets.filter((p) => p.name !== name), rules: prefs.rules.filter((r) => r.preset !== name) }),
@@ -548,7 +639,7 @@ const handlers: Record<string, (a: any) => unknown> = {
     prefs = { ...prefs, macros };
     const defaults: Button[] = [[0x20, 1, 0, 0], [0x20, 2, 0, 0], [0x20, 4, 0, 0], [0x20, 8, 0, 0], [0x20, 16, 0, 0]];
     const filled = (s: number) => (s === 9 ? !!prefs.onboard : !!macros[s]);
-    dev = { ...dev, buttons: dev.buttons!.map((b, i) => (b[0] === 0x70 && !filled(b[1]) ? defaults[i] : b)) };
+    dev = { ...dev, buttons: dev.buttons!.map((b, i) => (!dev.caps?.buttons_on_save && b[0] === 0x70 && !filled(b[1]) ? defaults[i] : b)) };
     return dev;
   },
   bind_macro: async ({ button, slot, mode, count, confirmed }) => {
@@ -579,6 +670,21 @@ export async function invoke<T>(cmd: string, args: Record<string, unknown> = {})
   return structuredClone(await h(args)) as T;
 }
 
+// the problem recorder; ?rec=5 = it stops by itself after 5 s
+const REC_MAX = Number(new URLSearchParams(location.search).get("rec")) || 180;
+let recState = "idle";
+let recFrom = 0;
+let recT = 0;
+let recEnded: string | null = null;
+const recNow = () => ({ state: recState, secs: recState === "recording" ? Math.floor((Date.now() - recFrom) / 1000) : 0, max_secs: REC_MAX, ended: recEnded });
+function recSet(s: string, ended: string | null = null) {
+  recState = s;
+  recEnded = ended;
+  if (s !== "recording") clearTimeout(recT);
+  subs.recording?.forEach((cb) => cb({ payload: recNow() }));
+  return recNow();
+}
+
 const subs: Record<string, ((e: { payload: unknown }) => void)[]> = {};
 export async function listen<T>(event: string, cb: (e: { payload: T }) => void) {
   (subs[event] ??= []).push(cb as (e: { payload: unknown }) => void);
@@ -593,11 +699,38 @@ export async function listen<T>(event: string, cb: (e: { payload: T }) => void) 
 (window as unknown as { mockState: (fn: (d: DevState) => void) => void }).mockState = (fn) => {
   dev = structuredClone(dev);
   fn(dev);
+  onbRev();
   subs.state?.forEach((cb) => cb({ payload: structuredClone(dev) }));
 };
 // preview only: mockProfile(2) simulates the profile button on the mouse; mockProfile(2, true) = before the app noticed
 (window as unknown as { mockProfile: (n: number, quiet?: boolean) => void }).mockProfile = (n, quiet) => {
   const p = structuredClone(proProfiles[n - 1]);
   dev = { ...dev, ...(dev.caps?.profiles_buttons_only ? { buttons: p.buttons } : p), profile: n };
+  onbRev();
   if (!quiet) subs.state?.forEach((cb) => cb({ payload: structuredClone(dev) }));
 };
+
+// the dev panel (devmode.ts): picks a mouse and plays what happens to it. Only reached from here, so never in a build.
+const emit = (event: string, payload: unknown) => subs[event]?.forEach((cb) => cb({ payload: structuredClone(payload) }));
+if (modelQ && isUnknown(modelQ)) dev = { ...dev, unknown_model: true, firmware: dev.firmware && { ...dev.firmware, model: "WISPMOUSE" } };
+const devMode = initDev({
+  rows: allCaps as unknown as CapsRow[],
+  current: { id: pick?.caps.id ?? "spirit", model: modelQ },
+  get: () => dev,
+  set: (d) => ((dev = d), onbRev(), emit("state", dev)),
+  emit,
+  prefs: () => prefs,
+  profiles: () => proProfiles.length,
+  setProfile: (n) => (window as unknown as { mockProfile: (n: number) => void }).mockProfile(n),
+  setReject: (on) => (reject = on),
+  setUpdate: (kind) => {
+    offline = kind === "offline";
+    const t = Date.now();
+    upd =
+      kind === "ready" ? { ...upd, latest: "1.0.3", ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: t, error: null }
+      : kind === "download" ? { ...upd, latest: "1.0.3", ready: false, progress: 0, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: t, error: null }
+      : { ...upd, latest: offline ? null : upd.current, ready: false, progress: null, notes: null, date: null, last_check: t, error: offline ? "offline" : null };
+    emit("update-status", upd);
+    if (kind === "download") mockDownload();
+  },
+});

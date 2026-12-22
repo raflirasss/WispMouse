@@ -5,6 +5,7 @@
 //! its own whitelist right before each write.
 
 pub mod spirit;
+pub mod privacy;
 pub mod atlas3315;
 pub mod atlas_keys;
 pub mod bitmouse;
@@ -229,6 +230,14 @@ pub struct Onboard {
     /// DPI is shown but never written (a model whose sensor, and so its DPI encoding, is not known): the window
     /// disables the DPI inputs, and presets keep the mouse's own DPI.
     pub dpi_readonly: bool,
+    /// The DPI stages (values, count, default, shift) live in the mouse's stored profile: the window lets them be edited
+    /// although `dpi_readonly`, and only "Simpan permanen di mouse" writes them (`save_to_mouse` with the edit). Apply,
+    /// presets and app rules never do. Set together with `save_permanent` and `dpi_readonly`.
+    pub stages_on_save: bool,
+    /// Buttons, their G-Shift layer, macros and the profile name live in the stored profile (`State.stored`): the window
+    /// edits them and only "Simpan permanen di mouse" writes them (`save_to_mouse` with a `Draft`). Apply, presets and
+    /// app rules never do. Set together with `save_permanent`.
+    pub buttons_on_save: bool,
     /// Every setting is shown but none is ever written: `Driver::apply_settings` always refuses. Set together with
     /// `dpi_readonly`.
     pub read_only: bool,
@@ -266,6 +275,8 @@ pub const NO_ONBOARD: Onboard = Onboard {
     buttons_on_pc: false,
     save_permanent: false,
     dpi_readonly: false,
+    stages_on_save: false,
+    buttons_on_save: false,
     read_only: false,
 };
 
@@ -492,6 +503,84 @@ impl Serialize for Extra {
 
 pub const TOGGLE: &[(u16, &str)] = &[(0, "Mati"), (1, "Nyala")];
 
+/// What only a stored onboard profile holds (`Onboard::buttons_on_save`): the running profile as it was read.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct Stored {
+    /// The profile's sector and content, and which profiles are enabled; the window sends it back with its edit.
+    pub rev: u32,
+    pub name: String,
+    /// Which profiles are enabled, index 0 = profile 1.
+    pub enabled: Vec<bool>,
+    /// The G-Shift layer (`State.buttons` is the main one).
+    pub gshift: [Button; 8],
+}
+
+/// The window's edit for the permanent save. A field left out stays as the mouse has it.
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Draft {
+    /// `Stored::rev` the edit started from; needed for everything below but `settings`.
+    pub rev: Option<u32>,
+    #[serde(skip)]
+    pub settings: Option<Settings>,
+    pub buttons: Option<[Button; 8]>,
+    pub gshift: Option<[Button; 8]>,
+    pub name: Option<String>,
+    /// Profiles to have enabled, index 0 = profile 1.
+    pub enabled: Option<Vec<bool>>,
+    /// Filled by the app from its own store, never by the window.
+    #[serde(skip)]
+    pub macros: Vec<Option<crate::prefs::Macro>>,
+}
+
+thread_local! {
+    /// While a driver's `connect` runs on this thread (`Ctx::opening`).
+    static OPENING: std::cell::Cell<Option<Readings>> = const { std::cell::Cell::new(None) };
+}
+
+/// The readings in State that belong to one mouse: true = the driver that is connecting has set it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Readings {
+    pub firmware: bool,
+    pub settings: bool,
+    pub buttons: bool,
+    pub stored: bool,
+    pub battery: bool,
+    pub light: bool,
+    pub profile: bool,
+}
+
+impl Readings {
+    /// Runs `f`. It finds the readings it has not set empty: a value left by the previous mouse may be the same as the
+    /// new one, so comparing before and after would miss it. What it leaves empty is put back.
+    fn watch(&mut self, s: &mut State, f: impl FnOnce(&mut State)) {
+        fn hide<T>(v: &mut Option<T>, set: bool) -> Option<T> {
+            if set { None } else { v.take() }
+        }
+        fn show<T>(v: &mut Option<T>, old: Option<T>, set: &mut bool) {
+            *set = v.is_some();
+            if !*set {
+                *v = old;
+            }
+        }
+        let firmware = hide(&mut s.firmware, self.firmware);
+        let settings = hide(&mut s.settings, self.settings);
+        let buttons = hide(&mut s.buttons, self.buttons);
+        let stored = hide(&mut s.stored, self.stored);
+        let battery = hide(&mut s.battery, self.battery);
+        let light = hide(&mut s.light, self.light);
+        let profile = hide(&mut s.profile, self.profile);
+        f(s);
+        show(&mut s.firmware, firmware, &mut self.firmware);
+        show(&mut s.settings, settings, &mut self.settings);
+        show(&mut s.buttons, buttons, &mut self.buttons);
+        show(&mut s.stored, stored, &mut self.stored);
+        show(&mut s.battery, battery, &mut self.battery);
+        show(&mut s.light, light, &mut self.light);
+        show(&mut s.profile, profile, &mut self.profile);
+    }
+}
+
 /// Shared state + event sink the worker hands to the active driver.
 pub struct Ctx {
     pub shared: Arc<Mutex<State>>,
@@ -510,10 +599,23 @@ impl Ctx {
     pub fn update_event(&self, f: impl FnOnce(&mut State), ev: Event) {
         let snap = {
             let mut s = self.shared.lock().unwrap();
-            f(&mut s);
+            match OPENING.get() {
+                Some(mut set) => {
+                    set.watch(&mut s, f);
+                    OPENING.set(Some(set));
+                }
+                None => f(&mut s),
+            }
             s.clone()
         };
         (self.on_event)(&snap, ev);
+    }
+
+    /// Runs a driver's `connect` and says which readings it put in State. The others still are the previous mouse's.
+    pub fn opening<T>(&self, connect: impl FnOnce() -> T) -> (T, Readings) {
+        OPENING.set(Some(Readings::default()));
+        let r = connect();
+        (r, OPENING.take().unwrap_or_default())
     }
 
     pub fn emit(&self, ev: Event) {
@@ -537,7 +639,12 @@ pub enum Connect {
 /// check and the command queue; the driver owns its HID handles and its quirks.
 pub trait Driver: Send {
     fn caps(&self) -> &'static Caps;
-    /// Open the mouse if one of its interfaces is present; sets connected/mode/cable in State.
+    /// Finds this driver's rule in privacy.rs (what a recording may show). Never implemented by a driver.
+    fn type_name(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
+    /// Open the mouse if one of its interfaces is present; sets connected/mode/cable in State. Readings it sets here
+    /// (`Readings`) stay; those it does not set go when another mouse was open before.
     fn connect(&mut self, cx: &Ctx) -> Connect;
     fn is_open(&self) -> bool;
     fn release(&mut self);
@@ -556,6 +663,11 @@ pub trait Driver: Send {
     /// Only from the user's own button. None = this driver has none.
     fn diagnose(&mut self, _cx: &Ctx) -> Option<String> {
         None
+    }
+    /// `save_to_mouse` with the window's edit, for what Apply cannot change because only the stored profile holds it
+    /// (`Onboard::stages_on_save`). Same rules: only from the user's own button.
+    fn save_draft(&mut self, cx: &Ctx, _draft: Draft) -> Result<(), String> {
+        self.save_to_mouse(cx)
     }
     /// Protocol family: (vendor id, HID usage page) pairs this driver can also open when the USB id is in no driver's
     /// `usb_ids` (a new model of a known family). `connect` finds them with [`unlisted`], identifies the mouse with a
@@ -860,7 +972,7 @@ pub struct SeenDevice {
 
 /// Worth listing when no driver does: it has a mouse collection or a vendor-defined page, and is not a keyboard
 /// (keyboards have a keyboard collection and no mouse one; hubs and audio only show consumer / telephony pages).
-fn worth_listing(d: &SeenDevice) -> bool {
+pub fn worth_listing(d: &SeenDevice) -> bool {
     let has = |f: &dyn Fn(&crate::hid::Collection) -> bool| d.collections.iter().any(|(_, c)| f(c));
     let mouse = has(&|c| c.page == 1 && c.usage == 2);
     let vendor = has(&|c| c.page >= 0xFF00);
@@ -868,49 +980,25 @@ fn worth_listing(d: &SeenDevice) -> bool {
     (mouse || vendor) && !(keyboard && !mouse)
 }
 
-/// Plain text for "Salin info perangkat": every device in `devices` that is worth listing, with VID:PID, product
-/// string and each HID collection. A user can paste it to the developers. Nothing in it needs more than a listing.
-pub fn report_text(devices: &[SeenDevice]) -> String {
-    let mut out = String::from("Wispmouse: perangkat HID yang belum ada di daftar driver\n");
-    let mut n = 0;
-    for d in devices.iter().filter(|d| worth_listing(d)) {
-        n += 1;
-        let name = if d.name.is_empty() { "(tanpa nama)" } else { d.name.as_str() };
-        out += &format!("\n{:04X}:{:04X}  {}\n", d.vid, d.pid, name);
-        for (mi, c) in &d.collections {
-            let mi = mi.map_or(String::from("-"), |m| format!("{m:02X}"));
-            out += &format!(
-                "  MI_{mi}  page 0x{:04X} usage 0x{:04X}  in {} out {} feature {}\n",
-                c.page, c.usage, c.in_len, c.out_len, c.feature_len
-            );
-        }
+/// One device of a report: VID:PID, product string and `status` (may be empty), then each HID collection.
+pub fn device_lines(d: &SeenDevice, status: &str) -> String {
+    let name = if d.name.is_empty() { "(tanpa nama)" } else { d.name.as_str() };
+    let mut out = format!("\n{:04X}:{:04X}  {name}\n", d.vid, d.pid);
+    if !status.is_empty() {
+        out += &format!("  {status}\n");
     }
-    if n == 0 {
-        out += "\n(tidak ada perangkat yang cocok)\n";
+    for (mi, c) in &d.collections {
+        let mi = mi.map_or(String::from("-"), |m| format!("{m:02X}"));
+        out += &format!(
+            "  MI_{mi}  page 0x{:04X} usage 0x{:04X}  in {} out {} feature {}\n",
+            c.page, c.usage, c.in_len, c.out_len, c.feature_len
+        );
     }
     out
 }
 
-/// "Salin info perangkat": the plugged-in HID devices that no driver lists, as plain text. While no mouse is connected
-/// it also has the listed ones, since their driver found nothing it could open. Only lists paths and reads
-/// descriptors with query-only access; nothing is sent to any device.
-pub fn unlisted_report(connected: bool) -> String {
-    let (listed, other): (Vec<_>, Vec<_>) = crate::hid::present_ids().into_iter().partition(|id| listed_ids().contains(id));
-    let mut out = report_text(&seen(other));
-    if !connected && !listed.is_empty() {
-        out += &stuck_text(&seen(listed));
-    }
-    out
-}
-
-/// The part of the report about listed mice that no driver could open.
-fn stuck_text(devices: &[SeenDevice]) -> String {
-    let t = report_text(devices);
-    let body = t.split_once('\n').map_or("", |(_, b)| b);
-    format!("\nAda di daftar driver, tapi tidak bisa dibuka\n{body}")
-}
-
-fn seen(ids: Vec<(u16, u16)>) -> Vec<SeenDevice> {
+/// The plugged-in devices `ids` with their collections and product string (query-only access; no path, no serial number).
+pub fn seen(ids: Vec<(u16, u16)>) -> Vec<SeenDevice> {
     ids.into_iter()
         .map(|(vid, pid)| {
             let cols = crate::hid::collections(vid, pid);
@@ -1023,6 +1111,7 @@ mod tests {
             .into_iter()
             .map(|c| (c, None))
             .chain(variants)
+            .chain([(logitech::superlight_caps(), Some("PRO X Superlight"))])
             .map(|(c, model): (&Caps, Option<&str>)| {
                 let s = sample_settings(c);
                 if let Some(s) = &s {
@@ -1041,6 +1130,13 @@ mod tests {
             if let Some(s) = sample_settings(c) {
                 check_settings(c, c.dpi_max, &s, &s).unwrap_or_else(|e| panic!("{}: {e}", c.id));
             }
+        }
+    }
+
+    #[test]
+    fn what_is_stored_comes_with_the_permanent_save() {
+        for c in caps_all() {
+            assert!(c.onboard.save_permanent || !(c.onboard.stages_on_save || c.onboard.buttons_on_save), "{}", c.id);
         }
     }
 
@@ -1116,7 +1212,7 @@ mod tests {
 
     /// The diagnostic lists a dongle with a mouse and vendor collections and skips a keyboard and an audio device.
     #[test]
-    fn device_report_lists_unknown_mouse_not_keyboards() {
+    fn a_mouse_or_vendor_device_is_worth_listing_not_keyboards() {
         use crate::hid::Collection as C;
         let col = |page, usage, i, o, f| C { page, usage, in_len: i, out_len: o, feature_len: f };
         let dongle = SeenDevice {
@@ -1127,14 +1223,11 @@ mod tests {
         };
         let keyboard = SeenDevice { vid: 0x3151, pid: 0x4015, name: "KB".into(), collections: vec![(Some(0), col(1, 6, 9, 2, 0)), (Some(1), col(0xFF00, 1, 65, 65, 65))] };
         let audio = SeenDevice { vid: 0x0D8C, pid: 1, name: "Headset".into(), collections: vec![(Some(3), col(0xB, 1, 4, 4, 0))] };
-        let t = report_text(&[dongle, keyboard, audio]);
-        let s = stuck_text(&[SeenDevice { vid: 0x093A, pid: 1, name: "M".into(), collections: vec![(Some(0), col(1, 2, 8, 0, 0))] }]);
-        assert!(s.starts_with("\nAda di daftar driver") && s.contains("093A:0001  M") && !s.contains("belum ada di daftar"));
+        assert!(worth_listing(&dongle) && !worth_listing(&keyboard) && !worth_listing(&audio));
+        let t = device_lines(&dongle, "");
         assert!(t.contains("373B:1293  USB Receiver"));
         assert!(t.contains("MI_02  page 0xFF05 usage 0x0001  in 65 out 65 feature 65"));
         assert!(t.contains("MI_00  page 0x0001 usage 0x0002"));
-        assert!(!t.contains("3151") && !t.contains("0D8C"));
-        assert!(report_text(&[]).contains("tidak ada perangkat"));
     }
 
     /// Unlisted ids are probed only with a mouse collection.

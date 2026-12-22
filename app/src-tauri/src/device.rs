@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::driver::{self, Caps, Connect, Ctx, Driver};
 use crate::prefs::Macro;
 use crate::protocol::{Battery, Button, Firmware, Light, Settings};
+use crate::rec;
 
 const RECONNECT_EVERY: Duration = Duration::from_secs(3);
 const BATTERY_EVERY: Duration = Duration::from_secs(90);
@@ -46,6 +47,8 @@ pub struct State {
     pub light: Option<Light>,
     /// Active onboard profile, 1-based (`Caps.onboard.profiles`).
     pub profile: Option<u8>,
+    /// The stored profile of a mouse with `Onboard::buttons_on_save`.
+    pub stored: Option<driver::Stored>,
     /// The mouse came in by its protocol family and its model is not in the driver's list: only basic settings.
     pub unknown_model: bool,
 }
@@ -85,23 +88,35 @@ impl State {
     pub fn stage_index(s: &Settings) -> usize {
         s.active_stage.clamp(1, s.dpi_count.clamp(1, s.dpi.len() as u8)) as usize - 1
     }
-    /// Name to show for the mouse: the model when known, else the driver's generic name.
+    /// Name to show for the mouse: the model when known, else the driver's generic name. Several drivers leave
+    /// `Firmware.model` empty when the mouse does not tell it.
     pub fn model_name(&self) -> &str {
-        match (&self.firmware, &self.caps) {
-            (Some(f), _) => f.model.as_str(),
+        match (self.firmware.as_ref().map(|f| f.model.trim()).filter(|m| !m.is_empty()), &self.caps) {
+            (Some(m), _) => m,
             (None, Some(c)) => c.name,
             (None, None) => "Mouse",
         }
     }
-    /// Switch to `caps`; the readings of another mouse are dropped, they do not belong to this one.
-    fn set_caps(&mut self, caps: &Caps) {
+    /// Highest DPI the mouse told; None = not told (drivers put 0 in `Firmware.max_dpi`), then the caps' limit counts.
+    pub fn told_max_dpi(&self) -> Option<u16> {
+        self.firmware.as_ref().map(|f| f.max_dpi).filter(|&d| d > 0)
+    }
+    /// Switch to `caps`; the readings of another mouse are dropped, they do not belong to this one. `new`: those the
+    /// driver has just put here for the mouse it opened.
+    fn set_caps(&mut self, caps: &Caps, new: driver::Readings) {
+        fn keep<T>(v: &mut Option<T>, new: bool) {
+            if !new {
+                *v = None;
+            }
+        }
         if self.caps.as_ref().map(|c| c.id) != Some(caps.id) {
-            self.firmware = None;
-            self.settings = None;
-            self.buttons = None;
-            self.battery = None;
-            self.light = None;
-            self.profile = None;
+            keep(&mut self.firmware, new.firmware);
+            keep(&mut self.settings, new.settings);
+            keep(&mut self.buttons, new.buttons);
+            keep(&mut self.stored, new.stored);
+            keep(&mut self.battery, new.battery);
+            keep(&mut self.light, new.light);
+            keep(&mut self.profile, new.profile);
         }
         self.caps = Some(caps.clone());
     }
@@ -122,7 +137,8 @@ type Reply = mpsc::Sender<Result<State, String>>;
 pub enum Cmd {
     Refresh(Reply),
     /// "Simpan permanen di mouse": the user's button only. Changes no setting, so no undo entry.
-    SaveToMouse(Reply),
+    /// With the window's edit and what it started from, for caps `stages_on_save`.
+    SaveToMouse(Option<Settings>, Option<Settings>, Option<Box<driver::Draft>>, Reply),
     /// New settings, and the ones the window started from (None = `State`): only what differs between the two is changed.
     ApplySettings(Settings, Option<Settings>, Reply),
     /// As `ApplySettings`: only the buttons / light fields that differ from what the window started from.
@@ -139,17 +155,66 @@ pub enum Cmd {
     UploadMacro(Vec<Option<Macro>>, Vec<u8>, Reply),
     /// The driver's read-only report as text (`Driver::diagnose`).
     Report(mpsc::Sender<Result<String, String>>),
+    /// A recording has just started: open the mouse again and read everything, so that is in it.
+    Reconnect,
     /// The command, only while the mouse is on the onboard profile it was made for (`Handle::call_on`).
     OnProfile(u8, Box<Cmd>, Reply),
 }
 
+impl Cmd {
+    /// For the marks in a recording; None = not something the user or a rule did to the mouse.
+    fn name(&self) -> Option<&'static str> {
+        Some(match self {
+            Cmd::Refresh(_) => "baca ulang",
+            Cmd::SaveToMouse(..) => "simpan permanen di mouse",
+            Cmd::ApplySettings(..) => "terapkan setting",
+            Cmd::ApplyButtons(..) => "terapkan tombol",
+            Cmd::ApplyLight(..) => "terapkan lampu",
+            Cmd::ApplyAll(..) => "terapkan preset",
+            Cmd::SetProfile(..) => "ganti profil",
+            Cmd::SetStage(_) => "ganti stage DPI",
+            Cmd::SetRate(..) => "ganti polling rate",
+            Cmd::UploadMacro(..) => "simpan macro",
+            Cmd::Report(_) | Cmd::Reconnect | Cmd::OnProfile(..) => return None,
+        })
+    }
+}
+
+/// Answer to `Cmd::Report` of a driver without `diagnose`; report.rs words it, the window never sees it.
+pub const NO_DIAGNOSE: &str = "driver tanpa diagnose";
+
 /// How long a command may take.
 pub const CALL: Duration = Duration::from_secs(15);
+
+/// What the latest connect round did with one driver, for the report (report.rs). In memory only.
+#[derive(Clone, Debug)]
+pub struct Try {
+    pub driver: &'static str,
+    pub result: Tried,
+    /// The reason this driver put in `State.error`, in this round or in an earlier one that still stands.
+    pub error: Option<String>,
+    pub at: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tried {
+    Ok,
+    Failed,
+    Absent,
+    /// Its USB id is plugged in, but this official app runs.
+    Blocked(&'static str),
+    /// Its USB id is plugged in, but an earlier driver opened a mouse first.
+    NotAsked,
+}
+
+/// The latest round, replaced by each new one; None = no round yet.
+pub type Round = Option<Vec<Try>>;
 
 #[derive(Clone)]
 pub struct Handle {
     tx: mpsc::Sender<Cmd>,
     pub state: Arc<Mutex<State>>,
+    round: Arc<Mutex<Round>>,
 }
 
 impl Handle {
@@ -175,6 +240,15 @@ impl Handle {
         self.tx.send(Cmd::Report(tx)).map_err(|_| "worker berhenti".to_string())?;
         rx.recv_timeout(CALL).map_err(|_| "timeout menunggu device".to_string())?
     }
+    /// The latest connect round; does not wait for the worker.
+    pub fn round(&self) -> Round {
+        self.round.lock().unwrap().clone()
+    }
+    /// A handle whose worker is gone, holding `st`.
+    #[cfg(test)]
+    pub fn dead(st: State) -> Handle {
+        Handle { tx: mpsc::channel().0, state: Arc::new(Mutex::new(st)), round: Default::default() }
+    }
     pub fn send(&self, cmd: Cmd) {
         let _ = self.tx.send(cmd);
     }
@@ -187,13 +261,15 @@ pub fn spawn(on_event: impl Fn(&State, Event) + Send + 'static) -> Handle {
     let (tx, rx) = mpsc::channel();
     let state = Arc::new(Mutex::new(State::default()));
     let shared = state.clone();
+    let round: Arc<Mutex<Round>> = Default::default();
+    let kept = round.clone();
     std::thread::Builder::new()
         .name("hid".into())
         .spawn(move || {
-            Worker { rx, cx: Ctx { shared, on_event: Box::new(on_event) }, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None }.run()
+            Worker { rx, cx: Ctx { shared, on_event: Box::new(on_event) }, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None, round: kept, reconnect: false }.run()
         })
         .expect("spawn hid thread");
-    Handle { tx, state }
+    Handle { tx, state, round }
 }
 
 struct Worker {
@@ -209,6 +285,10 @@ struct Worker {
     /// The `State.error` a connect round left while no mouse opened (a driver saying why the PID it saw is not
     /// usable: `dell::scan_note`, Failed), with the index of the driver that set it. See `connect`.
     scan_error: Option<(usize, String)>,
+    /// Shared with `Handle::round`.
+    round: Arc<Mutex<Round>>,
+    /// `Cmd::Reconnect`: the next round is due now.
+    reconnect: bool,
 }
 
 impl Worker {
@@ -235,7 +315,7 @@ impl Worker {
                 self.check_official_apps();
             }
             // mice an official app holds are skipped inside connect(); every other mouse still connects
-            if self.active.is_none() && now >= next_connect {
+            if self.active.is_none() && (std::mem::take(&mut self.reconnect) || now >= next_connect) {
                 next_connect = now + RECONNECT_EVERY;
                 if self.connect() {
                     self.with(|d, cx| d.read_all(cx));
@@ -310,7 +390,10 @@ impl Worker {
     /// connect round looks at every driver again.
     fn with<T>(&mut self, f: impl FnOnce(&mut Box<dyn Driver>, &Ctx) -> T) -> Option<T> {
         let i = self.active?;
-        let r = f(&mut self.drivers[i], &self.cx);
+        let r = {
+            let _rec = rec::driver(self.drivers[i].caps().id, self.drivers[i].type_name());
+            f(&mut self.drivers[i], &self.cx)
+        };
         if !self.drivers[i].is_open() {
             self.active = None;
         }
@@ -373,8 +456,13 @@ impl Worker {
     fn connect_round(&mut self, present: &[(u16, u16)]) -> (bool, bool, Option<usize>) {
         let mut absent = true;
         let mut setter = None;
+        let mut round = Vec::new();
         for i in 0..self.drivers.len() {
             let c = self.drivers[i].caps();
+            let app = self.apps.iter().find(|a| overlaps(a, c)).filter(|_| plugged(c, present));
+            if let Some(a) = app {
+                round.push(Try { driver: c.id, result: Tried::Blocked(a.official_app.unwrap_or(a.id)), error: None, at: Instant::now() });
+            }
             if blocked(&self.apps, c) || !(maybe_present(c, present) || family_present(self.drivers[i].family(), present)) {
                 continue;
             }
@@ -387,15 +475,45 @@ impl Worker {
                 });
             }
             let before = self.state().error;
-            match self.drivers[i].connect(&self.cx) {
+            let (answer, new) = {
+                let _rec = rec::driver(c.id, self.drivers[i].type_name());
+                self.cx.opening(|| self.drivers[i].connect(&self.cx))
+            };
+            let now = self.state().error;
+            if rec::on() {
+                let why = now.as_ref().filter(|_| now != before);
+                let end = match (&answer, why) {
+                    (Connect::Ok, _) => "terhubung",
+                    (_, Some(e)) => e,
+                    (Connect::Failed, None) => "gagal",
+                    (Connect::Absent, None) => "bukan mouse-nya",
+                };
+                rec::mark(&format!("sambung {}: {end}", c.id));
+            }
+            let result = match answer {
+                Connect::Ok => Tried::Ok,
+                Connect::Failed => Tried::Failed,
+                Connect::Absent => Tried::Absent,
+            };
+            // unchanged but this driver's own from an earlier round: it still stands (repeated, or a skipped round)
+            let own = now != before || self.scan_error.as_ref().is_some_and(|(by, e)| *by == i && now.as_ref() == Some(e));
+            round.push(Try { driver: c.id, result, error: now.filter(|_| own && result != Tried::Ok), at: Instant::now() });
+            match answer {
                 Connect::Ok => {
+                    for d in &self.drivers[i + 1..] {
+                        let c = d.caps();
+                        if plugged(c, present) && !blocked(&self.apps, c) {
+                            round.push(Try { driver: c.id, result: Tried::NotAsked, error: None, at: Instant::now() });
+                        }
+                    }
+                    *self.round.lock().unwrap() = Some(round);
                     self.active = Some(i);
                     self.quick = false;
                     // asked again: a driver may know only now which variant it opened (no light, fewer buttons)
                     let c = self.drivers[i].caps();
                     let unknown = !self.drivers[i].model_known();
                     self.cx.update(|s| {
-                        s.set_caps(c);
+                        s.set_caps(c, new);
                         s.unknown_model = unknown;
                         s.official_app = false; // this mouse is not held by an official app
                         // an error this driver did not touch was left by an earlier driver's scan: not about this mouse
@@ -412,6 +530,7 @@ impl Worker {
                 setter = Some(i);
             }
         }
+        *self.round.lock().unwrap() = Some(round);
         if absent && (self.state().connected || self.state().cable) {
             self.cx.update(|s| {
                 s.connected = false;
@@ -424,10 +543,10 @@ impl Worker {
     }
 
     fn release(&mut self) {
-        if let Some(d) = self.drv() {
-            d.release();
+        if let Some(i) = self.active.take() {
+            let _rec = rec::driver(self.drivers[i].caps().id, self.drivers[i].type_name());
+            self.drivers[i].release();
         }
-        self.active = None;
     }
 
     /// Official apps: release the open mouse if its app (or the app of a mouse sharing its USB ids) runs, and show
@@ -452,7 +571,7 @@ impl Worker {
             if let Some(c) = app {
                 s.connected = false;
                 s.responding = false;
-                s.set_caps(c);
+                s.set_caps(c, Default::default());
             }
         });
     }
@@ -469,7 +588,22 @@ impl Worker {
         // the others record their own undo entry: their fresh read may change State before anything is written
         let write = matches!(cmd, Cmd::ApplyAll(..) | Cmd::UploadMacro(..));
         let before = self.state();
-        self.handle_cmd(cmd);
+        let name = cmd.name();
+        if let Some(n) = name {
+            rec::mark(&format!("{n}: mulai"));
+        }
+        // macro contents and whole stored profiles go over: only frames known to be safe are recorded
+        let strict = matches!(cmd, Cmd::UploadMacro(..) | Cmd::SaveToMouse(..) | Cmd::Report(_));
+        let r = {
+            let _rec = strict.then(rec::strict);
+            self.handle_cmd(cmd)
+        };
+        match (name, &r) {
+            // its reason may hold a piece of the macro
+            (Some(n), Err(_)) if strict => rec::mark(&format!("{n}: GAGAL (alasan disembunyikan)")),
+            (Some(n), r) => rec::mark_result(n, r),
+            _ => {}
+        }
         let after = self.state();
         if write {
             self.record(before, &after);
@@ -497,31 +631,60 @@ impl Worker {
         if now.profile != profile { Err(driver::OTHER_PROFILE.into()) } else { Ok(now) }
     }
 
-    fn handle_cmd(&mut self, cmd: Cmd) {
+    /// Answers the command itself; what it returns is only for the recording.
+    fn handle_cmd(&mut self, cmd: Cmd) -> Result<(), String> {
+        let said = |r: &Result<State, String>| r.as_ref().map(|_| ()).map_err(String::clone);
         match cmd {
+            Cmd::Reconnect => {
+                self.release();
+                self.reconnect = true;
+                Ok(())
+            }
             Cmd::Refresh(reply) => {
                 self.with(|d, cx| d.read_all(cx));
                 let _ = reply.send(Ok(self.state()));
+                Ok(())
             }
             Cmd::Report(reply) => {
                 let r = self.guard().and_then(|_| {
-                    self.with(|d, cx| d.diagnose(cx)).flatten().ok_or_else(|| "Laporan ini hanya untuk mouse Logitech.".to_string())
+                    self.with(|d, cx| d.diagnose(cx)).flatten().ok_or_else(|| NO_DIAGNOSE.to_string())
                 });
                 let _ = reply.send(r);
+                Ok(())
             }
-            Cmd::SaveToMouse(reply) => {
+            Cmd::SaveToMouse(edit, from, draft, reply) => {
                 let r = self.guard().and_then(|_| {
-                    if !self.state().caps.is_some_and(|c| c.onboard.save_permanent) {
+                    let st = self.state();
+                    let Some(onboard) = st.caps.as_ref().map(|c| &c.onboard).filter(|o| o.save_permanent) else {
                         return Err("Mouse ini tidak punya simpan permanen.".to_string());
-                    }
-                    self.with(|d, cx| d.save_to_mouse(cx)).unwrap_or_else(|| Err(not_connected()))
+                    };
+                    // only a mouse whose stages live in the profile takes the window's edit
+                    let edit = match edit.filter(|_| onboard.stages_on_save) {
+                        Some(new) => Some(stage_edit(&new, from.as_ref(), st.settings.as_ref())?),
+                        None => None,
+                    };
+                    let draft = draft.filter(|_| onboard.buttons_on_save);
+                    let draft = match (edit, draft) {
+                        (None, None) => None,
+                        (settings, draft) => Some(driver::Draft { settings, ..draft.map(|d| *d).unwrap_or_default() }),
+                    };
+                    self.with(|d, cx| match draft {
+                        Some(draft) => d.save_draft(cx, draft),
+                        None => d.save_to_mouse(cx),
+                    })
+                    .unwrap_or_else(|| Err(not_connected()))
                 });
-                let _ = reply.send(r.map(|_| self.state()));
+                let r = r.map(|_| self.state());
+                let said = said(&r);
+                let _ = reply.send(r);
+                said
             }
             Cmd::ApplySettings(s, from, reply) => {
                 let from = from.or_else(|| self.state().settings);
                 let r = self.change_settings(|now| *now = rebase(&s, from.as_ref().unwrap_or(now), now)).map(|_| self.state());
+                let said = said(&r);
                 let _ = reply.send(r);
+                said
             }
             Cmd::ApplyButtons(b, from, reply) => {
                 let from = from.or(self.state().buttons);
@@ -533,7 +696,9 @@ impl Worker {
                     r
                 });
                 let r = r.map(|_| self.state());
+                let said = said(&r);
                 let _ = reply.send(r);
+                said
             }
             Cmd::ApplyLight(l, from, reply) => {
                 let from = from.or_else(|| self.state().light);
@@ -547,7 +712,9 @@ impl Worker {
                     r
                 });
                 let r = r.map(|_| self.state());
+                let said = said(&r);
                 let _ = reply.send(r);
+                said
             }
             Cmd::SetProfile(n, reply) => {
                 let r = self.guard().and_then(|_| {
@@ -556,13 +723,17 @@ impl Worker {
                     }
                     self.with(|d, cx| d.set_profile(cx, n)).unwrap_or(Err(not_connected()))
                 });
-                let _ = reply.send(r.map(|_| self.state()));
+                let r = r.map(|_| self.state());
+                let said = said(&r);
+                let _ = reply.send(r);
+                said
             }
             Cmd::ApplyAll(s, b, light, reply) => {
                 let r = self
                     .apply_settings(s)
                     .and_then(|_| {
-                        let remap = self.state().caps.is_some_and(|c| c.buttons);
+                        // buttons stored in the profile are never changed by a preset, app rule or undo
+                        let remap = self.state().caps.is_some_and(|c| c.buttons && !c.onboard.buttons_on_save);
                         if !remap || self.state().buttons == Some(b) { Ok(()) } else { self.apply_buttons(b) }
                     })
                     .and_then(|_| match light {
@@ -570,25 +741,30 @@ impl Worker {
                         _ => Ok(()),
                     })
                     .map(|_| self.state());
+                let said = said(&r);
                 if let Some(reply) = reply {
                     let _ = reply.send(r);
                 }
+                said
             }
             // One field changes: start from what the mouse has now (drivers that miss the DPI button re-read it in
             // fresh_settings), so a stage the user picked on the mouse is not written back.
-            Cmd::SetStage(stage) => {
-                let _ = self.change_settings(|s| s.active_stage = stage);
-            }
+            Cmd::SetStage(stage) => self.change_settings(|s| s.active_stage = stage),
             Cmd::SetRate(idx, reply) => {
                 let r = self.change_settings(|s| s.rate_idx = idx).map(|_| self.state());
+                let said = said(&r);
                 if let Some(reply) = reply {
                     let _ = reply.send(r);
                 }
+                said
             }
             Cmd::OnProfile(_, cmd, _) => self.handle_cmd(*cmd), // unwrapped in handle
             Cmd::UploadMacro(slots, keep, reply) => {
                 let r = self.guard().and_then(|_| self.with(|d, cx| d.upload_macro(cx, &slots, &keep)).unwrap_or(Err(not_connected())));
-                let _ = reply.send(r.map(|_| self.state()));
+                let r = r.map(|_| self.state());
+                let said = said(&r);
+                let _ = reply.send(r);
+                said
             }
         }
     }
@@ -679,6 +855,19 @@ fn rebase(new: &Settings, from: &Settings, now: &Settings) -> Settings {
         debounce_ms: pick(new.debounce_ms, from.debounce_ms, now.debounce_ms),
         extras,
     }
+}
+
+/// The window's edit for `save_draft`, on top of what State shows now. The stage list is one thing: if it changed since
+/// the edit began (another profile, G HUB), nothing is merged, so no list the user never saw reaches the flash.
+fn stage_edit(new: &Settings, from: Option<&Settings>, now: Option<&Settings>) -> Result<Settings, String> {
+    let (Some(from), Some(now)) = (from, now) else {
+        return Err("Stage DPI tidak bisa disimpan tanpa setting awalnya. Tidak ada yang ditulis.".into());
+    };
+    let marks = ["default_stage", "shift_stage"].iter().any(|&k| from.extras.get(k) != now.extras.get(k));
+    if marks || from.dpi_count != now.dpi_count || from.dpi != now.dpi {
+        return Err("Profil di mouse sudah berubah sejak dibaca. Periksa lagi nilainya, lalu simpan. Tidak ada yang ditulis.".into());
+    }
+    Ok(rebase(new, from, now))
 }
 
 /// `rebase` for the light.
@@ -806,9 +995,71 @@ fn is_official_exe(c: &Caps, name: &str) -> bool {
     c.official_exe.is_some_and(|exe| name.eq_ignore_ascii_case(exe))
 }
 
+/// The worker without its thread, for tests on a replayed mouse (replay.rs): the test says when what happens.
+#[cfg(test)]
+pub struct Bench(Worker);
+
+#[cfg(test)]
+impl Bench {
+    pub fn new() -> Bench {
+        let cx = Ctx { shared: Default::default(), on_event: Box::new(|_, _| {}) };
+        Bench(Worker { rx: mpsc::channel().1, cx, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None, round: Default::default(), reconnect: false })
+    }
+
+    /// One connect round and, when a mouse opened, the full read after it. False = nothing opened.
+    pub fn connect(&mut self) -> bool {
+        self.0.release();
+        self.0.connect() && self.0.with(|d, cx| d.read_all(cx)).is_some()
+    }
+
+    pub fn state(&self) -> State {
+        self.0.state()
+    }
+
+    /// What the window would get back.
+    pub fn command(&mut self, make: impl FnOnce(Reply) -> Cmd) -> Result<State, String> {
+        let (tx, rx) = mpsc::channel();
+        self.0.handle(make(tx));
+        rx.try_recv().expect("perintah ini tidak menjawab")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stage_edit_is_not_merged_onto_another_profile() {
+        let mut from = crate::protocol::DEFAULT_SETTINGS;
+        (from.dpi_count, from.active_stage) = (3, 2);
+        from.extras.extend([("default_stage".to_string(), 2), ("shift_stage".to_string(), 1)]);
+        let mut new = from.clone();
+        new.dpi[0] += 50;
+        // what is not part of the stage list may have moved: it is kept, the edit goes on top
+        let mut now = from.clone();
+        now.active_stage = 3;
+        now.scroll_reversed = !from.scroll_reversed;
+        let got = stage_edit(&new, Some(&from), Some(&now)).unwrap();
+        assert_eq!((got.dpi[0], got.active_stage, got.scroll_reversed), (new.dpi[0], 3, now.scroll_reversed));
+
+        let changes: [fn(&mut Settings); 4] = [
+            |s| s.dpi_count = 2,
+            |s| s.dpi[1] += 100,
+            |s| {
+                s.extras.insert("default_stage".into(), 3);
+            },
+            |s| {
+                s.extras.insert("shift_stage".into(), 3);
+            },
+        ];
+        for change in changes {
+            let mut now = from.clone();
+            change(&mut now);
+            assert!(stage_edit(&new, Some(&from), Some(&now)).unwrap_err().contains("sudah berubah"));
+        }
+        assert!(stage_edit(&new, None, Some(&from)).is_err());
+        assert!(stage_edit(&new, Some(&from), None).is_err());
+    }
 
     /// A mouse that does not report its DPI button: fresh_settings gives what it has now (or fails).
     struct Fake {
@@ -869,6 +1120,8 @@ mod tests {
             apps: Vec::new(),
             quick: false,
             scan_error: None,
+            reconnect: false,
+            round: Default::default(),
         };
         (w, applied, events)
     }
@@ -1013,6 +1266,24 @@ mod tests {
         let fewer = Settings { dpi_count: 2, active_stage: 1, ..shown.clone() };
         let from = Settings { active_stage: 1, ..shown.clone() };
         assert_eq!(rebase(&fewer, &from, &Settings { active_stage: 5, ..shown }).active_stage, 2);
+    }
+
+    /// Buttons stored in the profile: a preset still applies its settings and leaves them alone.
+    #[test]
+    fn a_preset_never_changes_stored_buttons() {
+        let base = &driver::spirit::CAPS;
+        let caps = Caps { buttons: true, onboard: driver::Onboard { buttons_on_save: true, save_permanent: true, ..base.onboard.clone() }, ..(*base).clone() };
+        let (mut w, applied, _) = worker(Ok(Some(crate::protocol::DEFAULT_SETTINGS)));
+        w.cx.update(|s| s.caps = Some(caps));
+        let mut new = crate::protocol::DEFAULT_SETTINGS;
+        new.scroll_reversed = !new.scroll_reversed;
+        let mut b = crate::protocol::DEFAULT_BUTTONS;
+        b[3] = [0; 4];
+        let (tx, rx) = mpsc::channel();
+        // the Fake driver has no apply_buttons of its own: a call would fail the command
+        w.handle(Cmd::ApplyAll(new.clone(), b, None, Some(tx)));
+        assert!(rx.recv().unwrap().is_ok());
+        assert_eq!(*applied.lock().unwrap(), [new]);
     }
 
     #[test]
@@ -1163,12 +1434,13 @@ mod tests {
             caps: Some(spirit::CAPS.clone()),
             settings: Some(crate::protocol::DEFAULT_SETTINGS),
             buttons: Some(crate::protocol::DEFAULT_BUTTONS),
+            stored: Some(Default::default()),
             ..Default::default()
         };
-        st.set_caps(&spirit::CAPS); // same mouse: kept
+        st.set_caps(&spirit::CAPS, Default::default()); // same mouse: kept
         assert!(st.settings.is_some() && st.buttons.is_some());
-        st.set_caps(&compx::CAPS_SPIRIT_PRO); // official app of another mouse took over
-        assert!(st.settings.is_none() && st.buttons.is_none() && st.battery.is_none() && st.firmware.is_none());
+        st.set_caps(&compx::CAPS_SPIRIT_PRO, Default::default()); // official app of another mouse took over
+        assert!(st.settings.is_none() && st.buttons.is_none() && st.stored.is_none() && st.battery.is_none() && st.firmware.is_none());
         assert_eq!(st.caps.as_ref().map(|c| c.id), Some("spirit-pro"));
     }
 
@@ -1300,6 +1572,8 @@ mod tests {
             apps: Vec::new(),
             quick: false,
             scan_error: None,
+            reconnect: false,
+            round: Default::default(),
         }
     }
 
@@ -1348,5 +1622,136 @@ mod tests {
         let st = w.state();
         assert!(st.connected && !st.responding);
         assert_eq!(st.error.as_deref(), Some("buka gagal"));
+    }
+
+    /// Sets every reading in connect(), some with the very value the mouse before had; then answers `answer`.
+    struct Fills(fn() -> driver::Connect, bool, State);
+
+    impl Driver for Fills {
+        fn caps(&self) -> &'static Caps {
+            &driver::spirit::CAPS
+        }
+        fn connect(&mut self, cx: &Ctx) -> driver::Connect {
+            let v = self.2.clone();
+            cx.update(|s| (s.firmware, s.settings, s.buttons) = (v.firmware, v.settings, v.buttons));
+            // a later step of the same connect finds what the first one set, and nothing of the other mouse
+            cx.update(|s| {
+                assert_eq!((s.firmware.is_some(), s.stored.is_some()), (self.2.firmware.is_some(), false));
+                (s.stored, s.battery, s.light, s.profile) = (v.stored, v.battery, v.light, v.profile);
+            });
+            self.1 = matches!((self.0)(), driver::Connect::Ok);
+            (self.0)()
+        }
+        fn is_open(&self) -> bool {
+            self.1
+        }
+        fn release(&mut self) {}
+        fn plug_changed(&mut self) -> bool {
+            false
+        }
+        fn read_all(&mut self, _cx: &Ctx) {}
+        fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
+            None
+        }
+        fn pump(&mut self, _cx: &Ctx) {}
+        fn apply_settings(&mut self, _cx: &Ctx, _new: Settings) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn empty_firmware_texts_and_zero_dpi_are_unknown() {
+        let fw = |model: &str, max_dpi| Some(Firmware { name: String::new(), receiver: String::new(), mouse: String::new(), model: model.into(), max_dpi });
+        let caps = driver::spirit::CAPS.clone();
+        let st = State { caps: Some(caps.clone()), firmware: fw("", 0), ..Default::default() };
+        assert_eq!((st.model_name(), st.told_max_dpi()), (caps.name, None));
+        assert_eq!(State { caps: None, ..st.clone() }.model_name(), "Mouse");
+        assert_eq!(State { firmware: None, ..st.clone() }.told_max_dpi(), None);
+        let st = State { firmware: fw("Spirit 3315", 16000), ..st };
+        assert_eq!((st.model_name(), st.told_max_dpi()), ("Spirit 3315", Some(16000)));
+    }
+
+    #[test]
+    fn readings_set_in_connect_stay_and_the_old_ones_go() {
+        use crate::protocol::{DEFAULT_BUTTONS, DEFAULT_SETTINGS};
+        let full = |name: &str| State {
+            firmware: Some(Firmware { name: name.into(), receiver: String::new(), mouse: String::new(), model: name.into(), max_dpi: 1 }),
+            settings: Some(DEFAULT_SETTINGS),
+            buttons: Some(DEFAULT_BUTTONS),
+            stored: Some(driver::Stored { rev: 1, name: name.into(), enabled: vec![true], gshift: DEFAULT_BUTTONS }),
+            battery: bat(Some(61), false),
+            light: Some(Default::default()),
+            profile: Some(2),
+            ..Default::default()
+        };
+        let shown = |s: &State| {
+            let name = s.firmware.as_ref().map(|f| f.name.clone());
+            let stored = s.stored.as_ref().map(|s| s.name.clone());
+            (name, s.settings.clone(), s.buttons, stored, s.battery.clone(), s.light.clone(), s.profile)
+        };
+        let here = [driver::spirit::CAPS.usb_ids[0]];
+        let other = || State { caps: Some(driver::compx::CAPS_SPIRIT_PRO.clone()), ..full("lama") };
+        let run = |was: State, sets: State, answer: fn() -> driver::Connect| {
+            let mut w = scripted(vec![], was);
+            w.drivers.push(Box::new(Fills(answer, false, sets)));
+            let ok = w.connect_with(&here);
+            assert_eq!(ok, matches!(answer(), driver::Connect::Ok));
+            w.state()
+        };
+        let ok = || driver::Connect::Ok;
+        // another mouse before, and none yet (app start)
+        for was in [other(), State::default()] {
+            assert_eq!(shown(&run(was, full("baru"), ok)), shown(&full("baru")));
+        }
+        // it sets nothing: nothing of the other mouse stays
+        assert_eq!(shown(&run(other(), State::default(), ok)), shown(&State::default()));
+        // the same mouse again: what it does not set is kept
+        let same = State { caps: Some(driver::spirit::CAPS.clone()), ..full("lama") };
+        assert_eq!(shown(&run(same, State::default(), ok)), shown(&full("lama")));
+        // no mouse opened: as it was
+        for answer in [(|| driver::Connect::Absent) as fn() -> _, || driver::Connect::Failed] {
+            let st = run(other(), State::default(), answer);
+            assert_eq!((shown(&st), st.caps.map(|c| c.id)), (shown(&full("lama")), Some(driver::compx::CAPS_SPIRIT_PRO.id)));
+        }
+        // the first sets everything and fails, the second opens and sets nothing
+        let mut w = scripted(vec![], other());
+        w.drivers.push(Box::new(Fills(|| driver::Connect::Failed, false, full("gagal"))));
+        w.drivers.push(Box::new(Fills(ok, false, State::default())));
+        assert!(w.connect_with(&here));
+        assert_eq!(shown(&w.state()), shown(&State::default()));
+    }
+
+    #[test]
+    fn a_round_is_kept_for_the_report() {
+        let c = &driver::spirit::CAPS;
+        let here = [c.usb_ids[0]];
+        let last = |w: &Worker| -> Vec<(Tried, Option<String>)> { w.round.lock().unwrap().clone().unwrap().into_iter().map(|t| (t.result, t.error)).collect() };
+        let e = |s: &str| Some(s.to_string());
+        // failed with a reason, failed without one, absent with one
+        let mut w = scripted(vec![vec![(Some("akses ditolak"), 2)], vec![(None, 2)], vec![(Some("tidur"), 0), (Some("tidur"), 0)]], State::default());
+        assert!(w.round.lock().unwrap().is_none());
+        assert!(!w.connect_with(&here));
+        assert_eq!(last(&w), [(Tried::Failed, e("akses ditolak")), (Tried::Failed, None), (Tried::Absent, e("tidur"))]);
+        // the next round replaces it; the same reason again is still that driver's
+        assert!(!w.connect_with(&here));
+        assert_eq!(last(&w), [(Tried::Absent, None), (Tried::Absent, None), (Tried::Absent, e("tidur"))]);
+        // nothing plugged in: nothing was tried
+        assert!(!w.connect_with(&[]));
+        assert!(last(&w).is_empty());
+        // an error from elsewhere is not a driver's reason
+        let mut w = scripted(vec![vec![(None, 2)]], State { error: e("tulis gagal"), ..Default::default() });
+        assert!(!w.connect_with(&here));
+        assert_eq!(last(&w), [(Tried::Failed, None)]);
+        // held by an official app: not asked, and named
+        let mut w = scripted(vec![vec![(None, 1)]], State::default());
+        w.apps = vec![c];
+        assert!(!w.connect_with(&here));
+        assert_eq!(last(&w), [(Tried::Blocked("SPIRIT"), None)]);
+        assert!(!w.connect_with(&[]));
+        assert!(last(&w).is_empty());
+        // one opens: the later one is plugged in but not asked
+        let mut w = scripted(vec![vec![(Some("x"), 2)], vec![(None, 1)], vec![(None, 1)]], State::default());
+        assert!(w.connect_with(&here));
+        assert_eq!(last(&w), [(Tried::Failed, e("x")), (Tried::Ok, None), (Tried::NotAsked, None)]);
     }
 }
