@@ -277,3 +277,60 @@ Byte persis dan whitelist: `options_plus_feature_frames`, `remap_frames`, `butto
 `smartshift_percent`, `caps_follow_the_mouse`. Alur lengkap dengan mouse tiruan (`tests::Fake`, hanya di test):
 `simulated_mouse_settings`, `simulated_mouse_modes_and_stale_values`, `simulated_mouse_buttons`, `simulated_plain_mouse`,
 `unread_scroll_is_never_written`, `changes_from_elsewhere_stay`, `full_read_stops_when_the_mouse_sleeps`.
+
+## Putaran 4 (2026-12-22): port dari OpenMouse
+
+Sumber: OpenMouse mouse-protocol (AGPL-3.0). `@7f0c253`: `src/logitech/index.ts`, `src/drivers/vendors.ts` (daftar id),
+`src/drivers/logitech/hidpp.ts` (`isSupported`). `@f9aa90b`: `hidpp.ts` `onDpiStageChange` (event tombol DPI).
+
+- Id baru (kabel: G203/G102, G302/G303/G402/G502, G Pro, G403/G703/G705, MX518, G502 X, Superlight 2 DEX,
+  PRO X 2 Superstrike; receiver Nano/Lightspeed tambahan). Daftarnya di `WIRED` dan `RECEIVERS`.
+- Family: perangkat 046D yang tidak terdaftar dengan koleksi HID++ (FF00 / FF43) ditanya lewat ping (baca saja); hanya
+  mouse (device type 3/5, atau punya fitur DPI) yang dibuka. Bootloader (0AD0/2/3/6) dan receiver C542 tidak pernah dibuka.
+  Bukan mouse = ditanya lagi setelah 60 s. Model belum dikenal: hanya DPI, polling, LOD; tulisan dibaca balik dan
+  dikembalikan kalau berbeda; `verified: false`.
+- Tombol DPI di mouse (mode onboard): 0x8100 event 1 `[ix, fi, 0x10, stage]` → DPI dibaca sekali lewat 0x2202/0x2201,
+  popup muncul kalau berubah. Tidak ada tulisan. OpenMouse menangkapnya dari G402 kabel; di sini belum dites di mouse asli.
+
+## Putaran 5 (2026-12-22): charging, baterai tegangan, stage DPI onboard
+
+Sumber: OpenMouse mouse-protocol (AGPL-3.0) `@f9aa90b`: `src/logitech/index.ts`, `src/drivers/logitech/hidpp.ts`,
+`src/drivers/logitech/onboard-profiles.ts` (+ test dump C094 format 4 dan Superlight 2 format 7). Belum dites di mouse asli.
+
+- 0x1004 byte [2]: 0 pakai, 1 mengisi, 2 mengisi lambat, 3 penuh, 4 gangguan. 1..3 = mengisi.
+- 0x1001 fn 0: `[mV, mV, flags]`, bit 7 mengisi, bit 0..1 == 2 penuh. 0x1F20 fn 0: bit 0 valid, bit 1 mengisi. Persen dari
+  kurva tegangan = perkiraan. Urutan: 0x1000, 0x1004, 0x1001, 0x1F20.
+- 0x8100 (hanya baca, saat mode onboard): getInfo (fn 0), getOnboardMode (2), getCurrentProfile (4), memoryRead (5: sektor
+  pengguna, 16 byte), getCurrentDpiIndex (0xB). Stage ditampilkan hanya kalau format 2..8/10, sektor ada di directory
+  dan CRC-16/CCITT-FALSE cocok; kalau tidak, satu DPI seperti dulu. Format 6..8: stage 5 byte mulai 0x04; lainnya 2 byte
+  mulai 0x03. Slot kosong / FFFF bukan stage.
+- setCurrentDpiIndex (0xC): pindah stage aktif, tidak disimpan. Nilai dan jumlah stage belum bisa diubah
+  (`dpi_readonly`): itu butuh tulis flash, hanya lewat "Simpan permanen" di versi berikutnya.
+- memoryAddrWrite / memoryWrite / memoryWriteEnd (6, 7, 8) dan setCurrentProfile (3) tetap ditolak whitelist.
+- C094 lewat kabel: 0xFF bisa menjawab tanpa sensor (OpenMouse `hidpp.ts` resolveDeviceIndex, dikonfirmasi di PRO X
+  Superlight asli). Sekarang 0xFF hanya dipakai kalau ada fitur DPI; kalau tidak, dicoba index 1.
+- Kalau stage tidak terbaca saat mode onboard, aplikasi menampilkan langkah yang gagal (fungsi, format profil, ukuran
+  sektor, CRC) supaya bisa disalin pemilik mouse.
+
+## Putaran 6 (2026-12-22): hasil audit
+
+- Model tak dikenal (`unknown`) tidak membaca profil: satu DPI, tidak dikunci.
+- Pembacaan stage tidak dijawab tetapi ping dijawab: satu DPI seperti dulu, profil tidak dibaca lagi sampai connect
+  berikutnya. Ping juga tidak dijawab = tidur, State tidak diubah.
+- Preset satu DPI yang pindah ke "Dari PC" dari mode onboard: DPI preset ditulis sesudah pindah (dibandingkan dengan DPI
+  sensor, bukan stage 1). Kembali ke onboard dengan daftar stage: stage aktifnya dipilih lagi.
+- Persen dari tegangan lebih kasar lagi saat mengisi (tegangan naik).
+- DPI live saat onboard: OpenMouse (`hidpp.ts` ensureHostControl) menyebut mouse yang dicolok kabel menerima tulis
+  0x2201 saat masih onboard; lewat receiver ia pindah ke host dulu. Tidak ada bukti khusus C094. Kunci tetap dipakai.
+
+## Putaran 7 (2026-12-22): laporan Logitech (hanya baca)
+
+Command Tauri `logitech_report` (`Cmd::Report`, `Driver::diagnose`), hanya dari klik user. Isi: versi, koneksi, PID,
+model (0x0005), index + versi fitur, baterai mentah + hasil, DPI sensor, mode, getInfo, profil & slot DPI aktif,
+directory, sektor profil aktif (hex) + CRC.
+
+- Tambahan whitelist: getFeature untuk 0x8070, 0x8071, 0x8090, 0x8110 saja; fungsi fitur itu tidak pernah dikirim.
+- Tidak ikut: serial, unit id, path perangkat, nama user; byte nama profil (0xA0..0xCF) diganti "..".
+- Format profil di luar 2..8/10: letak nama tidak diketahui, hanya byte 0x000..0x09F yang ditulis.
+- Satu jawaban hilang = satu baris "tidak dijawab"; ping juga tidak dijawab = laporan berhenti.
+

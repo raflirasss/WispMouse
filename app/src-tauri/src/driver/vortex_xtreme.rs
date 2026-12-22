@@ -1381,7 +1381,7 @@ mod tests {
         assert!(d.sim.as_ref().unwrap().flash == before);
         assert_eq!(cx.state().buttons, Some(b));
         written(&mut d);
-        let dir = std::env::temp_dir().join(format!("wisp-vortex-ignix-xtreme-mid6-{}", std::process::id())).join("mouse-backup");
+        let dir = super::super::CONFIG_DIR.get().unwrap().join("mouse-backup");
         assert!(std::fs::read_dir(dir).unwrap().count() >= 3, "light, buttons, shortcuts, macro");
 
         // profiles; switched on the mouse itself: nothing is written on top

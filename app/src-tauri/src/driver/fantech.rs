@@ -1049,6 +1049,50 @@ pub static NOIR_BASIC: Group = Group {
     models: &[],
 };
 
+// ---------- other brands on the same report-8 transport ----------
+// Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: src/zaopin/index.ts, src/drivers/zaopin/hid.ts,
+// src/drivers/gravastar/hid.ts, products.ts, src/scyrox/index.ts, src/drivers/scyrox/hid.ts, src/teevolution/index.ts,
+// src/drivers/teevolution/hid.ts. Only what their code shows to be the same bytes as here: CID/MID by CheckPsd,
+// polling 125..1000, active stage and the 4-byte DPI records at 0x0C, up to 26000 (linear, flags only the high bits).
+
+/// A brand's ids, CID and MIDs (empty = any MID), and the group that drives it.
+struct Guest {
+    pids: &'static [u16],
+    cid: u8,
+    mids: &'static [u8],
+    group: &'static Group,
+}
+
+const fn guest_caps(id: &'static str, name: &'static str) -> Caps {
+    Caps { max_stages: SHOWN as u8, ..caps(id, name, &[], (50, 26000, 50), RANGES_GUEST, &[]) }
+}
+const RANGES_GUEST: &[DpiRange] = &[DpiRange { min: 50, max: 26000, step: 50 }];
+const fn guest_group(caps: &'static Caps, receivers: &'static [(u16, u16)]) -> Group {
+    Group { caps, brand: Brand::Fantech, sensor: Sensor::P3395, receivers, ext: None, single: caps, full: false, only: None, models: &[] }
+}
+
+static CAPS_ZAOPIN: Caps = guest_caps("zaopin", "Zaopin");
+static CAPS_GRAVASTAR: Caps = guest_caps("gravastar", "GravaStar");
+static CAPS_SCYROX: Caps = guest_caps("scyrox-v8", "Scyrox V8 / V6");
+static CAPS_TEEVOLUTION: Caps = guest_caps("teevolution", "Teevolution");
+static ZAOPIN: Group = guest_group(&CAPS_ZAOPIN, &[(VID, 0xF524), (VID, 0xF527)]);
+static GRAVASTAR: Group = guest_group(&CAPS_GRAVASTAR, &[(VID, 0xF54B), (VID, 0xF575), (VID, 0xF548), (VID, 0xF577)]);
+static SCYROX: Group = guest_group(&CAPS_SCYROX, &[(VID, 0xF5F7)]);
+static TEEVOLUTION: Group = guest_group(&CAPS_TEEVOLUTION, RECEIVERS);
+
+static GUESTS: [Guest; 4] = [
+    // MID 9 (Z11, PAW3311 table) is left out, as in OpenMouse
+    Guest { pids: &[0xF524, 0xF526, 0xF527], cid: 7, mids: &[1, 2, 3, 4, 5, 6, 11], group: &ZAOPIN },
+    Guest { pids: &[0xF54B, 0xF575, 0xF548, 0xF577, 0xF576, 0xF549], cid: 18, mids: &[1, 2, 3, 4, 5], group: &GRAVASTAR },
+    // V8 and V6 only: the V8S keeps its stages elsewhere (and F515/F517 belong to another driver)
+    Guest { pids: &[0xF5F6, 0xF5F7], cid: 0x3E, mids: &[1, 10, 11, 2, 12, 13], group: &SCYROX },
+    Guest { pids: &[0xF520, 0xF523, 0xF5BB, 0xF522], cid: 14, mids: &[], group: &TEEVOLUTION },
+];
+
+fn guest(pid: u16, cid: u8, mid: u8) -> Option<&'static Group> {
+    GUESTS.iter().find(|g| g.cid == cid && g.pids.contains(&pid) && (g.mids.is_empty() || g.mids.contains(&mid))).map(|g| g.group)
+}
+
 /// A `Mouse` for an unknown CID/MID (kept for the run: a few bytes per model ever seen).
 fn unknown_mouse(cid: u8, mid: u8, g: &'static Group) -> &'static Mouse {
     static SEEN: Mutex<Vec<&'static Mouse>> = Mutex::new(Vec::new());
@@ -1056,8 +1100,9 @@ fn unknown_mouse(cid: u8, mid: u8, g: &'static Group) -> &'static Mouse {
     if let Some(m) = seen.iter().find(|m| (m.cid, m.mid) == (cid, mid)) {
         return m;
     }
+    let max_dpi = if g.guest() { g.caps.dpi_max } else { 0 };
     let m: &'static Mouse =
-        Box::leak(Box::new(Mouse { cid, mid, name: g.caps.name, brand: g.brand, sensor: g.sensor, max_dpi: 0 }));
+        Box::leak(Box::new(Mouse { cid, mid, name: g.caps.name, brand: g.brand, sensor: g.sensor, max_dpi }));
     seen.push(m);
     m
 }
@@ -1183,6 +1228,10 @@ impl Group {
         if self.basic() {
             return None;
         }
+        // a guest's flag bits 0 / 4 mean another range on its sensor: unknown here, never reinterpreted
+        if self.guest() && r.get(2).is_some_and(|f| f & 0x33 != 0) {
+            return None;
+        }
         if let Some(dpi) = self.sensor.decode_dpi(r) {
             return Some(dpi);
         }
@@ -1202,6 +1251,10 @@ impl Group {
     }
 
     /// A Fantech / Noir mouse of an unknown model (`FANTECH_BASIC` / `NOIR_BASIC`).
+    fn guest(&self) -> bool {
+        GUESTS.iter().any(|g| std::ptr::eq(self, g.group))
+    }
+
     fn basic(&self) -> bool {
         std::ptr::eq(self, &FANTECH_BASIC) || std::ptr::eq(self, &NOIR_BASIC)
     }
@@ -1664,9 +1717,14 @@ impl Fantech {
 
     /// The basic group this registered group takes an unknown CID/MID into: the Fantech CIDs go to the PAW3395 group
     /// (the first one registered), Noir's to the M1-NEX group. None = leave it to the others.
-    fn unknown_group(&self, cid: u8, mid: u8) -> Option<&'static Group> {
+    fn unknown_group(&self, pid: u16, cid: u8, mid: u8) -> Option<&'static Group> {
         if MICE.iter().any(|m| (m.cid, m.mid) == (cid, mid)) {
             return None;
+        }
+        if std::ptr::eq(self.base, &FANTECH_3395) {
+            if let Some(g) = guest(pid, cid, mid) {
+                return Some(g);
+            }
         }
         if std::ptr::eq(self.base, &FANTECH_3395) && FANTECH_CIDS.contains(&cid) {
             Some(&FANTECH_BASIC)
@@ -2098,10 +2156,15 @@ impl Driver for Fantech {
         for (vid, pid) in order {
             // an id of the family only on its config page
             let listed = g.caps.usb_ids.contains(&(vid, pid));
-            let cands: Vec<String> = config_paths(vid, pid)
-                .into_iter()
-                .filter(|p| listed || hid::collection(p).is_some_and(|c| c.page == FAMILY_PAGE))
-                .collect();
+            let cands: Vec<String> = if listed {
+                config_paths(vid, pid)
+            } else {
+                hid::find_named(vid, pid, FAMILY_PAGE, Some(2))
+                    .into_iter()
+                    .map(|(p, _)| p)
+                    .filter(|p| hid::collection(p).is_some_and(|c| c.in_len as usize == LEN && c.out_len as usize == LEN))
+                    .collect()
+            };
             for path in cands {
                 paths += 1;
                 match hid::Device::open(&path) {
@@ -2115,7 +2178,7 @@ impl Driver for Fantech {
                         }
                         // another sensor class (or an unknown CID/MID) is left to the other groups
                         let known = id.and_then(|(c, m)| g.mouse(c, m));
-                        let basic = id.filter(|_| known.is_none()).and_then(|(c, m)| self.unknown_group(c, m).map(|b| (c, m, b)));
+                        let basic = id.filter(|_| known.is_none()).and_then(|(c, m)| self.unknown_group(pid, c, m).map(|b| (c, m, b)));
                         let Some(mouse) = known.or(basic.map(|(c, m, b)| unknown_mouse(c, m, b))) else {
                             self.release();
                             continue;
@@ -3211,6 +3274,37 @@ mod tests {
 
     /// Every Fantech mouse gets its own model group, with the values of its package's Config.ini, and keeps the
     /// registered driver's id and USB ids.
+    /// Another brand's mouse is taken only on its own id, CID and MID; it gets polling, stage and DPI up to 26000.
+    #[test]
+    fn guest_brands() {
+        for (pid, cid, mid, name) in [(0xF526, 7, 1, "Zaopin"), (0xF54B, 18, 3, "GravaStar"), (0xF5F7, 0x3E, 10, "Scyrox V8 / V6"), (0xF5BB, 14, 2, "Teevolution")] {
+            assert_eq!(guest(pid, cid, mid).map(|g| g.caps.name), Some(name));
+        }
+        // Z11, the V8S, another brand's CID, an id of another driver
+        for (pid, cid, mid) in [(0xF526, 7, 9), (0xF5F7, 0x3E, 5), (0xF526, 18, 1), (0xF515, 0x3E, 1), (0xF511, 14, 2)] {
+            assert!(guest(pid, cid, mid).is_none(), "{pid:X} {cid} {mid}");
+        }
+        let d = Fantech::new(&FANTECH_3395);
+        assert_eq!(d.unknown_group(0xF524, 7, 1).map(|g| g.caps.id), Some("zaopin"));
+        // Fantech's own Teevolution Helios II Pro (CID 14, MID 1) stays a Fantech model
+        assert!(d.unknown_group(0xF520, 14, 1).is_none());
+        assert!(Fantech::new(&FANTECH_3311).unknown_group(0xF524, 7, 1).is_none());
+        let g = guest(0xF526, 7, 4).unwrap();
+        for dpi in [50u16, 800, 12800, 26000] {
+            let r = g.encode_dpi(dpi).unwrap();
+            assert_eq!(g.decode_dpi(&r), Some(dpi));
+            assert!(g.allows(&req_write(A_DPI, &r)), "{dpi}");
+        }
+        // a PAW3950 record above 30000 (flags 0x11) is unknown, not read as something else, and never written
+        let high = [0x57, 0x57, 0x55, check(&[0x57, 0x57, 0x55])];
+        assert_eq!(g.decode_dpi(&high), None);
+        assert!(!g.allows(&req_write(A_DPI, &high)));
+        let m = unknown_mouse(7, 4, g);
+        assert_eq!(m.max_dpi, 26000);
+        assert!(!g.allows(&req_write(A_COUNT, &[3, 0x52])) && !g.allows(&req_write(A_DEBOUNCE, &[4, 0x51])));
+        assert!(!g.allows(&req_write(A_RATE, &[0x40, 0x15])), "never 8000 Hz");
+    }
+
     #[test]
     fn fantech_model_groups() {
         // (name, DPIMaxGrade, ShowBatteryValue, SensorUI[2], DPI lock 100 in the menu, sensor page extras)

@@ -166,7 +166,7 @@ pub enum Sensor {
     P3955,
 }
 
-/// One mouse of the hub's BITMOUSE table (ATK-branded entries only).
+/// One mouse of the hub's BITMOUSE table (ATK and VXE).
 #[derive(Debug, PartialEq)]
 pub struct Mouse {
     /// Its own (cable) product ID.
@@ -192,7 +192,7 @@ const fn m(pid: u16, cid: u8, mid: u32, name: &'static str, sensor: Sensor, ligh
     Mouse { pid, cid, mid, name, sensor, light, angle, bottom, no_zero_debounce, debounce }
 }
 
-/// Every ATK mouse of the hub's BITMOUSE list: (cable PID, CID, MID, name, sensor, light, angle, bottom button,
+/// Every ATK and VXE mouse of the hub's BITMOUSE list: (cable PID, CID, MID, name, sensor, light, angle, bottom button,
 /// no 0 ms debounce, debounce).
 pub static MICE: &[Mouse] = &[
     m(0x1222, 2, 2, "ATK A9 SE NK", Sensor::P3311, false, false, true, true, true),
@@ -243,6 +243,43 @@ pub static MICE: &[Mouse] = &[
     m(0x134E, 2, 38, "ATK A9 3.0 NK", Sensor::Core26k, false, false, true, true, true),
     m(0x130E, 2, 33, "ATK X1 SE NK", Sensor::Core26k, false, false, true, true, true),
     m(0x1376, 2, 50, "ATK X1 V3 SE NK", Sensor::Core26k, true, false, true, true, true),
+    // VXE (ATK's second brand) and the hub's unnamed models (also in OpenMouse f9aa90b BITMOUSE_PRODUCTS)
+    m(0x1213, 2, 5, "VXE V3 NK", Sensor::P3311, false, false, true, true, true),
+    m(0x1214, 2, 6, "VXE V3 PRO NK", Sensor::P3395Se, false, false, true, true, true),
+    m(0x1215, 2, 7, "VXE V3 Plus", Sensor::P3395Ultra, false, false, true, true, true),
+    m(0x124C, 2, 8, "VXE R1 NK", Sensor::P3395Se, true, false, true, true, true),
+    m(0x124D, 2, 9, "VXE R1 S NK", Sensor::P3311, true, false, true, true, true),
+    m(0x127B, 2, 15, "VXE V3 PRO Max", Sensor::Core26k, false, false, true, true, true),
+    m(0x129A, 2, 17, "VXE R1 PRO MAX 2.0 NK", Sensor::P3950Ultra, true, false, true, true, true),
+    m(0x12A3, 2, 18, "ATK (tanpa nama, 12A3)", Sensor::P3950Ultra, true, true, true, false, true),
+    m(0x12B1, 2, 19, "VXE R2 SE NK", Sensor::P3315, true, false, true, false, true),
+    m(0x12D2, 2, 21, "VXE V3 NK", Sensor::P3315, false, false, true, true, true),
+    m(0x12D8, 1, 11, "ATK (tanpa nama, 12D8)", Sensor::P3955, false, true, false, false, true),
+    m(0x12DC, 2, 22, "VXE R1 SE+", Sensor::Core26k, true, false, true, true, true),
+    m(0x12E1, 2, 23, "ATK (tanpa nama, 12E1)", Sensor::P3950Ultra, true, true, true, false, true),
+    m(0x1306, 2, 30, "VXE V3 PRO NK", Sensor::Core26k, false, false, true, true, true),
+    m(0x130B, 1, 20, "ATK (tanpa nama, 130B)", Sensor::P3955, false, true, false, false, true),
+    m(0x1310, 2, 31, "VXE R1 S NK", Sensor::P3315, true, false, true, true, true),
+    m(0x1311, 2, 28, "VXE R1 NK", Sensor::Core26k, true, false, true, true, true),
+    m(0x1324, 1, 23, "ATK (tanpa nama, 1324)", Sensor::P3955, false, true, true, false, true),
+    m(0x1325, 1, 29, "ATK (tanpa nama, 1325)", Sensor::P3950Ultra, false, true, true, false, true),
+    m(0x1326, 1, 25, "ATK (tanpa nama, 1326)", Sensor::P3950Ultra, false, true, true, false, true),
+    m(0x133C, 5, 3, "ATK (tanpa nama, 133C)", Sensor::P3955, false, true, true, false, true),
+    m(0x133D, 2, 36, "ATK (tanpa nama, 133D)", Sensor::P3950Ultra, false, true, true, false, true),
+    m(0x134C, 2, 37, "ATK (tanpa nama, 134C)", Sensor::P3950Ultra, false, true, true, false, true),
+    m(0x1357, 1, 30, "ATK (tanpa nama, 1357)", Sensor::P3955, false, true, true, false, true),
+    m(0x135A, 1, 31, "ATK (tanpa nama, 135A)", Sensor::P3955, false, true, true, false, true),
+    m(0x135B, 2, 44, "VXE R1 S NK", Sensor::P3315, true, false, true, true, true),
+    m(0x135C, 2, 43, "VXE R1 NK", Sensor::Core26k, false, false, true, true, true),
+    m(0x135D, 2, 45, "VXE V3 NK", Sensor::P3315, false, false, true, true, true),
+    m(0x135E, 2, 46, "VXE V3 Pro NK", Sensor::Core26k, false, false, true, true, true),
+    m(0x1366, 2, 48, "VXE V3 Silent NK", Sensor::P3315, false, false, true, true, true),
+    m(0x1367, 2, 49, "VXE V3 Pro Silent NK", Sensor::Core26k, false, false, true, true, true),
+    m(0x1368, 2, 42, "VXE R1 SE+", Sensor::Core26k, false, false, true, true, true),
+    m(0x1369, 2, 47, "ATK (tanpa nama, 1369)", Sensor::Core26k, true, false, true, true, true),
+    m(0x1371, 1, 33, "ATK (tanpa nama, 1371)", Sensor::P3955, false, true, true, false, true),
+    m(0x1374, 1, 34, "ATK (tanpa nama, 1374)", Sensor::P3955, false, true, true, false, true),
+    m(0x1385, 1, 38, "ATK (tanpa nama, 1385)", Sensor::P3955, false, true, true, false, true),
 ];
 
 /// The hub's BITMOUSE receivers (`receiver: true`): (PID, hub name, NearLink). Shared by every BITMOUSE mouse; the
@@ -304,6 +341,8 @@ static EXTRAS_12: [Extra; 5] = extras!(LOD_12; );
 static EXTRAS_12_ANGLE: [Extra; 6] = extras!(LOD_12; ANGLE);
 static EXTRAS_3950: [Extra; 6] = extras!(LOD_3950; ANGLE);
 static EXTRAS_ULTRA: [Extra; 6] = extras!(LOD_ULTRA; ANGLE);
+static EXTRAS_3950_PLAIN: [Extra; 5] = extras!(LOD_3950; );
+static EXTRAS_ULTRA_PLAIN: [Extra; 5] = extras!(LOD_ULTRA; );
 
 const fn action(group: &'static str, label: &'static str, code: Button) -> ButtonAction {
     ButtonAction { group, label, code }
@@ -387,6 +426,8 @@ pub struct Group {
     /// The same for a mouse without the scroll-direction command.
     flat: &'static Caps,
     lit_flat: &'static Caps,
+    /// The four above (same order: plain, lit, flat, lit_flat) without the sensor angle, for a mouse without it.
+    no_angle: [&'static Caps; 4],
     pub sensor: Sensor,
 }
 
@@ -403,7 +444,7 @@ impl Group {
 }
 
 macro_rules! group {
-    ($caps:ident, $lit:ident, $grp:ident, $sensor:expr, $id:expr, $name:expr, $models:expr, $dpi:expr, $ranges:expr, $extras:expr, $usb:expr) => {
+    ($caps:ident, $lit:ident, $grp:ident, $sensor:expr, $id:expr, $name:expr, $models:expr, $dpi:expr, $ranges:expr, $extras:expr, $plain:expr, $usb:expr) => {
         pub static $caps: Caps = caps($id, $name, $models, $dpi, $ranges, $extras, $usb, false, true);
         static $lit: Caps = caps($id, $name, $models, $dpi, $ranges, $extras, $usb, true, true);
         pub static $grp: Group = Group {
@@ -411,32 +452,38 @@ macro_rules! group {
             lit: &$lit,
             flat: &caps($id, $name, $models, $dpi, $ranges, $extras, $usb, false, false),
             lit_flat: &caps($id, $name, $models, $dpi, $ranges, $extras, $usb, true, false),
+            no_angle: [
+                &caps($id, $name, $models, $dpi, $ranges, $plain, $usb, false, true),
+                &caps($id, $name, $models, $dpi, $ranges, $plain, $usb, true, true),
+                &caps($id, $name, $models, $dpi, $ranges, $plain, $usb, false, false),
+                &caps($id, $name, $models, $dpi, $ranges, $plain, $usb, true, false),
+            ],
             sensor: $sensor,
         };
     };
 }
 
-group!(CAPS_3311, LIT_3311, B3311, Sensor::P3311, "bitmouse-3311", "ATK (BITMOUSE, PAW3311)", &["ATK A9 SE NK"],
-    (200, 15000, 100), &[], &EXTRAS_NO_LOD, ids!(0x1222));
-group!(CAPS_3315, LIT_3315, B3315, Sensor::P3315, "bitmouse-3315", "ATK (BITMOUSE, PAW3315)", &["ATK A9 SE 3.0 NK"],
-    (200, 16000, 100), &[], &EXTRAS_NO_LOD, ids!(0x130F, 0x134D));
+group!(CAPS_3311, LIT_3311, B3311, Sensor::P3311, "bitmouse-3311", "ATK (BITMOUSE, PAW3311)", &["ATK A9 SE NK", "VXE V3 NK", "VXE R1 S NK"],
+    (200, 15000, 100), &[], &EXTRAS_NO_LOD, &EXTRAS_NO_LOD, ids!(0x1222, 0x1213, 0x124D));
+group!(CAPS_3315, LIT_3315, B3315, Sensor::P3315, "bitmouse-3315", "ATK (BITMOUSE, PAW3315)", &["ATK A9 SE 3.0 NK", "VXE R2 SE NK", "VXE V3 NK", "VXE R1 S NK", "VXE V3 Silent NK"],
+    (200, 16000, 100), &[], &EXTRAS_NO_LOD, &EXTRAS_NO_LOD, ids!(0x130F, 0x134D, 0x12B1, 0x12D2, 0x1310, 0x135B, 0x135D, 0x1366));
 group!(CAPS_3395SE, LIT_3395SE, B3395SE, Sensor::P3395Se, "bitmouse-3395se", "ATK (BITMOUSE, PAW3395SE)",
-    &["ATK A9 2.0 NK", "ATK X1 SE Nearlink"], (200, 18000, 50), &[], &EXTRAS_12, ids!(0x1223, 0x1299));
+    &["ATK A9 2.0 NK", "ATK X1 SE Nearlink", "VXE V3 PRO NK", "VXE R1 NK"], (200, 18000, 50), &[], &EXTRAS_12, &EXTRAS_12, ids!(0x1223, 0x1299, 0x1214, 0x124C));
 group!(CAPS_26K, LIT_26K, B26K, Sensor::Core26k, "bitmouse-26k", "ATK (BITMOUSE, CORE26K)",
-    &["ATK A9 3.0 NK", "ATK X1 SE NK", "ATK X1 V3 SE NK"], (50, 26000, 50),
+    &["ATK A9 3.0 NK", "ATK X1 SE NK", "ATK X1 V3 SE NK", "VXE V3 PRO Max", "VXE R1 SE+", "VXE V3 PRO NK", "VXE R1 NK", "VXE V3 Pro NK", "VXE V3 Pro Silent NK"], (50, 26000, 50),
     // hub 3.2.37: step 50 to 26000; OpenMouse: 100 above 10000. The common grid.
     &[DpiRange { min: 50, max: 9950, step: 50 }, DpiRange { min: 10000, max: 26000, step: 100 }],
-    &EXTRAS_12,
-    ids!(0x1305, 0x134E, 0x130E, 0x1376));
+    &EXTRAS_12, &EXTRAS_12,
+    ids!(0x1305, 0x134E, 0x130E, 0x1376, 0x127B, 0x12DC, 0x1306, 0x1311, 0x135C, 0x135E, 0x1367, 0x1368, 0x1369));
 group!(CAPS_3395U, LIT_3395U, B3395U, Sensor::P3395Ultra, "bitmouse-3395u", "ATK (BITMOUSE, PAW3395 Ultra)",
-    &["ATK A9 Plus NK", "ATK A9 Pro Max 2.0 NK"], (100, 30000, 50), &[], &EXTRAS_12_ANGLE, ids!(0x1224, 0x11DB));
+    &["ATK A9 Plus NK", "ATK A9 Pro Max 2.0 NK", "VXE V3 Plus"], (100, 30000, 50), &[], &EXTRAS_12_ANGLE, &EXTRAS_12, ids!(0x1224, 0x11DB, 0x1215));
 group!(CAPS_3950DM, LIT_3950DM, B3950DM, Sensor::P3950Dm, "bitmouse-3950dm", "ATK (BITMOUSE, PAW3950DM)",
-    &["ATK A9 Plus NK", "ATK A9 Pro Max 2.0 NK"], (50, 36000, 50), &[], &EXTRAS_3950, ids!(0x1301, 0x1300));
+    &["ATK A9 Plus NK", "ATK A9 Pro Max 2.0 NK"], (50, 36000, 50), &[], &EXTRAS_3950, &EXTRAS_3950_PLAIN, ids!(0x1301, 0x1300));
 group!(CAPS_3950U, LIT_3950U, B3950U, Sensor::P3950Ultra, "bitmouse-3950u", "ATK (BITMOUSE, PAW3950 Ultra)",
     &[
         "ATK ZERO", "ATK A9 Ultimate 3.0", "ATK A9 Mini", "ATK Ghost Ultimate", "ATK A9 Plus NK", "ATK A9 Pro Max 2.0 NK",
         "ATK A9 NB ULTRA", "ATK A9 ULTRA MAX 2.0", "ATK U2 Plus NK", "ATK F1 V3 ULTRA MAX", "ATK A9 Ultimate",
-        "ATK A9 Plus 3.0 NK", "ATK A9 Pro Max 3.0 NK", "ATK A9 Air", "ATK F1 V3 ULTIMATE",
+        "ATK A9 Plus 3.0 NK", "ATK A9 Pro Max 3.0 NK", "ATK A9 Air", "ATK F1 V3 ULTIMATE", "VXE R1 PRO MAX 2.0 NK"
     ],
     (10, 42000, 10),
     &[
@@ -444,9 +491,9 @@ group!(CAPS_3950U, LIT_3950U, B3950U, Sensor::P3950Ultra, "bitmouse-3950u", "ATK
         DpiRange { min: 10000, max: 29950, step: 50 },
         DpiRange { min: 30000, max: 42000, step: 100 },
     ],
-    &EXTRAS_ULTRA,
+    &EXTRAS_ULTRA, &EXTRAS_ULTRA_PLAIN,
     ids!(0x1154, 0x1211, 0x1268, 0x123A, 0x1263, 0x1264, 0x12D0, 0x128F, 0x12E3, 0x1307, 0x1314, 0x1337, 0x134F, 0x1338,
-        0x1350, 0x1343, 0x1344));
+        0x1350, 0x1343, 0x1344, 0x129A, 0x12A3, 0x12E1, 0x1325, 0x1326, 0x133D, 0x134C));
 group!(CAPS_3955, LIT_3955, B3955, Sensor::P3955, "bitmouse-3955", "ATK (BITMOUSE, PAW3955 MASTER)",
     &[
         "ATK ZERO +", "ATK A9 Ultimate +", "ATK A9 Air +", "ATK PHANTOM ULTIMATE", "ATK X1 ULTIMATE 2.0+",
@@ -460,9 +507,9 @@ group!(CAPS_3955, LIT_3955, B3955, Sensor::P3955, "bitmouse-3955", "ATK (BITMOUS
         DpiRange { min: 10000, max: 39950, step: 50 },
         DpiRange { min: 40000, max: 50000, step: 100 },
     ],
-    &EXTRAS_ULTRA,
+    &EXTRAS_ULTRA, &EXTRAS_ULTRA_PLAIN,
     ids!(0x129E, 0x1287, 0x12F1, 0x1288, 0x12CE, 0x1312, 0x137E, 0x12D9, 0x12DE, 0x12EC, 0x1304, 0x1308, 0x1345, 0x1251,
-        0x1331, 0x1372, 0x1387));
+        0x1331, 0x1372, 0x1387, 0x12D8, 0x130B, 0x1324, 0x133C, 0x1357, 0x135A, 0x1371, 0x1374, 0x1385));
 
 /// Every group, for lookups across the family.
 static GROUP_LIST: [&Group; 8] = [&B3311, &B3315, &B3395SE, &B26K, &B3395U, &B3950DM, &B3950U, &B3955];
@@ -1227,6 +1274,9 @@ impl Driver for Bitmouse {
         }
         let g = self.group;
         let flat = self.mouse.is_some() && !self.scroll;
+        if self.mouse.is_some_and(|m| !m.angle) {
+            return g.no_angle[self.has_light() as usize + 2 * flat as usize];
+        }
         match (self.has_light(), flat) {
             (false, false) => g.caps,
             (true, false) => g.lit,
@@ -1445,6 +1495,8 @@ impl Driver for Bitmouse {
         }
         if self.unknown {
             new.extras.clear(); // BASIC has none: a preset's extras are skipped
+        } else if self.mouse.is_some_and(|m| !m.angle) {
+            new.extras.remove(ANGLE);
         }
         let (snap, cur) = self.read_into_state(cx).map_err(|e| format!("baca setting gagal: {e}"))?;
         check_settings(self.caps(), self.caps().dpi_max, &for_check(&new), &for_check(&cur))?;
@@ -1551,6 +1603,8 @@ mod tests {
     use super::*;
     use crate::device::State;
     use std::sync::Arc;
+
+    const UNNAMED: &str = "ATK (tanpa nama";
 
     /// A BITMOUSE mouse in memory: answers frames the way the hub reads them.
     pub struct Sim {
@@ -1737,17 +1791,43 @@ mod tests {
         assert_eq!((d.stages[3].0, d.stages[3].1), (3150, 3200));
     }
 
+    /// The hub's VXE and unnamed mice, and the A9 Plus 3.0 NK behind the NANO receiver 1216 (CID/MID 2,34).
+    #[test]
+    fn vxe_and_new_mice_are_claimed() {
+        for (pid, cid, mid, g) in [(0x124C, 2, 8, &B3395SE), (0x1311, 2, 28, &B26K), (0x12D2, 2, 21, &B3315), (0x129A, 2, 17, &B3950U), (0x133C, 5, 3, &B3955), (0x1369, 2, 47, &B26K)] {
+            assert!(g.caps.usb_ids.contains(&(VID, pid)), "{pid:04X}");
+            assert_eq!(takes(g, (cid, mid)).flatten().map(|m| m.pid), Some(pid));
+        }
+        assert!(B3950U.caps.usb_ids.contains(&(VID, 0x1216)));
+        assert_eq!(takes(&B3950U, (2, 34)).flatten().map(|m| m.pid), Some(0x1337));
+    }
+
+    /// VXE V3 Plus (2,7) has no sensor angle: not offered, and a preset that holds one still applies.
+    #[test]
+    fn mouse_without_sensor_angle_skips_it() {
+        let (cx, shared) = ctx();
+        let mut d = driver(&B3395U, 2, 7, false);
+        assert!(d.caps().extras.iter().all(|x| x.key != ANGLE));
+        d.read_all(&cx);
+        let mut new = shared.lock().unwrap().settings.clone().unwrap();
+        new.extras.insert(ANGLE.into(), 5);
+        new.dpi[0] = 500;
+        d.apply_settings(&cx, new).unwrap();
+        assert!(!d.sim.as_ref().unwrap().sent.iter().any(|f| f[5] == SET_SENSOR_ANGLE));
+        assert!(driver(&B3395U, 2, 4, false).caps().extras.iter().any(|x| x.key == ANGLE));
+    }
+
     /// A mouse of the family whose CID/MID is in no list: the home group alone opens it, with BASIC caps.
     #[test]
     fn unknown_model_gets_basic_caps() {
-        // VXE R1 NK (2,8) is no ATK model of the list; a CID that no mouse uses is not opened at all
+        // (2,90) is in no list; a CID that no mouse uses is not opened at all
         for g in GROUP_LIST {
-            assert_eq!(takes(g, (2, 8)), if is_home(g) { Some(None) } else { None }, "{}", g.caps.id);
+            assert_eq!(takes(g, (2, 90)), if is_home(g) { Some(None) } else { None }, "{}", g.caps.id);
             assert_eq!(takes(g, (3, 1)), None);
             assert_eq!(takes(g, (2, 4)).is_some(), g.sensor == Sensor::P3395Ultra);
         }
         let (cx, shared) = ctx();
-        let mut d = driver(&B3950U, 2, 8, false);
+        let mut d = driver(&B3950U, 2, 90, false);
         assert!(!d.model_known());
         assert!(std::ptr::eq(d.caps(), &BASIC));
         assert_eq!(d.family(), &[(VID, USAGE_PAGE)]);
@@ -1756,7 +1836,7 @@ mod tests {
         let set = st.settings.clone().unwrap();
         assert!(set.extras.is_empty());
         assert!(st.buttons.is_none());
-        assert!(st.firmware.unwrap().model.contains("CID 2/MID 8"));
+        assert!(st.firmware.unwrap().model.contains("CID 2/MID 90"));
         // no button table, scroll or angle read; nothing but reads so far
         let sent = &d.sim.as_ref().unwrap().sent;
         assert!(sent.iter().all(|f| matches!(f[5], CIDMID | GET_VERSION | GET_DEVICE_TYPE | GET_BATTERY | GET_CHARGING | GET_CONFIG | GET_ADDR)));
@@ -1787,7 +1867,7 @@ mod tests {
     #[test]
     fn unknown_model_write_is_rolled_back() {
         let (cx, shared) = ctx();
-        let mut d = driver(&B3950U, 2, 8, false);
+        let mut d = driver(&B3950U, 2, 90, false);
         d.read_all(&cx);
         let old = shared.lock().unwrap().settings.clone().unwrap();
         d.sim.as_mut().unwrap().ignore = vec![SET_DEBOUNCE];
@@ -1892,7 +1972,8 @@ mod tests {
             assert_eq!(g, 1, "{}", m.name);
             let grp = GROUP_LIST.iter().find(|g| g.sensor == m.sensor).unwrap();
             assert!(grp.caps.usb_ids.contains(&(VID, m.pid)), "{}", m.name);
-            assert!(grp.caps.models.contains(&m.name), "{}", m.name);
+            // the hub's unnamed mice are not listed as models
+            assert!(m.name.starts_with(UNNAMED) || grp.caps.models.contains(&m.name), "{}", m.name);
         }
         for g in GROUP_LIST {
             for d in DONGLES {

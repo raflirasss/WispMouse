@@ -360,8 +360,15 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
         }
     }
     // DPI the mouse cannot take (`dpi_readonly`: model with an unknown sensor): the preset keeps the mouse's own
+    let pc = to_pc(driver, st, s);
     if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
-        if c.onboard.dpi_readonly {
+        if pc {
+            s.active_stage = 1;
+        } else if c.onboard.dpi_readonly {
+            // one DPI (every Logitech setup before the stages were read) says nothing about the stage: keep it
+            if s.dpi_count == 1 && cur.dpi_count > 1 {
+                s.active_stage = cur.active_stage;
+            }
             (s.dpi, s.dpi_count) = (cur.dpi, cur.dpi_count);
         }
     }
@@ -407,6 +414,19 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
     }
 }
 
+/// Logitech on its onboard profile (stages shown, DPI locked): a one-DPI setup that switches to "Dari PC" keeps its own
+/// DPI, which the driver writes after the switch. `profile_mode`: 1 onboard, 2 Dari PC. `pcMode` in main.ts mirrors it.
+fn to_pc(driver: &str, st: &State, s: &Settings) -> bool {
+    let mode = |v: &Settings| v.extras.get("profile_mode").copied();
+    driver == "logitech"
+        && same_mouse(driver, st)
+        && st.caps.as_ref().is_some_and(|c| c.onboard.dpi_readonly && !c.onboard.read_only)
+        && s.dpi_count == 1
+        && s.dpi[0] != 0
+        && mode(s) == Some(2)
+        && st.settings.as_ref().and_then(mode) == Some(1)
+}
+
 /// The setup was stored on the connected mouse's model ("" = the old Spirit-only app).
 fn same_mouse(driver: &str, st: &State) -> bool {
     let stored = if driver.is_empty() { "spirit" } else { driver };
@@ -435,10 +455,14 @@ fn fill_unknown(s: &mut Settings, cur: &Settings) {
 /// mouse takes a multi-stage setup (its active stage's DPI, see `merge`). None while the mouse sent nothing yet.
 pub fn fit_issue(s: &Settings, driver: &str, st: &State) -> Option<String> {
     let (Some(cur), Some(c)) = (&st.settings, &st.caps) else { return None };
+    if c.onboard.read_only {
+        return Some("mouse ini hanya bisa dibaca".into());
+    }
     let other = !same_mouse(driver, st);
     let lim = st.limits.as_ref();
     let stages = c.takes_stages(s.dpi_count);
-    let single = cur.dpi_count == 1 && s.dpi_count != 1 && !stages;
+    let pc = to_pc(driver, st, s);
+    let single = pc || cur.dpi_count == 1 && s.dpi_count != 1 && !stages;
     if s.dpi_count != cur.dpi_count && !single && !stages {
         return Some(format!("dibuat untuk mouse dengan {} stage DPI, mouse ini {}", s.dpi_count, cur.dpi_count));
     }
@@ -458,7 +482,7 @@ pub fn fit_issue(s: &Settings, driver: &str, st: &State) -> Option<String> {
     let valid = |d: u16| d <= max_dpi && ranges.iter().any(|r| r.contains(d));
     // (stored value, what the mouse has in that slot)
     let slots: Vec<(u16, u16)> = if single {
-        if s.active_stage < 1 { vec![] } else { vec![(s.dpi[State::stage_index(s)], cur.dpi[0])] }
+        if s.active_stage < 1 && !pc { vec![] } else { vec![(s.dpi[State::stage_index(s)], cur.dpi[0])] }
     } else {
         s.dpi.iter().zip(cur.dpi.iter()).take(s.dpi_count as usize).map(|(a, b)| (*a, *b)).collect()
     };
@@ -889,6 +913,10 @@ mod tests {
         let mut nodeb = cur.clone();
         nodeb.caps = cur.caps.clone().map(|c| crate::driver::Caps { debounce_max: 0, ..c });
         assert_eq!(fit_issue(&Settings { debounce_ms: 8, ..base.clone() }, "razer", &nodeb), None);
+        // a driver that refuses every write takes no preset, not even one that equals the mouse
+        let mut ro = cur.clone();
+        ro.caps.as_mut().unwrap().onboard.read_only = true;
+        assert_eq!(fit_issue(&base, "spirit", &ro).as_deref(), Some("mouse ini hanya bisa dibaca"));
         // nothing read yet: no verdict (the caller refuses on its own)
         assert_eq!(fit_issue(&base, "spirit", &State { settings: None, ..cur.clone() }), None);
     }

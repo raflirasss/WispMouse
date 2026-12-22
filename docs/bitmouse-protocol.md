@@ -93,12 +93,27 @@ right, 17..21 profile 1..4 / loop, 255 off. SetButtonKey sends 4 bytes after the
 2 that the write does not send). For mouse buttons and the class-only actions they agree. Wispmouse writes only
 mouse buttons, DPI cycle / + / −, the four scroll directions and "off", and checks each by reading the record back.
 
+## Sources (OpenMouse)
+
+Ported from **OpenMouse mouse-protocol** (AGPL-3.0, https://github.com/OpenMouse-Project/mouse-protocol):
+
+- @7f0c253 `src/bitmouse/index.ts`, `src/drivers/atk/bitmouse-hid.ts`: DPI grids of PAW3955 MASTER and CORE26K;
+  `captures/vxe-r1-nk/` (VXE R1 NK, mouse fw 1.0.12, receiver fw 1.0.20): the request frames for identify, device
+  type, version, battery, charging, config and address reads on cable and receiver, the address echo and the reply
+  shapes. These are the only BITMOUSE hardware traces; all are reads.
+- @f9aa90b `BITMOUSE_PRODUCTS`: the list of VXE and unnamed ids; A9 Plus 3.0 NK (2,34) behind the NANO receiver 1216.
+- `captures/atk-a9-plus-nk/` are **not** BITMOUSE (Compx 17-byte frames, 373B:1115 / 10C9) and prove nothing here.
+
+No write is hardware-proven by any source. OpenMouse's GetCurrentMouseConfig lengths 19/17 and the hub's 20/18
+both answer alike in the traces; Wispmouse keeps the hub's 20/18.
+
 ## Per-model values
 
 - **DPI range by sensor** (mouse-skins `L`): PAW3311 200..15000 step 100; PAW3315 200..16000 step 100; PAW3395SE
   200..18000 step 50; CORE26K 50..26000 step 50; PAW3395 Ultra 100..30000 step 50; PAW3950DM 50..36000 step 50;
   PAW3950 Ultra 10..42000 (step 10 below 10000, 50 below 30000, 100 above); PAW3955 MASTER 1..50000 (step 1 below
-  40000, 2 above). For BITMOUSE the hub writes the DPI value as is (U-125063..125075).
+  40000, 2 above). Where OpenMouse's grid differs, Wispmouse offers the common one: CORE26K step 50 below 10000, 100
+  above; PAW3955 MASTER 10..50000 step 10 below 10000, 50 below 40000, 100 above. For BITMOUSE the hub writes the DPI value as is (U-125063..125075).
 - **LOD** (U-130092..130190, U-130207..130266, U-120866): PAW3395SE / CORE26K / PAW3395 Ultra: 1 mm (1), 2 mm (2);
   PAW3950DM adds 0.7 mm (3); PAW3950 Ultra / PAW3955 MASTER: 0.7..1.7 mm as codes 1..11; PAW3311 / PAW3315: none.
 - **Debounce** 0, 1, 2, 4, 8, 15, 20 ms; mice with `noZeroKeyDebounce` without 0 (U-128520..128560,
@@ -122,6 +137,8 @@ collection. A mouse behind a receiver is asked with target 1.
 
 ### ATK mice in the driver (VID 0x373B, CID,MID)
 
+VXE and unnamed mice (hub 3.2.37 table, ids also in OpenMouse f9aa90b) are listed after this table.
+
 | sensor | mice (cable PID, CID,MID) |
 |---|---|
 | PAW3311 | A9 SE NK 1222 (2,2) |
@@ -132,6 +149,27 @@ collection. A mouse behind a receiver is asked with target 1.
 | PAW3950DM | **A9 Plus NK 1300 (2,26)**; A9 Pro Max 2.0 NK 1301 (2,27) |
 | PAW3950 Ultra | ZERO 1154 (1,1); A9 Ultimate 3.0 1211 (1,2); A9 Mini 1268 (1,16); Ghost Ultimate 123A (1,3); **A9 Plus NK 1263 (2,13)**; A9 Pro Max 2.0 NK 1264 (2,14); A9 NB ULTRA 12D0 (2,20); A9 ULTRA MAX 2.0 128F (1,7); U2 Plus NK 12E3 (2,25); F1 V3 ULTRA MAX 1307 (1,19); A9 Ultimate 1314 (1,22); **A9 Plus 3.0 NK 1337 (2,34), 134F (2,40)**; A9 Pro Max 3.0 NK 1338 (2,35), 1350 (2,41); A9 Air 1343 (1,26); F1 V3 ULTIMATE 1344 (1,27) |
 | PAW3955 MASTER | ZERO + 129E (1,8 and 8,1); A9 Ultimate + 1287 (1,9), 12F1 (1,15); A9 Air + 1288 (1,6); PHANTOM ULTIMATE 12CE (1,10), 1312 (1,21), 137E (1,36); X1 ULTIMATE 2.0+ 12D9 (1,12); X1 Ultra Max 2.0 + Tri-Mode 12DE (1,13); X1 Air+ 12EC (1,14); F1 V3 ULTIMATE+ 1304 (1,17), 1308 (1,18), 1345 (1,28); A9 Mini + 1251 (1,4); ZERO + GENGAR EDITION 1331 (1,24); Flux 9 1372 (1,35); Flux 9 EX 1387 (1,42) |
+
+### VXE and unnamed mice
+
+| sensor | mice (cable PID, CID,MID) |
+|---|---|
+| PAW3311 | VXE V3 NK 1213 (2,5); VXE R1 S NK 124D (2,9) |
+| PAW3315 | VXE R2 SE NK 12B1 (2,19); VXE V3 NK 12D2 (2,21), 135D (2,45); VXE R1 S NK 1310 (2,31), 135B (2,44); VXE V3 Silent NK 1366 (2,48) |
+| PAW3395SE | VXE V3 PRO NK 1214 (2,6); VXE R1 NK 124C (2,8) |
+| CORE26K | VXE V3 PRO Max 127B (2,15); VXE R1 SE+ 12DC (2,22), 1368 (2,42); VXE V3 PRO NK 1306 (2,30); VXE R1 NK 1311 (2,28), 135C (2,43); VXE V3 Pro NK 135E (2,46); VXE V3 Pro Silent NK 1367 (2,49); unnamed 1369 (2,47) |
+| PAW3395 Ultra | VXE V3 Plus 1215 (2,7) |
+| PAW3950 Ultra | VXE R1 PRO MAX 2.0 NK 129A (2,17); unnamed 12A3 (2,18), 12E1 (2,23), 1325 (1,29), 1326 (1,25), 133D (2,36), 134C (2,37) |
+| PAW3955 MASTER | unnamed 12D8 (1,11), 130B (1,20), 1324 (1,23), 133C (5,3), 1357 (1,30), 135A (1,31), 1371 (1,33), 1374 (1,34), 1385 (1,38) |
+
+Unnamed = "Mouse" in the hub; shown as "ATK (tanpa nama, PID)". A mouse without sensor angle in a group that has
+it (VXE V3 Plus, VXE R1 PRO MAX 2.0) gets caps without it.
+
+## Unknown models (family)
+
+`family` = (373B, FF05): a PID no driver lists is opened and asked only MouseCidMid; with a CID of 1, 2, 5 or 8 in no
+list it gets basic caps (DPI 200..15000 step 100, polling up to 1000, debounce without 0 ms), read back and rolled
+back on a mismatch. A new receiver id is opened only if it reports a wired device type.
 
 ### Receivers (all BITMOUSE mice; `receiver: true` in the hub)
 
@@ -166,12 +204,9 @@ height other than 0, polling code 4 (8000 Hz).
   SetPerformanceMode is tied to the 8K / corded modes.
 - **8000 Hz**, long-range ("far distance"), sensor centre point, dynamic sensitivity, BHOP, frame sync,
   turn-around, hall switches, the receiver's own light: not offered.
-- **VXE-branded and unnamed ("Mouse") BITMOUSE entries**: same protocol, outside this task (ATK only). They can be
-  added to `MICE` with their sensor; the receivers are already listed.
 - **Save to flash**: the protocol has no save command (every setter takes effect on its own), so
   `save_permanent` stays false.
-- The reply's address echo for GetAddressData is not proven: the driver checks the length byte and flushes queued
-  reports before each request.
+- **Sensor mode** (command 31 in OpenMouse): no hardware write proof, and it stays on the never-sent list.
 
 ## Status
 

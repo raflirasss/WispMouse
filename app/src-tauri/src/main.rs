@@ -887,10 +887,18 @@ fn set_osd_volume(app: AppHandle, volume: u8) -> Result<PrefsView, String> {
 }
 
 /// "Salin info perangkat" (Settings): plain text of the plugged-in HID devices no driver lists, with each collection's
-/// usage page, usage and report lengths, so a user can paste why a device is not detected. Sends nothing.
+/// usage page, usage and report lengths, so a user can paste why a device is not detected. With no mouse connected it
+/// also has the listed ones that could not be opened. Sends nothing.
 #[tauri::command]
-fn device_report() -> String {
-    driver::unlisted_report()
+fn device_report(dev: Dev) -> String {
+    driver::unlisted_report(dev.snapshot().connected)
+}
+
+/// "Salin laporan Logitech": only reads from the mouse, on the user's click; the window copies the text.
+#[tauri::command]
+async fn logitech_report(dev: Dev<'_>) -> Result<String, String> {
+    let h = dev.inner().clone();
+    blocking(move || h.report()).await
 }
 
 /// The popup follows the window's theme: its colours, already resolved for the current mode, are saved and used by
@@ -1193,6 +1201,7 @@ fn main() {
             set_osd_volume,
             set_osd_look,
             device_report,
+            logitech_report,
             test_osd_sound,
             set_notify_cfg,
             reset_mouse,

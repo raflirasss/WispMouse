@@ -1,4 +1,4 @@
-# Protokol mouse Razer (driver `driver/razer.rs` + `driver/razer_keys.rs`)
+# Protokol mouse Razer (driver `driver/razer.rs` + `driver/razer_keys.rs` + `driver/razer_om.rs`)
 
 Status: **beta, belum dites di mouse asli** (`verified: false`). Analisis pertama 2026-12-15; fitur lengkap per model
 (stage DPI, 2000/4000 Hz, sleep, hemat daya, LOD, tombol, dan untuk Basilisk profil, lampu, macro, roda) 2026-12-16.
@@ -179,8 +179,9 @@ dibatasi.
 
 ## Yang dikirim driver (`allowed()`)
 
-Hanya ke model **terbukti**. Mouse lain (`razer::OTHER`) tidak dikirimi apa pun. Pendaftaran di `driver/mod.rs`: `PROVEN`,
-`VIPER_HS`, `BASILISK` tepat setelah Logitech, `OTHER` paling akhir.
+Bagian ini untuk `razer.rs`: hanya ke model **terbukti**, dan `razer::OTHER` tidak dikirimi apa pun (mouse lain dipegang
+`razer_om.rs`, lihat di bawah). Pendaftaran di `driver/mod.rs`: `PROVEN`, `VIPER_HS`, `BASILISK` tepat setelah Logitech,
+lalu model `razer_om`; `razer_om::UNKNOWN` di bagian driver keluarga; `OTHER` paling akhir.
 
 - Setiap frame dicek per model, tepat sebelum dikirim: command hanya ada kalau model itu punya fiturnya, nilai hanya yang
   ditawarkan Synapse, profil hanya yang aktif, id profil dan bagian lampu hanya yang disebut mouse.
@@ -240,8 +241,9 @@ Urutan driver (model terbukti):
   DeathAdder V4 Pro 0x00BE / 0x00BF, Basilisk V4 Pro 0x00E2 / 0x00E3, Viper V4 Pro 0x00E5 / 0x00E6, DeathAdder V4 Pro
   Carbon Fiber 0x00EF / 0x00F0, Viper V4 HyperSpeed 0xB005, DeathAdder V4 HyperSpeed 0xB007. PID dongle Synapse Web
   cocok dengan openrazer (DeathAdder V4 Pro, Viper V4 Pro).
-- **Terdeteksi saja** (`razer::OTHER`, Caps id `razer-other`, 115 PID): sisanya, hanya dari openrazer
-  `razermouse_driver.h` (PEMBANDING). Tidak ada command yang dikirim, tidak juga Get Firmware; device tidak dibuka.
+- **Terdeteksi saja** (`razer::OTHER`, Caps id `razer-other`, 115 PID): daftar openrazer `razermouse_driver.h`
+  (PEMBANDING). 112 di antaranya sekarang dipegang `razer_om.rs`; `OTHER` hanya tersisa untuk 0x0013, 0x0016, 0x0029, dan
+  sebagai cadangan kalau `razer_om` tidak menemukan koleksi 91 byte (tidak ada command yang dikirim).
 
 Dikeluarkan dari keduanya: 0x00B3 HyperPolling dongle (cmdSteer 0xE0), 0x0095 Orochi V2 Bluetooth.
 
@@ -253,7 +255,65 @@ Dikeluarkan dari keduanya: 0x00B3 HyperPolling dongle (cmdSteer 0xE0), 0x0095 Or
   (status 5) membaca ulang DPI di `read_battery` sendiri, paling sering tiap 25 detik, karena worker hanya memanggil
   `refresh_model` setelah ada bacaan baterai.
 - Mouse lama (sebelum ~2015) memakai command DPI 1 byte (`04 01`, openrazer) dan transaction id lain (0x3F / 0x1F).
-  Mouse itu sekarang terdeteksi saja, jadi tidak ada yang dikirim; perlu bukti dari software resmi per model dulu.
+  Yang tidak didukung OpenMouse (0x0013, 0x0016, 0x0029) terdeteksi saja, jadi tidak ada yang dikirim.
 - Nama exe Synapse 4 desktop tidak ada di installer (bootstrapper); deteksi lewat driver mode sebagai gantinya.
 - Perlu dicek di mouse asli: arah skala `speed` efek reaktif (dianggap durasi 1 = paling cepat), jumlah profil yang disebut
   Basilisk (caps menyediakan 5 posisi; konfigurator menyebut 4 slot), dan jeda setelah ganti profil.
+
+## Mouse dari OpenMouse (`driver/razer_om.rs`)
+
+Sumber: OpenMouse (AGPL-3.0) commit `f9aa90b`: `src/razer/devices.ts`, `src/razer/codec.ts`, `src/drivers/razer/hid.ts`,
+`viper-hid.ts`, `viper-mini-hid.ts`, `cobra-hid.ts`. **Belum ada satu pun yang diuji di mouse asli** (`verified: false`).
+
+Transportnya sama (feature report 90 byte, `razer::frame` / `parse_reply`), bedanya transaction id tetap per PID
+(0x1F / 0x3F / 0xFF; id salah = mouse diam) dan command / argumennya milik OpenMouse. Koleksi kontrol: koleksi mana pun
+dengan feature report 91 byte (mouse page 1 / usage 2 dulu, lalu page vendor).
+
+| Command (size, class, id) | Isi |
+|---|---|
+| `2 00 81` / `2 00 84` | firmware / device mode (hanya dibaca) |
+| `7 04 85` `[store]` / `7 04 05` `[store, X, Y, 0]` | DPI aktif (big endian) |
+| `26h 04 86` `[store]` / `26h 04 06` `[store, aktif, jumlah, (id, X, Y, 0)*]` | tabel stage |
+| `1 00 85` / `1 00 05` `[1000/hz]` | polling klasik, paling tinggi 1000 Hz |
+| `2 00 C0` `[0]` / `2 00 40` `[0, 8000/hz]` (+ `[1, kode]` id 1F di 00B2, 00C1) | polling baru, paling tinggi 4000 Hz |
+| `2 07 80` / `2 07 84` | baterai / sedang mengisi |
+| `2 07 83` / `2 07 03` | tidur setelah (detik) |
+| `2 07 81` / `2 07 01` `[raw, 0]` | hemat daya (raw = persen x 255 / 100) |
+| `5 0B 85` / `4 0B 0B` `[0, 4, 1, level]` | lift-off (00A5, 00A6, 00B8, 00C0, 00C1) |
+| `2 02 94/96/97` / `2 02 14/16/17` | mode roda, akselerasi, Smart-Reel (keluarga Basilisk V3) |
+| `3 0F 84` / `3 0F 04` `[1, zona, nilai]` | kecerahan lampu (0099, 00CB: zona 1 dan 4) |
+| `3 03 83` / `3 03 03` `[1, 5, nilai]` | kecerahan lampu (004C) |
+| `10 02 8C` / `10 02 0C` `[1, kontrol, 0, rekaman 7 byte]` | tombol (00C0, 00C1, 00B8: tulis id 0x10; 008A: id 0x1F) |
+
+| Caps id | Mouse | Fitur |
+|---|---|---|
+| `razer-om-wired` | 48 PID berkabel lama dan baru | DPI + stage, polling; 0078, 00A3: satu nilai DPI |
+| `razer-om` | 52 PID wireless (termasuk dock 00A4) | + baterai, tidur, hemat daya |
+| `razer-viper-v2-pro` | 00A5, 00A6 | + lift-off; polling sampai 1000 Hz |
+| `razer-viper-v3` | 00B8, 00C0, 00C1 | + lift-off, tombol (kanan, 2 samping, DPI, scroll) |
+| `razer-viper-mini` | 008A | satu nilai DPI, polling, tombol (termasuk tombol keyboard) |
+| `razer-basilisk-pro` | 00AA, 00AB, 00CC, 00CD, 00D6, 00D7 | baterai, tidur, hemat daya, roda scroll |
+| `razer-basilisk-v3` | 0099, 00CB | roda scroll, kecerahan lampu |
+| `razer-diamondback` | 004C | kecerahan lampu |
+| `razer-unknown` | PID Razer yang tidak ada di daftar mana pun | DPI, polling 125/500/1000, baterai (baca) |
+
+**Mouse yang belum dikenal** (`razer_om::UNKNOWN`): hanya PID yang tidak didaftar driver mana pun, punya koleksi mouse dan
+feature report 91 byte. Dikenali dengan bacaan saja: Get Firmware dicoba di id 1F, FF, 3F, lalu DPI harus terbaca 100..50000
+(keyboard Razer tidak punya DPI). Gagal = dibiarkan 60 detik. Batas DPI 16000, atau nilai yang sudah ada di mouse kalau
+lebih tinggi. 00B3 dan 0095 tidak pernah dibuka.
+
+**Aturan tulis**: semua setting dibaca ulang dulu (satu tidak terjawab = tidak ada yang ditulis), hanya yang diubah yang
+ditulis, dibaca ulang, dan dikembalikan kalau tidak cocok. Ditolak selama device mode = 3 (Synapse). Setiap frame dicek
+`razer_om::allowed()`. Stage yang tidak diubah ditulis kembali apa adanya; jumlah stage tidak bisa diubah. Tombol kiri
+tidak pernah ditulis; isi semua tombol disimpan ke `mouse-backup/` sebelum tulisan pertama. Hemat daya tidak ditulis di
+atas 1000 Hz.
+
+**Sengaja tidak didukung**:
+- 00B3 (HyperPolling dongle), 0095 (Orochi V2 Bluetooth), 0013 / 0016 / 0029 (lebih tua dari report 90 byte).
+- 8000 Hz.
+- Efek lampu (tidak bisa dibaca balik, jadi tidak bisa diverifikasi atau dikembalikan); hanya kecerahan.
+- Lift-off / landing asimetris, Dynamic Sensitivity.
+- Tombol Naga (21 kontrol, jendela hanya 8 slot), tombol tengah di Viper V3 (belum pernah dicek di mouse), tombol
+  keyboard di Viper V3.
+- Menambah / mengurangi jumlah stage DPI.
+- Serial (`00 02` / `00 82`), ganti device mode, pairing, firmware/DFU.

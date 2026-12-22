@@ -24,6 +24,7 @@ pub mod logitech;
 pub mod noir;
 pub mod razer;
 pub mod razer_keys;
+pub mod razer_om;
 pub mod rexus;
 pub mod spiritpro8k;
 pub mod spiritpro8k_keys;
@@ -63,6 +64,22 @@ pub mod vaxee;
 pub mod hecate;
 pub mod gwolves_xvi;
 pub mod wlmouse_4k;
+pub mod wlmouse_v2;
+pub mod gwolves_hs;
+pub mod ninjutso;
+pub mod wallhack;
+pub mod orbital;
+pub mod redragon_m933;
+pub mod attackshark_v2air;
+pub mod gearhub;
+pub mod aj200p;
+pub mod angrymiao;
+pub mod keychron;
+pub mod keychron_hs;
+pub mod keychron_nape;
+pub mod angrymiao_am35;
+pub mod ajazz_nj;
+pub mod rapoo_vt9;
 pub mod rawm;
 pub mod darmoshark;
 pub mod huawei;
@@ -74,6 +91,16 @@ pub mod endgame_we;
 pub mod finalmouse;
 pub mod hitscan;
 pub mod zaunkoenig;
+pub mod mchose;
+pub mod compx_om;
+pub mod xvi;
+pub mod instant;
+pub mod pulsar;
+pub mod glorious_model_i;
+pub mod glorious_sinowealth;
+pub mod glorious_classic;
+pub mod glorious_core2;
+pub mod glorious_o2;
 
 use std::sync::{Arc, Mutex};
 
@@ -202,6 +229,9 @@ pub struct Onboard {
     /// DPI is shown but never written (a model whose sensor, and so its DPI encoding, is not known): the window
     /// disables the DPI inputs, and presets keep the mouse's own DPI.
     pub dpi_readonly: bool,
+    /// Every setting is shown but none is ever written: `Driver::apply_settings` always refuses. Set together with
+    /// `dpi_readonly`.
+    pub read_only: bool,
 }
 
 pub const NO_ONBOARD: Onboard = Onboard {
@@ -236,6 +266,7 @@ pub const NO_ONBOARD: Onboard = Onboard {
     buttons_on_pc: false,
     save_permanent: false,
     dpi_readonly: false,
+    read_only: false,
 };
 
 /// The DPI light of the mouse.
@@ -323,7 +354,43 @@ impl Caps {
 }
 
 /// App config folder (set at start), where a driver keeps the mouse's original memory before its first change.
+#[cfg(not(test))]
 pub static CONFIG_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+#[cfg(test)]
+pub static CONFIG_DIR: test_dir::TestDir = test_dir::TestDir;
+
+/// `CONFIG_DIR` in tests: tests run at the same time, so each thread has its own folder (gone when the thread ends).
+#[cfg(test)]
+pub mod test_dir {
+    use std::path::PathBuf;
+
+    pub struct TestDir;
+    struct Folder(&'static PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0);
+        }
+    }
+
+    thread_local! {
+        static FOLDER: Folder = {
+            let dir = std::env::temp_dir().join(format!("wisp-test-{}-{:?}", std::process::id(), std::thread::current().id()));
+            let _ = std::fs::remove_dir_all(&dir); // left by an old process with this id
+            Folder(Box::leak(Box::new(dir)))
+        };
+    }
+
+    impl TestDir {
+        pub fn get(&self) -> Option<&'static PathBuf> {
+            Some(FOLDER.with(|f| f.0))
+        }
+        /// The folder is fixed in tests.
+        pub fn set(&self, dir: PathBuf) -> Result<(), PathBuf> {
+            Err(dir)
+        }
+    }
+}
 
 /// One DPI range with its own step: valid values are min, min+step, ... up to max.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -485,6 +552,11 @@ pub trait Driver: Send {
     fn save_to_mouse(&mut self, _cx: &Ctx) -> Result<(), String> {
         Err("Mouse ini tidak punya simpan permanen.".into())
     }
+    /// A read-only text report of what the open mouse answers, for its owner to send (no serial numbers, no user text).
+    /// Only from the user's own button. None = this driver has none.
+    fn diagnose(&mut self, _cx: &Ctx) -> Option<String> {
+        None
+    }
     /// Protocol family: (vendor id, HID usage page) pairs this driver can also open when the USB id is in no driver's
     /// `usb_ids` (a new model of a known family). `connect` finds them with [`unlisted`], identifies the mouse with a
     /// read-only request first, and opens it only when the answer fits its protocol. Empty = only its own ids.
@@ -589,6 +661,19 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(bitmouse::Bitmouse::new(&bitmouse::B3950DM)),
         Box::new(bitmouse::Bitmouse::new(&bitmouse::B3950U)),
         Box::new(bitmouse::Bitmouse::new(&bitmouse::B3955)),
+        // before Fantech: Teevolution shares 3554:F520/F523 with it (told apart by CID)
+        Box::new(compx_om::driver(compx_om::Brand::Teevolution)),
+        Box::new(compx_om::driver(compx_om::Brand::Lamzu)),
+        Box::new(compx_om::driver(compx_om::Brand::Scyrox)),
+        Box::new(compx_om::driver(compx_om::Brand::Zaopin)),
+        Box::new(compx_om::driver(compx_om::Brand::GravaStar)),
+        Box::new(compx_om::driver(compx_om::Brand::Pulsar)),
+        Box::new(compx_om::driver(compx_om::Brand::Vgn)),
+        Box::new(xvi::pwnage()),
+        Box::new(xvi::lamzu()),
+        Box::new(instant::instant()),
+        Box::new(pulsar::xs1()),
+        Box::new(pulsar::pro()),
         Box::new(fantech::Fantech::new(&fantech::FANTECH_3395)),
         Box::new(fantech::Fantech::new(&fantech::FANTECH_3311)),
         Box::new(fantech::Fantech::new(&fantech::FANTECH_3325)),
@@ -610,11 +695,29 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(icarus::Icarus::default()),
         Box::new(spiritpro8k::SpiritPro8k::new(&spiritpro8k::SPIRIT_PRO_8K)),
         Box::new(spiritpro8k::SpiritPro8k::new(&spiritpro8k::SPIRIT_PRO_8K_V2)),
+        Box::new(gearhub::GearHub::default()),
+        Box::new(angrymiao::AngryMiao::default()),
+        Box::new(aj200p::Aj200p::default()),
+        Box::new(keychron::Keychron::default()),
+        Box::new(keychron_hs::KeychronHs::default()),
+        Box::new(keychron_nape::KeychronNape::default()),
+        Box::new(angrymiao_am35::Am35::default()),
+        Box::new(ajazz_nj::AjazzNj::default()),
+        Box::new(rapoo_vt9::RapooVt9::default()),
         Box::new(irisv2::IrisV2::default()),
         Box::new(logitech::Logitech::default()),
         Box::new(razer::Razer::new(&razer::PROVEN)),
         Box::new(razer::Razer::new(&razer::VIPER_HS)),
         Box::new(razer::Razer::new(&razer::BASILISK)),
+        // Razer mice ported from OpenMouse
+        Box::new(razer_om::RazerOm::new(&razer_om::WIRED_MICE)),
+        Box::new(razer_om::RazerOm::new(&razer_om::WIRELESS_MICE)),
+        Box::new(razer_om::RazerOm::new(&razer_om::VIPER_V2_PRO)),
+        Box::new(razer_om::RazerOm::new(&razer_om::VIPER_V3)),
+        Box::new(razer_om::RazerOm::new(&razer_om::VIPER_MINI)),
+        Box::new(razer_om::RazerOm::new(&razer_om::BASILISK_PRO)),
+        Box::new(razer_om::RazerOm::new(&razer_om::BASILISK_V3_MICE)),
+        Box::new(razer_om::RazerOm::new(&razer_om::DIAMONDBACK_MICE)),
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME)),
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME_PLUS)),
         Box::new(steelseries::SteelSeries::new(&steelseries::AEROX3_GEN2)),
@@ -666,7 +769,10 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(finalmouse::Finalmouse::default()),
         Box::new(zaunkoenig::Zaunkoenig::new(&zaunkoenig::M3K)),
         Box::new(zaunkoenig::Zaunkoenig::new(&zaunkoenig::M2K)),
+        Box::new(glorious_model_i::GloriousModelI::default()),
+        Box::new(glorious_sinowealth::GloriousSinowealth::default()),
         // family drivers that take only unlisted ids
+        Box::new(razer_om::RazerOm::new(&razer_om::UNKNOWN)),
         Box::new(endgame_we::EggWe::default()),
         Box::new(hyperx::HyperX::new(&hyperx::FAMILY)),
         Box::new(hyperx_universal::HyperXUniversal::new(&hyperx_universal::FAMILY)),
@@ -674,11 +780,20 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(hecate::hecate()),
         Box::new(gwolves_xvi::gwolves()),
         Box::new(wlmouse_4k::beast_x_4k()),
+        Box::new(wlmouse_v2::beast_x_v2()),
+        Box::new(gwolves_hs::gwolves_hs()),
+        Box::new(ninjutso::ninjutso()),
+        Box::new(wallhack::wallhack()),
+        Box::new(orbital::orbital()),
+        Box::new(redragon_m933::m933()),
+        Box::new(attackshark_v2air::v2air()),
         Box::new(rawm::Rawm::default()),
         Box::new(darmoshark::Darmoshark::default()),
         Box::new(huawei::Huawei::default()),
         Box::new(xiaomi::Xiaomi::default()),
         Box::new(rapoo::Rapoo::default()),
+        Box::new(mchose::mchose()),
+        Box::new(mchose::mchose_v3()),
         // detected-only drivers last: they connect without sending anything and would hide a mouse we can set
         Box::new(razer::Razer::new(&razer::OTHER)),
         Box::new(inno::InnoX2::default()),
@@ -689,6 +804,9 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(amkette::amkette()),
         Box::new(delux::delux()),
         Box::new(finalmouse::FinalmouseSlx::default()),
+        Box::new(glorious_classic::glorious_classic()),
+        Box::new(glorious_core2::glorious_core2()),
+        Box::new(glorious_o2::glorious_o2()),
     ]
 }
 
@@ -708,13 +826,25 @@ pub fn is_unlisted(id: (u16, u16)) -> bool {
     !listed_ids().contains(&id) && !crate::device::never_opened(id)
 }
 
-/// Plugged-in product ids of `vid` that no driver lists and that have a HID collection on usage page `page`: what a
-/// protocol family (`Driver::family`) may open. Only lists paths and reads descriptors; nothing is sent.
+/// The text of a failed change after the old values were written back. `back`: a read showed them in the mouse again.
+pub fn after_rollback(why: String, back: bool) -> String {
+    let why = why.strip_suffix(PUT_BACK).unwrap_or(&why);
+    format!("{why}{}", if back { PUT_BACK } else { NOT_PUT_BACK })
+}
+const PUT_BACK: &str = ", dikembalikan";
+const NOT_PUT_BACK: &str = "; setting lama gagal dikembalikan, cek lagi isi mouse";
+
+/// Plugged-in product ids of `vid` that no driver lists, that have a HID collection on usage page `page` and also a
+/// mouse one (`mouse_like`): what a protocol family (`Driver::family`) may open. Only lists paths and reads
+/// descriptors; nothing is sent.
 pub fn unlisted(vid: u16, page: u16) -> Vec<u16> {
     crate::hid::present_ids()
         .into_iter()
         .filter(|&(v, p)| v == vid && is_unlisted((v, p)))
-        .filter(|&(v, p)| crate::hid::collections(v, p).iter().any(|(_, c)| c.page == page))
+        .filter(|&(v, p)| {
+            let cols: Vec<_> = crate::hid::collections(v, p).into_iter().map(|(_, c)| c).collect();
+            family_may_ask(&cols, page)
+        })
         .map(|(_, p)| p)
         .collect()
 }
@@ -761,20 +891,34 @@ pub fn report_text(devices: &[SeenDevice]) -> String {
     out
 }
 
-/// "Salin info perangkat": the plugged-in HID devices that no driver lists, as plain text. Only lists paths and reads
+/// "Salin info perangkat": the plugged-in HID devices that no driver lists, as plain text. While no mouse is connected
+/// it also has the listed ones, since their driver found nothing it could open. Only lists paths and reads
 /// descriptors with query-only access; nothing is sent to any device.
-pub fn unlisted_report() -> String {
-    let devices: Vec<SeenDevice> = crate::hid::present_ids()
-        .into_iter()
-        .filter(|&id| !listed_ids().contains(&id))
+pub fn unlisted_report(connected: bool) -> String {
+    let (listed, other): (Vec<_>, Vec<_>) = crate::hid::present_ids().into_iter().partition(|id| listed_ids().contains(id));
+    let mut out = report_text(&seen(other));
+    if !connected && !listed.is_empty() {
+        out += &stuck_text(&seen(listed));
+    }
+    out
+}
+
+/// The part of the report about listed mice that no driver could open.
+fn stuck_text(devices: &[SeenDevice]) -> String {
+    let t = report_text(devices);
+    let body = t.split_once('\n').map_or("", |(_, b)| b);
+    format!("\nAda di daftar driver, tapi tidak bisa dibuka\n{body}")
+}
+
+fn seen(ids: Vec<(u16, u16)>) -> Vec<SeenDevice> {
+    ids.into_iter()
         .map(|(vid, pid)| {
             let cols = crate::hid::collections(vid, pid);
             let name = cols.iter().find_map(|(p, _)| crate::hid::product_string(p).filter(|n| !n.is_empty())).unwrap_or_default();
             let collections = cols.into_iter().map(|(p, c)| (crate::hid::interface_of(&p), c)).collect();
             SeenDevice { vid, pid, name, collections }
         })
-        .collect();
-    report_text(&devices)
+        .collect()
 }
 
 /// A protocol family may probe an unlisted id only when its descriptors look like a mouse's: some collection is a
@@ -784,12 +928,14 @@ pub fn mouse_like(cols: &[crate::hid::Collection]) -> bool {
     cols.iter().any(|c| c.page == 1 && c.usage == 2)
 }
 
-/// `unlisted(vid, page)` limited to ids that have a mouse collection.
+/// A family on usage page `page` may send its read-only identify to a device with these collections.
+fn family_may_ask(cols: &[crate::hid::Collection], page: u16) -> bool {
+    cols.iter().any(|c| c.page == page) && mouse_like(cols)
+}
+
+/// The same as `unlisted`, which already takes only ids with a mouse collection.
 pub fn unlisted_mice(vid: u16, page: u16) -> Vec<u16> {
     unlisted(vid, page)
-        .into_iter()
-        .filter(|&p| mouse_like(&crate::hid::collections(vid, p).into_iter().map(|(_, c)| c).collect::<Vec<_>>()))
-        .collect()
 }
 
 /// A Raw Input / SetupDi device name (upper-case) belongs to a supported mouse.
@@ -815,6 +961,7 @@ pub struct Supported {
 
 /// Drivers that never open a mouse now, marked `hidden` in the "supported mice" list: AERO shares 3554:FB35/FB36
 /// with the Ignix Xtreme and nothing proven tells them apart (compx.rs returns Absent, device.rs `NEVER_OPENED`).
+/// The one exception: redragon_m933.rs opens FB35 only for an M933-ULT, after its CID/MID answer matches.
 pub const HIDDEN: &[&str] = &["aero"];
 
 pub fn supported() -> Vec<Supported> {
@@ -898,6 +1045,15 @@ mod tests {
     }
 
     #[test]
+    fn read_only_caps_offer_nothing_to_write() {
+        let ids: Vec<_> = caps_all().into_iter().filter(|c| c.onboard.read_only).collect();
+        assert!(ids.iter().any(|c| c.id == "rapoo-vt9") && ids.iter().any(|c| c.id == "angry-miao-am35"));
+        for c in ids {
+            assert!(c.settings && c.onboard.dpi_readonly && !c.buttons && !c.macros && !c.reset && !c.onboard.save_permanent, "{}", c.id);
+        }
+    }
+
+    #[test]
     fn spirit_is_recognised() {
         assert!(is_supported_device_name(r"\\?\HID#VID_A8A5&PID_2255&MI_00#7&1"));
         assert!(is_supported_device_name(r"\\?\HID#VID_A8A4&PID_2255&MI_00#7&1"));
@@ -972,6 +1128,8 @@ mod tests {
         let keyboard = SeenDevice { vid: 0x3151, pid: 0x4015, name: "KB".into(), collections: vec![(Some(0), col(1, 6, 9, 2, 0)), (Some(1), col(0xFF00, 1, 65, 65, 65))] };
         let audio = SeenDevice { vid: 0x0D8C, pid: 1, name: "Headset".into(), collections: vec![(Some(3), col(0xB, 1, 4, 4, 0))] };
         let t = report_text(&[dongle, keyboard, audio]);
+        let s = stuck_text(&[SeenDevice { vid: 0x093A, pid: 1, name: "M".into(), collections: vec![(Some(0), col(1, 2, 8, 0, 0))] }]);
+        assert!(s.starts_with("\nAda di daftar driver") && s.contains("093A:0001  M") && !s.contains("belum ada di daftar"));
         assert!(t.contains("373B:1293  USB Receiver"));
         assert!(t.contains("MI_02  page 0xFF05 usage 0x0001  in 65 out 65 feature 65"));
         assert!(t.contains("MI_00  page 0x0001 usage 0x0002"));
@@ -987,6 +1145,10 @@ mod tests {
         let dongle = [col(1, 2), col(1, 6), col(0xFF00, 1)];
         let board = [col(1, 6), col(0xFF1C, 0x92)];
         let phone = [col(0xFF00, 1), col(0xFF05, 1)];
+        assert!(family_may_ask(&dongle, 0xFF00) && !family_may_ask(&dongle, 0xFF02));
+        assert!(!family_may_ask(&[col(1, 6), col(0xFF00, 1)], 0xFF00));
+        assert_eq!(after_rollback("x, dikembalikan".into(), true), "x, dikembalikan");
+        assert!(after_rollback("x, dikembalikan".into(), false).starts_with("x; setting lama gagal"));
         assert!(mouse_like(&dongle));
         assert!(!mouse_like(&board));
         assert!(!mouse_like(&phone));

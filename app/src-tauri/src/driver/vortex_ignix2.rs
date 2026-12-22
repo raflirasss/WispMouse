@@ -664,8 +664,7 @@ impl IgnixV2 {
     // ---------- macros: what this app put in the mouse ----------
 
     fn folder() -> Option<std::path::PathBuf> {
-        // CONFIG_DIR is shared with the tests of the other drivers
-        if cfg!(test) { Some(std::env::temp_dir().join(format!("wisp-ignix-{}", std::process::id()))) } else { super::CONFIG_DIR.get().cloned() }
+        super::CONFIG_DIR.get().cloned()
     }
 
     fn store_key(&self) -> String {
@@ -1409,7 +1408,7 @@ mod tests {
         x[2] = [0; 4];
         assert!(d.apply_buttons(&cx, x).unwrap_err().contains("read-back"));
         assert_eq!(cx.state().buttons, Some(now));
-        assert!(std::fs::read_dir(std::env::temp_dir().join(format!("wisp-{}-{}/mouse-backup", CAPS.id, std::process::id()))).unwrap().count() >= 1);
+        assert!(std::fs::read_dir(super::super::CONFIG_DIR.get().unwrap().join("mouse-backup")).unwrap().count() >= 1);
     }
 
     #[test]

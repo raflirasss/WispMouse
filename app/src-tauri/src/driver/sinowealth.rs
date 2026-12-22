@@ -1,4 +1,4 @@
-// Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: src/sinowealth/index.ts, src/redragon/m690-pro.ts, src/drivers/redragon/m690-pro-hid.ts, src/aula/index.ts, src/leobog/{index,onboard}.ts, src/drivers/sinowealth-520/hid.ts, src/drivers/aula/hid.ts, src/drivers/leobog/hid.ts, src/drivers/royal-kludge/m30-hid.ts
+// Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: src/sinowealth/index.ts, src/redragon/m690-pro.ts (M910-KS from @f9aa90b), src/drivers/redragon/m690-pro-hid.ts, src/aula/index.ts, src/leobog/{index,onboard}.ts, src/drivers/sinowealth-520/hid.ts, src/drivers/aula/hid.ts, src/drivers/leobog/hid.ts, src/drivers/royal-kludge/m30-hid.ts
 //! SinoWealth (VID 0x258A) budget mice on [`budget::Engine`]:
 //! - "bank framing" (usage page 0xFF00): Redragon M690 PRO and Cosmic Byte Kilonova 3335IC (258A:002E cable / 002F receiver),
 //! - "sinowealth-520" (usage page 0xFF02, feature report 9): AULA SC380 Pro, LEOBOG GM3, Royal Kludge M30 (258A:0136 / 0138).
@@ -67,13 +67,16 @@ const fn caps(
 const BANK_IDS: &[(u16, u16)] = &[(VID, 0x002E), (VID, 0x002F)];
 const M690_LABELS: [u16; 24] =
     [250, 500, 800, 1000, 1200, 1500, 1750, 2000, 2250, 2400, 2750, 3000, 3200, 3500, 3750, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000];
+/// The Redragon M910-KS: the same bank and ids, told apart by the identify answer "2876"; two labels differ (750, 3250).
+const M910_LABELS: [u16; 24] =
+    [250, 500, 750, 1000, 1200, 1500, 1750, 2000, 2250, 2400, 2750, 3000, 3250, 3500, 3750, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000];
 const SETTINGS_LEN: usize = 154;
 const BUTTONS_LEN: usize = 88;
 
 pub static CAPS_BANK: Caps = caps(
     "sinowealth-bank",
     "SinoWealth (M690 PRO / Kilonova)",
-    &["Redragon M690 PRO", "Cosmic Byte Kilonova 3335IC"],
+    &["Redragon M690 PRO", "Redragon M910-KS", "Cosmic Byte Kilonova 3335IC"],
     false,
     (250, 16000, 50),
     6,
@@ -82,6 +85,7 @@ pub static CAPS_BANK: Caps = caps(
     BANK_IDS,
 );
 static C_M690: Caps = caps("sinowealth-bank", "SinoWealth (M690 PRO / Kilonova)", &["Redragon M690 PRO"], true, (250, 8000, 50), 5, &[], true, BANK_IDS);
+static C_M910: Caps = caps("sinowealth-bank", "SinoWealth (M690 PRO / Kilonova)", &["Redragon M910-KS"], false, (250, 8000, 50), 5, &[], true, BANK_IDS);
 static C_KILO: Caps = caps("sinowealth-bank", "SinoWealth (M690 PRO / Kilonova)", &["Cosmic Byte Kilonova 3335IC"], false, (400, 16000, 100), 6, &[], true, BANK_IDS);
 
 fn bank_allowed(x: &Xfer) -> bool {
@@ -130,11 +134,13 @@ enum BankModel {
 pub struct Bank {
     model: Option<BankModel>,
     receiver: bool,
+    /// M910-KS: the M690 bank with its own DPI labels.
+    ks: bool,
 }
 
 impl Default for Bank {
     fn default() -> Self {
-        Bank { model: None, receiver: false }
+        Bank { model: None, receiver: false, ks: false }
     }
 }
 
@@ -177,6 +183,9 @@ impl Bank {
     fn cfg_cmd(&self) -> u8 {
         if self.receiver { 0x21 } else { 0x11 }
     }
+    fn labels(&self) -> &'static [u16; 24] {
+        if self.ks { &M910_LABELS } else { &M690_LABELS }
+    }
     fn btn_cmd(&self) -> u8 {
         if self.receiver { 0x22 } else { 0x12 }
     }
@@ -205,7 +214,12 @@ impl Proto for Bank {
         let b = bank_read(l, self.cfg_cmd(), SETTINGS_LEN).ok()?;
         let m = bank_model(&b)?;
         self.model = Some(m);
+        // read-only identify: only the M910-KS answers differently; no answer means M690 PRO, as OpenMouse does
+        self.ks = m == BankModel::M690
+            && cmd5(l, 0x01).is_ok()
+            && l.get_feature(5).is_ok_and(|r| r.len() >= 6 && r[0] == 5 && r[1] == 0x01 && &r[2..6] == b"2876");
         let (name, caps) = match m {
+            BankModel::M690 if self.ks => ("Redragon M910-KS", &C_M910),
             BankModel::M690 => ("Redragon M690 PRO", &C_M690),
             BankModel::Kilonova => ("Cosmic Byte Kilonova 3335IC", &C_KILO),
         };
@@ -234,7 +248,7 @@ impl Proto for Bank {
                 }
                 for n in 0..5 {
                     let i = b[0x0d + 2 * n] as usize;
-                    dpi[n] = *M690_LABELS.get(i.wrapping_sub(1)).ok_or("kode DPI M690 tidak dikenal")?;
+                    dpi[n] = *self.labels().get(i.wrapping_sub(1)).ok_or("kode DPI M690 tidak dikenal")?;
                 }
             }
             BankModel::Kilonova => {
@@ -275,7 +289,7 @@ impl Proto for Bank {
             }
             match model {
                 BankModel::M690 => {
-                    let i = M690_LABELS.iter().position(|&x| x == new.dpi[n]).ok_or_else(|| format!("DPI {} tidak ada di daftar M690", new.dpi[n]))?;
+                    let i = self.labels().iter().position(|&x| x == new.dpi[n]).ok_or_else(|| format!("DPI {} tidak ada di daftar mouse ini", new.dpi[n]))?;
                     next[0x0d + 2 * n] = i as u8 + 1;
                 }
                 BankModel::Kilonova => {
@@ -773,6 +787,7 @@ mod tests {
         pending: Vec<u8>,
         wrote: Vec<(u8, Vec<u8>)>,
         linked: bool,
+        identity: [u8; 4],
     }
 
     fn settings_bank(cmd: u8, model: u8) -> Vec<u8> {
@@ -809,6 +824,7 @@ mod tests {
                         0x12 | 0x22 => d.buttons.clone(),
                         0x80 => vec![5, 0x80, d.linked as u8, 1, 0, 0, 0, 0],
                         0x90 => vec![5, 0x90, 0x11, 70, 0, 0, 0, 0],
+                        0x01 => [&[5u8, 1][..], &d.identity, &[0, 0]].concat(),
                         _ => vec![],
                     };
                 }
@@ -837,7 +853,7 @@ mod tests {
         buttons[0] = 8;
         buttons[1] = cmd + 1;
         buttons[10] = 0x11;
-        Arc::new(Mutex::new(BankDev { settings: settings_bank(cmd, model), buttons, pending: vec![], wrote: vec![], linked: true }))
+        Arc::new(Mutex::new(BankDev { settings: settings_bank(cmd, model), buttons, pending: vec![], wrote: vec![], linked: true, identity: *b"2945" }))
     }
 
     fn bank_engine(model: u8, receiver: bool) -> (Engine<Bank>, Arc<Mutex<BankDev>>) {
@@ -845,7 +861,7 @@ mod tests {
         let mut e = bank();
         e.sim = Some(sim_bank(&d));
         let m = if model == 0x13 { BankModel::M690 } else { BankModel::Kilonova };
-        e.proto = Bank { model: Some(m), receiver };
+        e.proto = Bank { model: Some(m), receiver, ks: false };
         e.set_ident(testkit::ident("b", if model == 0x13 { &C_M690 } else { &C_KILO }, true));
         (e, d)
     }
@@ -864,6 +880,20 @@ mod tests {
         assert!(Bank::default().identify(&mut s, VID, 0x002F, "", true).is_none());
         // an unlisted id is never claimed
         assert!(Bank::default().identify(&mut s, VID, 0x1234, "", false).is_none());
+    }
+
+    #[test]
+    fn m910_ks_is_told_by_the_identify_answer_and_uses_its_labels() {
+        let d = bank_dev(0x13, false);
+        let mut s = sim_bank(&d);
+        d.lock().unwrap().identity = *b"2876";
+        let mut p = Bank::default();
+        assert_eq!(p.identify(&mut s, VID, 0x002E, "", true).unwrap().model, "Redragon M910-KS");
+        // label 3 is 750 here, 800 on the M690 PRO
+        assert_eq!(p.read(&mut s).unwrap().dpi[0], 750);
+        d.lock().unwrap().identity = *b"2945";
+        assert_eq!(p.identify(&mut s, VID, 0x002E, "", true).unwrap().model, "Redragon M690 PRO");
+        assert_eq!(p.read(&mut s).unwrap().dpi[0], 800);
     }
 
     #[test]
@@ -937,7 +967,7 @@ mod tests {
 
     #[test]
     fn caps_are_consistent() {
-        for c in [&CAPS_BANK, &C_M690, &C_KILO, &CAPS_520, &C_GM3_W, &C_GM3_C, &C_AULA, &C_M30, &C_520_BASIC] {
+        for c in [&CAPS_BANK, &C_M910, &C_M690, &C_KILO, &CAPS_520, &C_GM3_W, &C_GM3_C, &C_AULA, &C_M30, &C_520_BASIC] {
             assert!(c.rates_hz.iter().all(|&r| r <= 1000));
             assert_eq!(c.usb_ids.len(), 2);
         }

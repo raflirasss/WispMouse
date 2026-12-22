@@ -132,6 +132,18 @@ if (new URLSearchParams(location.search).get("unknown") === "1") dev = { ...dev,
 // ?try=atk-unknown: an ATK Compx mouse whose model is unknown (like device.rs: no DPI writes, basic settings only)
 if (new URLSearchParams(location.search).get("try") === "atk-unknown" && dev.caps)
   dev = { ...dev, unknown_model: true, firmware: { ...dev.firmware!, model: "ATK (model belum dikenal)" }, caps: { ...dev.caps, id: "atk-unknown", name: "ATK (model belum dikenal)", dpi_readonly: true, buttons: false, macros: false, lighting: null, profiles: 0, extras: [] } as unknown as Caps };
+// ?try=onboard: a Logitech mouse on its onboard profile (stages shown, values locked) until Mode profil is "Dari PC"
+const onbCaps = (host: boolean): Caps => ({ ...dev.caps!, dpi_readonly: !host, max_stages: host ? 1 : 5, extras: [{ key: "profile_mode", label: "Mode profil", options: [[1, "Onboard"], [2, "Dari PC"]] }] }) as Caps;
+const onbTry = new URLSearchParams(location.search).get("try") === "onboard" && !!dev.caps;
+if (onbTry) dev = { ...dev, caps: onbCaps(false), settings: { ...dev.settings!, dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0] as unknown as Settings["dpi"], dpi_count: 5, active_stage: 3, extras: { profile_mode: 1 } } };
+function onbSwitch() {
+  const s = dev.settings!;
+  const host = s.extras?.profile_mode === 2;
+  if (!onbTry || host === (s.dpi_count === 1)) return;
+  dev = { ...dev, caps: onbCaps(host), settings: host ? { ...s, dpi: [s.dpi[s.active_stage - 1], 0, 0, 0, 0, 0, 0, 0], dpi_count: 1, active_stage: 1 } : { ...s, dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0], dpi_count: 5, active_stage: 3 } };
+}
+// ?try=readonly: a mouse the driver only reads
+if (new URLSearchParams(location.search).get("try") === "readonly" && dev.caps) dev = { ...dev, caps: { ...dev.caps, read_only: true, dpi_readonly: true } };
 // ?charging=dock: charging on a dock (no cable, the mouse reports it)
 if (new URLSearchParams(location.search).get("charging") === "dock" && dev.battery) dev = { ...dev, battery: { ...dev.battery, charging: true } };
 // ?keep=1: values the driver could not read (0 = leave as is): the active stage's DPI, polling, active stage
@@ -436,7 +448,7 @@ const handlers: Record<string, (a: any) => unknown> = {
     (window as unknown as { mockSent: unknown }).mockSent = { settings, base };
     await wait(400);
     if (reject) throw ((dev = { ...dev, error: "Mouse menolak setting (tes ?reject=1)." }), dev.error);
-    return (dev = { ...dev, settings: base ? rebaseSettings(settings as Settings, base as Settings, dev.settings!) : settings, error: null }), dev;
+    return (dev = { ...dev, settings: base ? rebaseSettings(settings as Settings, base as Settings, dev.settings!) : settings, error: null }), onbSwitch(), dev;
   },
   apply_buttons: async ({ buttons, base, profile, confirmed }) => {
     (window as unknown as { mockSentB: unknown }).mockSentB = { buttons, base };
@@ -474,6 +486,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_osd_sound: ({ enabled }) => (prefs = { ...prefs, osd_sound: enabled }),
   set_osd_volume: ({ volume }) => (prefs = { ...prefs, osd_volume: volume }),
   test_osd_sound: () => null,
+  logitech_report: async () => (await wait(1500), "Wispmouse Logitech report (read-only, mock)\n0x8100 fn 0: 01 05 10\n"),
   device_report: () => "Wispmouse device report (read-only)\n373B:1293  \"Wireless Mouse\"\n  if 1  page 0x0001 usage 0x02  in 8 out 0 feat 0\n  if 2  page 0xFF02 usage 0x02  in 32 out 32 feat 0\n",
   set_osd_look: ({ look }) => ((window as unknown as { osdLook: unknown }).osdLook = look, null),
   set_sound_master: ({ enabled }) => (prefs = { ...prefs, sound_master: enabled }),

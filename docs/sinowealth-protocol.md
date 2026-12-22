@@ -614,3 +614,9 @@ Unproven / guessed:
 - Native Windows collection split for (a) (Col03/Col05 separate paths) is documented only in the
   Kilonova doc's node-hid session; OpenMouse's own driver runs on WebHID.
 
+
+## Redragon M910-KS
+
+Same ids, blocks and writes as the M690 PRO (byte 9 = `0x13`). The identify command (`05 01`, read only) answers
+`2876` instead of `2945`; DPI label 3 is 750 (not 800) and label 13 is 3250 (not 3200). No identify answer = treated as
+an M690 PRO, as OpenMouse does. Source: OpenMouse @f9aa90b, `src/redragon/m690-pro.ts`, `src/drivers/redragon/m690-pro-hid.ts`.

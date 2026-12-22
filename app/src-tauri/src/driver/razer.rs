@@ -1231,9 +1231,27 @@ const NO_BUTTONS: &str = "Mouse Razer ini belum mendukung atur tombol di Wispmou
 const NO_PROFILE: &str = "Profil itu belum ada di mouse. Buat dulu di Razer Synapse.";
 const MISMATCH: &str = "read-back tidak cocok dengan yang ditulis";
 
+/// The mouse's own DPI button sends input report 5 `02 xx xx yy yy` (OpenMouse mouse-protocol 66fa8b8, AGPL-3.0, measured on
+/// a DeathAdder V2 Pro receiver). Only the signal is used: the stage is then read back as on every other DPI check.
+fn is_dpi_report(r: &[u8]) -> bool {
+    r.len() >= 4 && r[0] == 0x05 && r[1] == 0x02
+}
+
+/// Collections of `pid` that can be read for that report (Windows keeps the mouse and keyboard ones to itself). Read only,
+/// nothing is ever written to them.
+fn dpi_listeners(pid: u16) -> Vec<hid::Device> {
+    hid::collections(VID, pid)
+        .into_iter()
+        .filter(|(_, c)| c.in_len > 0 && !(c.page == PAGE_DESKTOP && matches!(c.usage, USAGE_MOUSE | 0x06)))
+        .filter_map(|(path, _)| hid::Device::open(&path).ok())
+        .collect()
+}
+
 pub struct Razer {
     model: &'static Model,
     dev: Option<hid::Device>,
+    /// See `dpi_listeners` (proven mice only).
+    listeners: Vec<hid::Device>,
     /// The mouse in use (set while open; a detected-only mouse has no device).
     mouse: Option<&'static Mouse>,
     tid: u8,
@@ -1267,6 +1285,7 @@ impl Razer {
         Razer {
             model,
             dev: None,
+            listeners: Vec::new(),
             mouse: None,
             tid: 0,
             no_battery: false,
@@ -1742,7 +1761,7 @@ impl Driver for Razer {
                 }
             };
             let failed = std::mem::take(&mut self.failed);
-            *self = Razer { dev: Some(dev), mouse: Some(m), failed, ..Razer::new(self.model) };
+            *self = Razer { dev: Some(dev), listeners: dpi_listeners(m.pid), mouse: Some(m), failed, ..Razer::new(self.model) };
             // a dongle whose mouse sleeps still counts as connected; the worker probes until it answers
             let answered = match self.call(cx, GET_FIRMWARE, &[]) {
                 Ok(_) => true,
@@ -1779,6 +1798,7 @@ impl Driver for Razer {
 
     fn release(&mut self) {
         self.dev = None;
+        self.listeners.clear();
         self.mouse = None;
     }
 
@@ -1895,7 +1915,25 @@ impl Driver for Razer {
         Ok(Some(fresh))
     }
 
-    fn pump(&mut self, _cx: &Ctx) {}
+    /// DPI button pressed on the mouse: show the new stage at once instead of on the next battery tick.
+    fn pump(&mut self, cx: &Ctx) {
+        let mut pressed = false;
+        let mut buf = [0u8; 1025];
+        self.listeners.retain_mut(|d| {
+            // a few per turn at most; a collection that errors is dropped (unplug is noticed by plug_changed)
+            for _ in 0..8 {
+                match d.read_timeout(&mut buf, 0) {
+                    Ok(0) => break,
+                    Ok(n) => pressed |= is_dpi_report(&buf[..n]),
+                    Err(_) => return false,
+                }
+            }
+            true
+        });
+        if pressed && self.model.proven && self.live() {
+            self.refresh_stage(cx);
+        }
+    }
 
     /// Every setting only when `new` differs from the read of this same apply (never from an older State snapshot) and
     /// only after that read answered; then read back. Refused while Synapse holds the mouse or its mode is unknown.
@@ -2450,6 +2488,14 @@ mod tests {
     }
 
     /// A proven PID that could not be used is never silent.
+    #[test]
+    fn dpi_button_report() {
+        assert!(is_dpi_report(&[5, 2, 0x06, 0x40, 0x06, 0x40]));
+        assert!(!is_dpi_report(&[5, 9, 3, 0])); // wake
+        assert!(!is_dpi_report(&[1, 2, 0x06, 0x40]));
+        assert!(!is_dpi_report(&[5, 2]));
+    }
+
     #[test]
     fn connect_failure_says_why() {
         assert_eq!(connect_note(None, true), (false, Some(NO_PATH_MSG.to_string())));

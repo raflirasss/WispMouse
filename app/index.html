@@ -68,6 +68,11 @@
             <span class="unk-btns"><button id="unk-copy">Salin info mouse</button><button class="dev-report">Salin info perangkat</button></span>
           </div>
           <p class="hint" id="volatile-note" hidden>Di mouse ini setting mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
+          <p class="hint" id="ro-note" hidden>Mouse ini baru bisa dibaca: settingnya tampil, tapi belum bisa diubah dari Wispmouse.</p>
+          <div class="unk-note onb-note" id="onb-note" hidden>
+            <p>Stage ini tersimpan di profil mouse. Klik nomor untuk pindah stage. Untuk mengubah angka DPI, pilih Mode profil "Dari PC".</p>
+            <button id="to-pc-dpi">Atur DPI dari PC</button>
+          </div>
           <ol id="stages"></ol>
         </section>
 
@@ -427,6 +432,7 @@
             </li>
             <li><label>Tur singkat<small>4 langkah: status mouse, pengaturan, tray, dan notifikasi</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
             <li id="dev-report-row"><label>Info perangkat<small>daftar perangkat USB yang belum dikenali, untuk dikirim ke kami; hanya dibaca, tidak ada yang dikirim ke perangkat</small></label><button class="dev-report">Salin info perangkat</button></li>
+            <li id="logi-report-row" hidden><label>Laporan Logitech<small>isi mouse Logitech yang tersambung, untuk dikirim ke kami; hanya membaca dari mouse, lalu menyalin ke clipboard</small></label><button id="logi-report">Salin laporan Logitech</button></li>
             <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
           </ul>
         </section>

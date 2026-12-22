@@ -1250,7 +1250,7 @@ mod tests {
 
     /// Backup files (`save_backup` keeps the tests' ones here).
     fn backups() -> usize {
-        std::env::temp_dir().join(format!("wisp-{}-{}/mouse-backup", CAPS.id, std::process::id())).read_dir().map_or(0, |r| r.count())
+        super::super::CONFIG_DIR.get().unwrap().join("mouse-backup").read_dir().map_or(0, |r| r.count())
     }
 
     #[test]
@@ -1409,7 +1409,7 @@ mod tests {
         assert_eq!(d.apply_buttons(&cx, b), Err(STALE.into()));
         assert!(sent!().is_empty());
         assert!(d.set_profile(&cx, 4).is_err());
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("wisp-{}-{}", CAPS.id, std::process::id())));
+        let _ = std::fs::remove_dir_all(super::super::CONFIG_DIR.get().unwrap());
     }
 
     #[test]

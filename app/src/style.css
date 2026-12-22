@@ -1493,13 +1493,14 @@ body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !impo
 /* number of DPI stages, on mice that let the user choose */
 h2:has(> .stage-count:not([hidden])) { display: flex; align-items: center; gap: 8px; }
 .stage-count { margin-left: auto; display: flex; align-items: center; gap: 4px; letter-spacing: 0; text-transform: none; }
-.stage-count[hidden], #volatile-note[hidden] { display: none; }
+.stage-count[hidden], #volatile-note[hidden], #ro-note[hidden] { display: none; }
 .stage-count output { min-width: 52px; text-align: center; font: 500 12px var(--mono); color: var(--dim); }
 .stage-count { margin-block: -6px; } /* the heading keeps its height, in line with the one next to it */
 .stage-count button { width: 26px; height: 26px; padding: 0; font: 500 15px/1 var(--mono); color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; cursor: pointer; }
 .stage-count button:hover:not(:disabled) { border-color: var(--faint); }
 .stage-count button:disabled { opacity: 0.4; cursor: default; }
-#volatile-note { margin: 0 0 10px; }
+#volatile-note, #ro-note { margin: 0 0 10px; }
+#stages[inert], .panel.side[inert] .field { opacity: 0.55; }
 #pc-note[hidden] { display: none; }
 #save-perm[hidden] { display: none; }
 #save-perm .beta { font-style: normal; font-size: 10px; color: var(--dim); margin-left: 4px; }
@@ -1601,7 +1602,10 @@ body.no-motion .set-search, body.no-motion .set-search svg, body.no-motion .set-
 .unk-note p b { color: var(--amber); font-weight: 600; }
 .unk-note button { flex: none; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line-2)); border-radius: 6px; background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
 .unk-note button:hover { border-color: var(--amber); }
+/* Logitech's onboard profile: normal, no warning colour */
+.onb-note { border-color: var(--line-2); background: transparent; }
+.onb-note button { border-color: var(--accent); }
 /* DPI the driver can't write (unknown ATK Compx model): shown, greyed */
 #stages input:disabled { opacity: 0.45; cursor: not-allowed; }
 .unk-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.dev-report[hidden], #dev-report-row[hidden] { display: none; }
+.dev-report[hidden], #dev-report-row[hidden], #logi-report-row[hidden] { display: none; }

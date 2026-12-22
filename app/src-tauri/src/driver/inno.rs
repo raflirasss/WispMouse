@@ -1269,9 +1269,7 @@ pub fn backup_failed(e: String) -> String {
 /// Keeps `data`, what a mouse holds before Wispmouse changes it, in the config folder (the file layout of
 /// `Compx::backup`). Files are never replaced and the same content is not saved twice. Also used by atlas3315.
 pub fn save_backup(id: &str, profile: Option<u8>, what: &str, data: serde_json::Value) -> Result<(), String> {
-    // tests keep their own folder: CONFIG_DIR is shared with the tests of the other drivers
-    let dir = if cfg!(test) { Some(std::env::temp_dir().join(format!("wisp-{id}-{}", std::process::id()))) } else { CONFIG_DIR.get().cloned() };
-    let dir = dir.ok_or_else(|| backup_failed("folder config tidak ada".into()))?;
+    let dir = CONFIG_DIR.get().ok_or_else(|| backup_failed("folder config tidak ada".into()))?;
     write_backup(&dir.join("mouse-backup"), id, profile, what, data)
 }
 
@@ -1685,8 +1683,8 @@ mod tests {
         use crate::protocol::{MacroEvent, MacroKind};
         let cx = cx();
         let mut d = Inno { sim: Some(Sim::new()), ..Default::default() };
-        let dir = std::env::temp_dir().join(format!("wisp-inno-x1-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = CONFIG_DIR.get().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
         let saved = || std::fs::read_dir(dir.join("mouse-backup")).map_or(0, |d| d.count());
         macro_rules! sim { () => { d.sim.as_mut().unwrap() } }
         macro_rules! sent { () => { std::mem::take(&mut sim!().writes) } }

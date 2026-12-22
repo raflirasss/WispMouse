@@ -3,15 +3,16 @@
 //! Every frame comes from Logitech's own published HID++ documents (see docs/logitech-protocol.md): the HID++ 1.0
 //! receiver spec, the HID++ 2.0 draft (with Logitech's own transaction log on a C52B receiver), and the feature PDFs
 //! in Logitech's public "hidpp20 public" folder (0x0000, 0x0005, 0x2202, 0x8060, 0x8061). 0x2201 Adjustable DPI and
-//! 0x1004 Unified Battery come from the official Logi Options+ agent (read statically, never run). 0x1001 Battery
-//! Voltage is not used: its frame is known, but turning millivolts into a percentage needs per-mouse tables.
+//! 0x1004 Unified Battery come from the official Logi Options+ agent (read statically, never run). Mice with neither
+//! 0x1000 nor 0x1004 are read through 0x1001 / 0x1F20, where the percentage is an estimate from the cell voltage.
 //!
 //! Also from the Options+ agent: SmartShift (0x2110 / 0x2111), wheel direction (0x2121), angle snapping (0x2230),
 //! onboard / host mode (0x8100 functions 1 and 2 only), haptics (0x19B0) and native button remapping (0x1B04).
 //! What a mouse really has is asked from the mouse itself (`Can`), and its caps are built from that.
 //!
-//! Model: a Logitech mouse has one current DPI, not a stage list, so it is shown as 1 stage. The contents of onboard
-//! profiles (DPI stages, macros, lighting) are not proven and never touched, nor are pairing and DFU.
+//! Model: one current DPI, shown as 1 stage. In onboard mode the running profile's DPI stages are read and shown, the
+//! active one can be chosen (volatile), their values cannot be changed. Profile memory is never written; pairing and DFU
+//! are never touched.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -21,6 +22,13 @@ use crate::device::Event;
 use crate::hid;
 use crate::protocol::{Battery, Button, Firmware, Settings, DEFAULT_BUTTONS};
 
+// Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: the product id lists in src/logitech/index.ts and
+// src/drivers/vendors.ts (LOGITECH_DIRECT_PRODUCT_IDS, LOGITECH_RECEIVER_PRODUCT_IDS, LOGITECH_BOOTLOADER_PRODUCT_IDS)
+// and the "any Logitech device with an HID++ collection" rule of src/drivers/logitech/hidpp.ts (isSupported).
+// @f9aa90b: the DPI-button event (0x8100 event 1) of src/drivers/logitech/hidpp.ts (onDpiStageChange).
+// @f9aa90b: 0x1004 / 0x1001 / 0x1F20 charging states and the voltage curve (src/logitech/index.ts, hidpp.ts
+// readBatteryVoltage / readAdcMeasurement); 0x8100 profile memory reads, sector layouts, checksum and the DPI stage
+// index (src/drivers/logitech/onboard-profiles.ts, hidpp.ts readProfileSector).
 const VID: u16 = 0x046D;
 /// Our HID++ software id (1..15; 0 marks notifications). Replies echo it, so other software's traffic is ignored.
 const SWID: u8 = 0x0A;
@@ -58,18 +66,43 @@ const F_WHEEL: u16 = 0x2121;
 const F_SNAP: u16 = 0x2230;
 /// Onboard profiles: only the onboard / host mode switch.
 const F_PROFILES: u16 = 0x8100;
+/// Battery voltage (mice without 0x1000 / 0x1004; the percentage is an estimate from the voltage).
+const F_VOLT: u16 = 0x1001;
+/// ADC measurement, the last battery fallback.
+const F_ADC: u16 = 0x1F20;
+/// Profile formats whose stored DPI table has been confirmed against a real dump.
+const STAGE_FORMATS: [u8; 8] = [2, 3, 4, 5, 6, 7, 8, 10];
+/// Asked with getFeature for the report only; none of their functions is ever sent.
+const REPORT_ONLY: [u16; 4] = [0x8070, 0x8071, 0x8090, 0x8110];
+/// Where a profile sector keeps the name the user typed: masked in the report.
+const PROFILE_NAME: std::ops::Range<usize> = 0xA0..0xD0;
+/// DPI stage slots of a profile.
+const STAGE_SLOTS: usize = 5;
 const F_HAPTIC: u16 = 0x19B0;
 /// Features this driver asks the device for (IRoot getFeature); nothing else is ever looked up.
-const FEATURES: [u16; 14] = [
+const FEATURES: [u16; 16] = [
     F_NAME, F_BATTERY, F_DPI, F_RATE, F_RATE_EXT, F_DPI_OLD, F_BATTERY_UNIFIED, F_KEYS, F_SMART, F_SMART_FORCE, F_WHEEL,
-    F_SNAP, F_PROFILES, F_HAPTIC,
+    F_SNAP, F_PROFILES, F_HAPTIC, F_VOLT, F_ADC,
 ];
 
 /// Receivers (PIDs from the Linux receiver driver table, whose first version Logitech wrote).
-const RECEIVERS: [(u16, &str); 12] = [
+const RECEIVERS: [(u16, &str); 25] = [
     (0xC52B, "Unifying"),
     (0xC532, "Unifying"),
     (0xC534, "Nano"),
+    (0xC518, "Nano"),
+    (0xC51A, "Nano"),
+    (0xC51B, "Nano"),
+    (0xC521, "Nano"),
+    (0xC525, "Nano"),
+    (0xC526, "Nano"),
+    (0xC52E, "Nano"),
+    (0xC52F, "Nano"),
+    (0xC531, "Nano"),
+    (0xC537, "Nano"),
+    (0xC53D, "Lightspeed"),
+    (0x40BD, "Lightspeed"),
+    (0xC54F, "Lightspeed"),
     (0xC539, "Lightspeed"),
     (0xC53A, "Lightspeed"),
     (0xC53F, "Lightspeed"),
@@ -81,9 +114,23 @@ const RECEIVERS: [(u16, &str); 12] = [
     (0xC548, "Bolt"),
 ];
 /// Wireless mice plugged in with their USB cable (Linux hid-logitech-hidpp table, "... over USB").
-const WIRED: [u16; 14] = [
+const WIRED: [u16; 33] = [
     0xC081, 0xC082, 0xC086, 0xC087, 0xC088, 0xC08A, 0xC08D, 0xC090, 0xC091, 0xC094, 0xC095, 0xC098, 0xC09A, 0xC09B,
+    // G203 / G102, G302 / G303 / G402 / G502 Proteus, G Pro / G403 / MX518 / G705 / G502 X, Superlight 2 DEX,
+    // PRO X 2 Superstrike
+    0xC084, 0xC089, 0xC092, 0xC07D, 0xC07E, 0xC07F, 0xC080, 0xC097, 0xC332, 0xC083, 0xC085, 0xC08B, 0xC08C, 0xC08E,
+    0xC08F, 0xC096, 0xC099, 0xC0A0, 0xC0A8,
 ];
+/// Cable PIDs whose mouse may also answer on slot 1 (OpenMouse: PRO X 2 Superstrike; on a real PRO X Superlight 0xFF
+/// can be an endpoint that answers without a sensor).
+const WIRED_SLOT1: [u16; 2] = [0xC0A8, 0xC094];
+/// Never opened by the family path: DFU bootloaders (nothing but firmware is spoken there) and the C542 receiver,
+/// which has no HID++ at all.
+const NEVER: [u16; 5] = [0x0AD0, 0x0AD2, 0x0AD3, 0x0AD6, 0xC542];
+/// HID++ usage pages: the legacy FF00 and the one Bluetooth / newer firmware use.
+const FAMILY: [(u16, u16); 2] = [(VID, 0xFF00), (VID, 0xFF43)];
+/// An unlisted device that did not turn out to be a mouse is asked again only this often.
+const FAMILY_RETRY: Duration = Duration::from_secs(60);
 const MODE_CABLE: &str = "Kabel USB";
 
 /// Report rates by 0x8061 code (0 = 125 Hz .. 5 = 4 kHz): `Settings.rate_idx` = code + 1. Code 6 (8 kHz) is never
@@ -129,6 +176,11 @@ pub static CAPS: Caps = Caps {
         (VID, 0xC543), (VID, 0xC545), (VID, 0xC547), (VID, 0xC54D), (VID, 0xC548), (VID, 0xC081), (VID, 0xC082),
         (VID, 0xC086), (VID, 0xC087), (VID, 0xC088), (VID, 0xC08A), (VID, 0xC08D), (VID, 0xC090), (VID, 0xC091),
         (VID, 0xC094), (VID, 0xC095), (VID, 0xC098), (VID, 0xC09A), (VID, 0xC09B),
+        (VID, 0xC518), (VID, 0xC51A), (VID, 0xC51B), (VID, 0xC521), (VID, 0xC525), (VID, 0xC526), (VID, 0xC52E),
+        (VID, 0xC52F), (VID, 0xC531), (VID, 0xC537), (VID, 0xC53D), (VID, 0x40BD), (VID, 0xC54F),
+        (VID, 0xC084), (VID, 0xC089), (VID, 0xC092), (VID, 0xC07D), (VID, 0xC07E), (VID, 0xC07F), (VID, 0xC080),
+        (VID, 0xC097), (VID, 0xC332), (VID, 0xC083), (VID, 0xC085), (VID, 0xC08B), (VID, 0xC08C), (VID, 0xC08E),
+        (VID, 0xC08F), (VID, 0xC096), (VID, 0xC099), (VID, 0xC0A0), (VID, 0xC0A8),
     ],
 };
 
@@ -153,6 +205,8 @@ pub struct Feats {
     pub snap: u8,
     pub profiles: u8,
     pub haptic: u8,
+    pub volt: u8,
+    pub adc: u8,
 }
 
 impl Feats {
@@ -171,6 +225,8 @@ impl Feats {
             F_WHEEL => Some(&mut self.wheel),
             F_SNAP => Some(&mut self.snap),
             F_PROFILES => Some(&mut self.profiles),
+            F_VOLT => Some(&mut self.volt),
+            F_ADC => Some(&mut self.adc),
             F_HAPTIC => Some(&mut self.haptic),
             _ => None,
         }
@@ -190,6 +246,8 @@ impl Feats {
             F_WHEEL => self.wheel,
             F_SNAP => self.snap,
             F_PROFILES => self.profiles,
+            F_VOLT => self.volt,
+            F_ADC => self.adc,
             F_HAPTIC => self.haptic,
             _ => 0,
         };
@@ -221,7 +279,7 @@ pub fn allowed(f: &[u8], ft: &Feats) -> bool {
     if fi == 0 {
         // IRoot: getFeature(one of ours) / getProtocolVersion(0, 0, pingData)
         return match func {
-            0 => FEATURES.contains(&u16::from_be_bytes([p[0], p[1]])) && zero_from(2),
+            0 => [&FEATURES[..], &REPORT_ONLY].concat().contains(&u16::from_be_bytes([p[0], p[1]])) && zero_from(2),
             1 => p[0] == 0 && p[1] == 0 && zero_from(3),
             _ => false,
         };
@@ -322,12 +380,20 @@ pub fn allowed(f: &[u8], ft: &Feats) -> bool {
         };
     }
     if ft.is(fi, F_PROFILES) {
-        // SetOnboardMode(1 = onboard, 2 = host) / GetOnboardMode; the functions that reach profile memory never
         return match func {
+            // SetOnboardMode(1 = onboard, 2 = host)
             1 => matches!(p[0], MODE_ONBOARD | MODE_HOST) && zero_from(1),
-            2 => zero_from(0),
+            // getInfo, getOnboardMode, getCurrentProfile, getCurrentDpiIndex
+            0 | 2 | 4 | 0x0B => zero_from(0),
+            // memoryRead(user sector, offset): 16 bytes. The memory write functions (6, 7, 8) are never sent
+            5 => p[0] == 0 && u16::from_be_bytes([p[2], p[3]]) <= 1024 - 16 && zero_from(4),
+            // setCurrentDpiIndex(slot): which stage runs now, not stored
+            0x0C => (p[0] as usize) < STAGE_SLOTS && zero_from(1),
             _ => false,
         };
+    }
+    if ft.is(fi, F_VOLT) || ft.is(fi, F_ADC) {
+        return func == 0 && zero_from(0); // getBatteryVoltage / getAdcMeasurement
     }
     if ft.is(fi, F_HAPTIC) {
         return match func {
@@ -495,6 +561,8 @@ pub struct Can {
     pub haptic_levels: bool,
     /// Per `KEYS` entry: which `TARGETS` it takes (bit i); 0 = the mouse lacks the button or it cannot change.
     pub keys: [u8; 3],
+    /// The settings show the onboard profile's DPI stages: the active one can be chosen, the values not changed.
+    pub staged: bool,
 }
 
 /// `Can.keys` from the controls the mouse listed. A button that only takes its own function has nothing to choose.
@@ -550,6 +618,7 @@ pub fn caps_for(can: Can) -> &'static Caps {
     let all = can.keys.iter().fold(0, |a, b| a | b);
     let actions = TARGETS.iter().enumerate().filter(|(i, _)| all >> i & 1 == 1).map(|(_, (_, a))| a.clone());
     let caps: &'static Caps = Box::leak(Box::new(Caps {
+        max_stages: if can.staged { STAGE_SLOTS as u8 } else { 1 },
         scroll_reverse: can.invert,
         buttons: !slots.is_empty(),
         extras: leak(extras),
@@ -558,12 +627,19 @@ pub fn caps_for(can: Can) -> &'static Caps {
             button_actions: leak(actions.collect()),
             no_key_combos: true,
             settings_volatile: true,
+            dpi_readonly: can.staged,
             ..super::NO_ONBOARD
         },
         ..CAPS.clone()
     }));
     made.push((can, caps));
     caps
+}
+
+/// An unknown model (came in by the family) keeps only what the family rule allows: DPI, polling and LOD. Buttons,
+/// wheel, SmartShift, haptics and the onboard/host switch stay off until the model is listed.
+pub fn basic(can: Can, unknown: bool) -> Can {
+    if unknown { Can { lod: can.lod, ..Default::default() } } else { can }
 }
 
 /// 0x2121 mode bit: scroll direction inverted ("natural" in Options+).
@@ -625,6 +701,32 @@ pub fn parse_battery(p: &[u8]) -> Battery {
     Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging }
 }
 
+/// CRC-16/CCITT-FALSE over a profile sector without its last two bytes, which hold it big-endian.
+pub fn crc_ok(sector: &[u8]) -> bool {
+    let Some((body, stored)) = sector.split_at_checked(sector.len().saturating_sub(2)) else { return false };
+    let crc = body.iter().fold(0xFFFFu16, |mut crc, &b| {
+        crc ^= (b as u16) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
+        }
+        crc
+    });
+    stored.len() == 2 && crc.to_be_bytes() == [stored[0], stored[1]]
+}
+
+/// The used DPI slots of a profile sector as (slot, X DPI). Formats 6..8 keep 5-byte stages (X, Y, lift-off) from
+/// 0x04, the older ones (and 10) plain values from 0x03; empty or erased slots are not stages.
+pub fn profile_stages(sector: &[u8], format: u8) -> Vec<(u8, u16)> {
+    let (first, step) = if (6..=8).contains(&format) { (0x04, 5) } else { (0x03, 2) };
+    (0..STAGE_SLOTS)
+        .filter_map(|slot| {
+            let at = first + slot * step;
+            let dpi = u16::from_le_bytes([*sector.get(at)?, *sector.get(at + 1)?]);
+            (dpi != 0 && dpi != 0xFFFF).then_some((slot as u8, dpi))
+        })
+        .collect()
+}
+
 /// One DPI range of the sensor: `lo..=hi` in `step`s (a single value has lo == hi).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DpiRange {
@@ -671,15 +773,48 @@ pub fn parse_dpi_list_2201(payload: &[u8]) -> Option<Vec<DpiRange>> {
 }
 
 /// 0x1004 GetStatus reply payload: `[state of charge %, level bitmap, charging status, external power, ..]`.
-/// Only the percentage is decoded: Options+ names the ChargingStatus / ExternalPowerStatus fields, but which values
-/// mean "charging" is not proven (docs/logitech-protocol.md), so they are not guessed. Charging comes from the
-/// cable instead (`with_cable`): a Logitech wireless mouse on its USB cable shows up as its own wired PID.
 pub fn parse_unified_battery(p: &[u8]) -> Battery {
-    Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging: false }
+    // chargingStatus: 0 discharging, 1 charging, 2 charging slowly, 3 full, 4 fault (not 0x1000's numbering)
+    Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging: matches!(p[2], 1 | 2 | 3) }
 }
 
-/// A battery reading with the cable taken into account: a mouse on its USB cable is charging (0x1000 also says so,
-/// 0x1004's own flag is not decoded).
+/// Lithium cell voltage to percent (OpenMouse's curve). An estimate: the mouse gives no percentage here.
+pub fn percent_from_mv(mv: u16) -> u8 {
+    const CURVE: [(u16, u16); 13] = [
+        (4186, 100), (4067, 90), (3989, 80), (3922, 70), (3859, 60), (3811, 50), (3778, 40), (3751, 30), (3717, 20),
+        (3671, 10), (3646, 5), (3579, 2), (3500, 0),
+    ];
+    if mv >= CURVE[0].0 {
+        return 100;
+    }
+    for w in CURVE.windows(2) {
+        let ((high, hp), (low, lp)) = (w[0], w[1]);
+        if mv >= low {
+            let (span, step) = ((high - low) as u32, (hp - lp) as u32);
+            return (lp as u32 + (step * (mv - low) as u32 + span / 2) / span) as u8;
+        }
+    }
+    0
+}
+
+/// 0x1001 getBatteryVoltage: `[mV MSB, mV LSB, flags]`, flags bit 7 = charging, bits 0..1 == 2 = full.
+pub fn parse_voltage(p: &[u8]) -> Battery {
+    let mv = u16::from_be_bytes([p[0], p[1]]);
+    let charging = p[2] & 0x80 != 0;
+    let percent = if charging && p[2] & 0x03 == 2 { Some(100) } else { Some(percent_from_mv(mv)).filter(|&p| p > 0) };
+    Battery { percent, charging }
+}
+
+/// 0x1F20 getAdcMeasurement: `[mV MSB, mV LSB, flags]`, flags bit 0 = reading valid, bit 1 = charging.
+pub fn parse_adc(p: &[u8]) -> Battery {
+    let mv = u16::from_be_bytes([p[0], p[1]]);
+    if p[2] & 1 == 0 || mv == 0 {
+        return Battery { percent: None, charging: false };
+    }
+    Battery { percent: Some(percent_from_mv(mv)).filter(|&p| p > 0), charging: p[2] & 2 != 0 }
+}
+
+/// A battery reading with the cable taken into account: a mouse on its USB cable is charging, whatever it reports.
 pub fn with_cable(mut b: Battery, cable: bool) -> Battery {
     b.charging |= cable;
     b
@@ -797,6 +932,8 @@ struct Found {
     receiver: Option<&'static str>,
     short: Option<String>,
     long: Option<String>,
+    /// Not in our lists, came in by the family (vendor + HID++ page): cable or receiver is found out by asking.
+    family: bool,
 }
 
 /// HID++ short and long collections of `pid`: the legacy scheme (page FF00, usage 1 / 2) or the modern one
@@ -820,10 +957,48 @@ fn scan() -> (Vec<Found>, bool) {
         .iter()
         .filter_map(|&(pid, receiver)| {
             let (short, long) = collections(pid);
-            (short.is_some() || long.is_some()).then_some(Found { pid, receiver, short, long })
+            (short.is_some() || long.is_some()).then_some(Found { pid, receiver, short, long, family: false })
         })
         .collect();
     (found, !known.is_empty())
+}
+
+/// Unlisted Logitech PIDs with an HID++ collection that may be asked who they are now (`skip`: tried lately).
+fn family_scan(skip: &[(u16, Instant)]) -> Vec<Found> {
+    let mut pids: Vec<u16> = FAMILY.iter().flat_map(|&(v, page)| super::unlisted(v, page)).collect();
+    pids.sort_unstable();
+    pids.dedup();
+    family_pids(pids, skip, Instant::now())
+        .into_iter()
+        .map(|pid| {
+            let (short, long) = collections(pid);
+            Found { pid, receiver: None, short, long, family: true }
+        })
+        .filter(|f| f.short.is_some() || f.long.is_some())
+        .collect()
+}
+
+/// Which unlisted PIDs to ask: never a bootloader, our own lists (they have their own path), or one that recently
+/// answered as something other than a mouse.
+pub fn family_pids(pids: Vec<u16>, skip: &[(u16, Instant)], now: Instant) -> Vec<u16> {
+    let listed = |p: &u16| WIRED.contains(p) || RECEIVERS.iter().any(|(r, _)| r == p);
+    pids.into_iter()
+        .filter(|p| !NEVER.contains(p) && !listed(p))
+        .filter(|p| !skip.iter().any(|(s, until)| s == p && now < *until))
+        .collect()
+}
+
+/// Device indexes to ping: the cable answers on 0xFF, a receiver's mice on 1..6; an unlisted device could be either.
+pub fn indexes(f_receiver: bool, family: bool, pid: u16) -> Vec<u8> {
+    if family {
+        std::iter::once(WIRED_IX).chain(1..=6).collect()
+    } else if f_receiver {
+        (1..=6).collect()
+    } else if WIRED_SLOT1.contains(&pid) {
+        vec![WIRED_IX, 1]
+    } else {
+        vec![WIRED_IX]
+    }
 }
 
 /// A known cable PID has its HID++ collections now (Windows adds them a moment after the PID appears).
@@ -853,6 +1028,10 @@ pub struct Logitech {
     miss: Option<(Miss, bool)>,
     /// Cable PIDs connect() tried (see `new_cables`).
     wired_tried: Vec<u16>,
+    /// The open mouse came in by the family: its model is unknown, so only basic settings (see `ask_can`).
+    unknown: bool,
+    /// Unlisted PIDs that were asked and gave no mouse, with when to ask again.
+    family_tried: Vec<(u16, Instant)>,
     /// Some call since the flag was cleared got no answer at all.
     no_reply: bool,
     /// During a full read (`read_all`): the mouse left a request and the ping after it unanswered, so it sleeps and
@@ -868,6 +1047,16 @@ pub struct Logitech {
     fresh: Option<(Instant, Settings)>,
     /// A 0x1004 battery event came in: read GetStatus again in pump (the event layout itself is not proven).
     battery_event: bool,
+    /// The mouse's DPI button moved to another stage: read the DPI in `pump`.
+    dpi_event: bool,
+    /// The running profile's sector and its (slot, DPI) stages (empty: not readable). Cleared by every full read.
+    profile: Option<(u16, Vec<(u8, u16)>)>,
+    /// The last settings read showed the onboard profile's stages instead of one DPI.
+    staged: bool,
+    /// A stage read stayed unanswered while the mouse was awake: not tried again until the next connect.
+    stages_off: bool,
+    /// Why an onboard mouse's stages are not shown, for the window.
+    stage_note: Option<String>,
     /// What the mouse has (None = not asked yet, or it did not answer) and the caps that follow from it.
     can: Option<Can>,
     caps: Option<&'static Caps>,
@@ -1034,6 +1223,128 @@ impl Logitech {
     }
 
     /// (dpi X, lod) of sensor 0. With 0x2201 (GetSensorDPI: `[sensor, dpi MSB, dpi LSB, default..]`) lod is 0.
+    /// After a DPI-button event: read what the sensor has now and show it. Nothing is written.
+    fn dpi_button(&mut self, cx: &Ctx) {
+        self.dpi_event = false;
+        if self.staged {
+            let Ok(Some(at)) = self.active_position(cx) else { return };
+            if cx.state().settings.is_some_and(|s| s.active_stage != at + 1) {
+                let show = |s: &mut crate::device::State| {
+                    if let Some(st) = s.settings.as_mut() {
+                        st.active_stage = at + 1;
+                    }
+                    s.responding = true;
+                };
+                cx.update_event(show, Event::DpiButton(at + 1));
+            }
+            return;
+        }
+        let Some((dpi, _)) = self.read_dpi(cx) else { return };
+        if cx.state().settings.is_some_and(|s| s.dpi[0] != dpi) {
+            let show = |s: &mut crate::device::State| {
+                if let Some(st) = s.settings.as_mut() {
+                    st.dpi[0] = dpi;
+                }
+                s.responding = true;
+            };
+            cx.update_event(show, Event::DpiButton(1));
+        }
+    }
+
+    /// The DPI stages of the running onboard profile and the position of the active one. None: the mouse is not in
+    /// onboard mode, or its profile cannot be read (unknown format, bad checksum): one DPI, as before, and
+    /// `stage_note` says which step failed. Err: no answer. Reading only.
+    fn read_stages(&mut self, cx: &Ctx) -> Result<Option<(Vec<u16>, u8)>, XErr> {
+        let fi = self.feats.profiles;
+        // an unlisted model gets basic settings only: no profile, so no DPI lock either
+        if fi == 0 || self.unknown {
+            return Ok(None);
+        }
+        let Some(mode) = self.ask(cx, fi, 2, &[], 1)? else { return Ok(self.no_stages("fn 2 getOnboardMode ditolak")) };
+        if mode[0] != MODE_ONBOARD {
+            (self.profile, self.stage_note) = (None, None); // another program may change the profile meanwhile
+            return Ok(None);
+        }
+        if self.stages_off {
+            return Ok(None);
+        }
+        let Some(cur) = self.ask(cx, fi, 4, &[], 2)? else { return Ok(self.no_stages("fn 4 getCurrentProfile ditolak")) };
+        let sector = u16::from_be_bytes([cur[0], cur[1]]);
+        if self.profile.as_ref().is_none_or(|(s, _)| *s != sector) {
+            self.stage_note = None;
+            let stages = self.read_profile(cx, sector)?.unwrap_or_else(|why| {
+                self.no_stages(&why);
+                Vec::new()
+            });
+            self.profile = Some((sector, stages));
+        }
+        if self.profile.as_ref().is_none_or(|(_, s)| s.is_empty()) {
+            return Ok(None);
+        }
+        let Some(at) = self.active_position(cx)? else {
+            return Ok(self.no_stages("fn 0xB getCurrentDpiIndex ditolak, atau slotnya bukan stage profil"));
+        };
+        self.stage_note = None;
+        let dpi = self.profile.iter().flat_map(|(_, s)| s).map(|(_, d)| *d).collect();
+        Ok(Some((dpi, at)))
+    }
+
+    fn no_stages(&mut self, why: &str) -> Option<(Vec<u16>, u8)> {
+        self.stage_note = Some(format!("Stage DPI onboard tidak terbaca (HID++ 0x8100): {why}"));
+        None
+    }
+
+    /// Where the stage the mouse runs now stands in the list (0-based); None when it is none of them.
+    fn active_position(&mut self, cx: &Ctx) -> Result<Option<u8>, XErr> {
+        let Some(slot) = self.ask(cx, self.feats.profiles, 0x0B, &[], 1)?.map(|p| p[0]) else { return Ok(None) };
+        let stages = self.profile.iter().flat_map(|(_, s)| s);
+        Ok(stages.enumerate().find(|(_, (s, _))| *s == slot).map(|(i, _)| i as u8))
+    }
+
+    /// The stages of user profile `sector`, after its format, its directory entry and its checksum. The inner Err says
+    /// which of those did not hold.
+    fn read_profile(&mut self, cx: &Ctx, sector: u16) -> Result<Result<Vec<(u8, u16)>, String>, XErr> {
+        let fi = self.feats.profiles;
+        let [0, low] = sector.to_be_bytes() else { return Ok(Err(format!("profil aktif 0x{sector:04X} bukan profil pengguna"))) };
+        // [memory model, format, macro format, profiles, profiles out of box, buttons, sectors, size MSB, size LSB]
+        let Some(info) = self.ask(cx, fi, 0, &[], 9)? else { return Ok(Err("fn 0 getInfo ditolak".into())) };
+        let (format, size) = (info[1], u16::from_be_bytes([info[7], info[8]]) as usize);
+        let what = format!("format profil {format}, sektor {size} byte, profil aktif 0x{sector:04X}");
+        if !STAGE_FORMATS.contains(&format) || !(0x80..=1024).contains(&size) {
+            return Ok(Err(format!("format belum didukung ({what})")));
+        }
+        // the directory: [sector MSB, sector LSB, enabled, 0] per profile, ended by FFFF or 0000
+        let Some(dir) = self.read_memory(cx, 0, 32)? else { return Ok(Err(format!("fn 5 memoryRead directory ditolak ({what})"))) };
+        let listed = dir
+            .chunks_exact(4)
+            .map(|e| u16::from_be_bytes([e[0], e[1]]))
+            .take_while(|&s| s != 0 && s != 0xFFFF)
+            .any(|s| s == sector);
+        if !listed {
+            return Ok(Err(format!("profil aktif tidak ada di directory ({what})")));
+        }
+        let Some(bytes) = self.read_memory(cx, low, size)? else { return Ok(Err(format!("fn 5 memoryRead profil ditolak ({what})"))) };
+        if !crc_ok(&bytes) {
+            return Ok(Err(format!("CRC tidak cocok ({what})")));
+        }
+        let stages = profile_stages(&bytes, format);
+        Ok(if stages.is_empty() { Err(format!("tidak ada stage di profil, CRC cocok ({what})")) } else { Ok(stages) })
+    }
+
+    /// `len` bytes (at least 16) of user sector `sector`, 16 at a time; the last read ends at the sector's end.
+    fn read_memory(&mut self, cx: &Ctx, sector: u8, len: usize) -> Result<Option<Vec<u8>>, XErr> {
+        let mut out = vec![0; len];
+        let mut at = 0;
+        while at < len {
+            let from = at.min(len - 16);
+            let [hi, lo] = (from as u16).to_be_bytes();
+            let Some(p) = self.ask(cx, self.feats.profiles, 5, &[0, sector, hi, lo], 16)? else { return Ok(None) };
+            out[from..from + 16].copy_from_slice(&p[..16]);
+            at += 16;
+        }
+        Ok(Some(out))
+    }
+
     fn read_dpi(&mut self, cx: &Ctx) -> Option<(u16, u8)> {
         let fi = self.feats.dpi;
         if fi == 0 {
@@ -1125,7 +1436,7 @@ impl Logitech {
             }
             can.keys = key_targets(&self.ctls);
         }
-        Ok(can)
+        Ok(basic(can, self.unknown))
     }
 
     /// Wheel mode, auto-disengage and force. 0x2110 has no force: 0.
@@ -1235,9 +1546,12 @@ impl Logitech {
         if mode == Some(MODE_HOST) {
             self.call(cx, ft.profiles, 1, &[MODE_HOST]).map_err(|e| Self::err_text(e, "ganti mode profil"))?;
         }
-        if new.dpi[0] != cur.dpi[0] || get(X_LOD).is_some() {
+        // just left onboard mode with one DPI asked for: cur.dpi is a stage's value, the sensor may run another
+        let left_onboard = mode == Some(MODE_HOST) && new.dpi_count == 1;
+        let dpi_differs = if left_onboard { self.read_dpi(cx).ok_or("baca DPI gagal")?.0 != new.dpi[0] } else { new.dpi[0] != cur.dpi[0] };
+        if dpi_differs || get(X_LOD).is_some() {
             let (dpi, lod) = self.read_dpi(cx).ok_or("baca DPI gagal")?;
-            let dpi = if new.dpi[0] != cur.dpi[0] { new.dpi[0] } else { dpi };
+            let dpi = if dpi_differs { new.dpi[0] } else { dpi };
             let [hi, lo] = dpi.to_be_bytes();
             if ft.dpi != 0 {
                 let [yh, yl] = if self.dpi_y { [hi, lo] } else { [0, 0] };
@@ -1248,6 +1562,11 @@ impl Logitech {
             } else {
                 return Err("tulis DPI: versi fitur 0x2201 mouse ini belum didukung".into());
             }
+        }
+        if self.staged && new.active_stage != cur.active_stage && mode != Some(MODE_HOST) {
+            let at = new.active_stage.saturating_sub(1) as usize;
+            let slot = self.profile.as_ref().and_then(|(_, s)| s.get(at)).map(|(s, _)| *s).ok_or("stage itu tidak ada di profil")?;
+            self.call(cx, ft.profiles, 0x0C, &[slot]).map_err(|e| Self::err_text(e, "ganti stage"))?;
         }
         if new.rate_idx != KEEP && new.rate_idx != cur.rate_idx {
             if ft.rate_ext != 0 {
@@ -1294,6 +1613,7 @@ impl Logitech {
     /// `f` as a full read: it stops at the first silence (see `silent`). Returns whether the mouse went silent.
     fn full<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, bool) {
         (self.no_reply, self.full_read, self.silent) = (false, true, false);
+        self.profile = None; // read the stages again
         let r = f(self);
         let asleep = self.silent;
         (self.full_read, self.silent) = (false, false);
@@ -1334,8 +1654,15 @@ impl Logitech {
         let (dpi, lod) = self.read_dpi(cx)?;
         self.read_can(cx);
         let (rate_idx, rates) = self.read_rate(cx);
-        let mut d = [0u16; crate::protocol::STAGES];
-        d[0] = dpi;
+        let stages = match self.read_stages(cx) {
+            Ok(s) => s,
+            // the mouse is there (it answers a ping), only this read is not: one DPI, as before the stages were read
+            Err(XErr::NoReply) if self.ping(cx).is_some() => {
+                (self.stages_off, self.no_reply) = (true, false);
+                self.no_stages("mouse tidak menjawab pembacaan profil")
+            }
+            Err(_) => return None, // asleep or gone: State keeps what it had
+        };
         let can = self.can.unwrap_or_default();
         let wheel = if can.invert { self.read_wheel(cx) } else { None };
         let extras = self.read_extras(cx, lod);
@@ -1344,11 +1671,15 @@ impl Logitech {
         }
         self.rates = rates;
         // `Settings` cannot say "unknown": a direction that was not read is taken out of the caps until it is
-        self.caps = Some(caps_for(Can { invert: wheel.is_some(), ..can }));
+        self.staged = stages.is_some();
+        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, ..can }));
         self.publish_caps(cx);
         self.scroll = wheel.map_or(self.scroll, |w| w[0] & WHEEL_INVERT != 0);
         let scroll_reversed = self.scroll;
-        Some(Settings { rate_idx, dpi_count: 1, active_stage: 1, dpi: d, scroll_reversed, debounce_ms: 0, extras })
+        let (list, at) = stages.unwrap_or((vec![dpi], 0));
+        let mut d = [0u16; crate::protocol::STAGES];
+        d[..list.len()].copy_from_slice(&list);
+        Some(Settings { rate_idx, dpi_count: list.len() as u8, active_stage: at + 1, dpi: d, scroll_reversed, debounce_ms: 0, extras })
     }
 
     /// Notifications: battery / DPI / report-rate events of our mouse, receiver connect (0x41) and disconnect (0x40).
@@ -1369,8 +1700,15 @@ impl Logitech {
             return; // a reply to some software, not an event
         }
         let fi = r[2];
-        if self.feats.is(fi, F_BATTERY_UNIFIED) && self.feats.battery == 0 {
-            // 0x1004 battery event: its payload layout is not proven, so it only triggers a proven GetStatus read
+        // 0x8100 event 1: the mouse's own DPI button changed the stage (onboard mode). It carries only the stage index
+        if r[3] >> 4 == 1 && self.feats.is(fi, F_PROFILES) {
+            self.dpi_event = true;
+            return;
+        }
+        let voltage_only = self.feats.battery == 0 && self.feats.battery_unified == 0;
+        let voltage_event = voltage_only && (self.feats.is(fi, F_VOLT) || self.feats.is(fi, F_ADC));
+        if voltage_event || self.feats.is(fi, F_BATTERY_UNIFIED) && self.feats.battery == 0 {
+            // 0x1004 / voltage event: its payload layout is not proven, so it only triggers a proven read
             self.battery_event = true;
             return;
         }
@@ -1383,6 +1721,8 @@ impl Logitech {
                 s.battery = Some(b);
                 s.responding = true;
             });
+        } else if self.feats.is(fi, F_DPI) && r.len() >= 7 && r[4] == 0 && self.staged {
+            self.dpi_event = true; // the value belongs to one of the stages: ask which one
         } else if self.feats.is(fi, F_DPI) && r.len() >= 7 && r[4] == 0 {
             let dpi = u16::from_be_bytes([r[5], r[6]]);
             cx.update_event(
@@ -1440,8 +1780,42 @@ impl Logitech {
         }
     }
 
+    fn check_written(&mut self, cx: &Ctx, wrote: Result<(), String>, new: &Settings, cur: &Settings, after: &Settings, want: &[(&'static str, u8)]) -> Result<(), String> {
+        self.publish_limits(cx);
+        cx.update(|s| {
+            s.settings = Some(after.clone());
+            s.responding = true;
+            s.error = None;
+        });
+        wrote?;
+        let after = after.clone();
+        // back in onboard mode the profile's own DPI, LOD and rate count, not the ones just written
+        let onboard = want.contains(&(X_PROFILE, MODE_ONBOARD));
+        let left_onboard = want.contains(&(X_PROFILE, MODE_HOST)) && new.dpi_count == 1;
+        let host_differs = ((left_onboard || new.dpi[0] != cur.dpi[0]) && after.dpi[0] != new.dpi[0])
+            || (new.rate_idx != KEEP && new.rate_idx != cur.rate_idx && after.rate_idx != new.rate_idx);
+        let differs = |(k, v): &(&str, u8)| !(onboard && *k == X_LOD) && after.extras.get(*k) != Some(&(*v as u16));
+        let wheel_unread = !self.caps().scroll_reverse;
+        let wheel_differs = new.scroll_reversed != cur.scroll_reversed && (wheel_unread || after.scroll_reversed != new.scroll_reversed);
+        // only a stage that was asked to change: coming back to onboard mode the mouse has its own
+        let stage_differs = self.staged && !onboard && new.active_stage != cur.active_stage && !want.contains(&(X_PROFILE, MODE_HOST)) && after.active_stage != new.active_stage;
+        if (host_differs && !onboard) || wheel_differs || stage_differs || want.iter().any(differs) {
+            return Err("read-back tidak cocok dengan yang ditulis".into());
+        }
+        Ok(())
+    }
+
     fn validate(&self, new: &Settings, cur: &Settings) -> Result<(), String> {
-        if new.dpi_count != 1 || new.active_stage != 1 {
+        // switching to "Dari PC" with one DPI in the same change (a preset): it is written there, after the switch
+        let to_host = new.extras.get(X_PROFILE) == Some(&(MODE_HOST as u16)) && new.dpi_count == 1;
+        if self.staged && !to_host {
+            if new.dpi_count != cur.dpi_count || new.dpi != cur.dpi {
+                return Err("Nilai stage tersimpan di profil mouse dan belum bisa diubah dari Wispmouse (pilih Mode profil \"Dari PC\" untuk mengatur DPI).".into());
+            }
+            if !(1..=cur.dpi_count).contains(&new.active_stage) {
+                return Err(format!("stage aktif harus 1..{}", cur.dpi_count));
+            }
+        } else if new.dpi_count != 1 || new.active_stage != 1 {
             return Err("mouse Logitech hanya punya 1 DPI aktif".into());
         }
         if new.dpi[0] != cur.dpi[0] && !dpi_ok(&self.dpi_ranges, new.dpi[0]) {
@@ -1488,9 +1862,172 @@ fn drain(dev: &mut hid::Device, out: &mut Vec<Vec<u8>>) -> Result<(), String> {
     }
 }
 
+/// The report cannot go on: the mouse sleeps or is gone.
+struct Stop;
+
+/// "Salin laporan Logitech": what this mouse answers to reads, as text its owner can send. Only frames the whitelist
+/// has; no serial number, unit id or device path, and the profile's name bytes are masked.
+impl Logitech {
+    fn report(&mut self, cx: &Ctx) -> String {
+        let link = self.receiver.unwrap_or(MODE_CABLE);
+        let mut out = vec![
+            format!("Laporan Logitech, Wispmouse {} (hanya membaca, tidak mengubah apa pun)", env!("CARGO_PKG_VERSION")),
+            format!("Koneksi: {link}, PID {:04X}, index 0x{:02X}", self.pid, self.ix),
+        ];
+        let _ = self.report_body(cx, &mut out);
+        out.join("\n")
+    }
+
+    /// One read of the report: the reply's payload (at least 16 bytes), or a line saying why there is none.
+    fn report_read(&mut self, cx: &Ctx, out: &mut Vec<String>, what: &str, fi: u8, func: u8, params: &[u8]) -> Result<Option<Vec<u8>>, Stop> {
+        let slept = self.slept;
+        match self.call(cx, fi, func, params) {
+            Ok(r) => {
+                let mut p = r[4..].to_vec();
+                p.resize(p.len().max(16), 0);
+                return Ok(Some(p));
+            }
+            Err(XErr::Hidpp(c)) => out.push(format!("{what}: ditolak mouse (kode HID++ {c})")),
+            Err(XErr::Refused) => out.push(format!("{what}: tidak dibaca (di luar daftar perintah)")),
+            // one lost answer is not sleep
+            Err(XErr::NoReply) if self.ping(cx).is_some() => {
+                self.slept = slept;
+                out.push(format!("{what}: tidak dijawab"));
+            }
+            Err(XErr::NoReply) => {
+                out.push(format!("{what}: tidak dijawab. Mouse tidur atau di luar jangkauan, laporan berhenti di sini."));
+                return Err(Stop);
+            }
+            Err(XErr::Io(_)) => {
+                out.push(format!("{what}: koneksi terputus, laporan berhenti di sini."));
+                return Err(Stop);
+            }
+        }
+        Ok(None)
+    }
+
+    fn report_body(&mut self, cx: &Ctx, out: &mut Vec<String>) -> Result<(), Stop> {
+        let bytes = |b: &[u8]| b.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ");
+        out.push("Fitur (id: index, versi):".into());
+        for id in FEATURES.into_iter().chain(REPORT_ONLY) {
+            if let Some(p) = self.report_read(cx, out, &format!("getFeature 0x{id:04X}"), 0, 0, &id.to_be_bytes())? {
+                out.push(match p[0] {
+                    0 => format!("  0x{id:04X}: tidak ada"),
+                    i => format!("  0x{id:04X}: index 0x{i:02X}, v{}", p[2]),
+                });
+            }
+        }
+        let name = self.read_name(cx);
+        out.push(format!("Model: {}", name.as_deref().unwrap_or("tidak terbaca")));
+        let ft = self.feats;
+        let batteries: [(u8, u16, u8, fn(&[u8]) -> Battery); 4] = [
+            (ft.battery, F_BATTERY, 0, parse_battery),
+            (ft.battery_unified, F_BATTERY_UNIFIED, 1, parse_unified_battery),
+            (ft.volt, F_VOLT, 0, parse_voltage),
+            (ft.adc, F_ADC, 0, parse_adc),
+        ];
+        for (fi, id, func, parse) in batteries {
+            if fi == 0 {
+                continue;
+            }
+            if let Some(p) = self.report_read(cx, out, &format!("Baterai 0x{id:04X}"), fi, func, &[])? {
+                let b = parse(&p);
+                let percent = b.percent.map_or("?".into(), |v| format!("{v}%"));
+                let charging = if b.charging { "ya" } else { "tidak" };
+                out.push(format!("Baterai 0x{id:04X}: {} -> {percent}, mengisi: {charging}", bytes(&p[..4])));
+            }
+        }
+        match self.read_dpi(cx) {
+            Some((dpi, lod)) => out.push(format!("DPI sensor sekarang: {dpi}, LOD {lod}")),
+            None => out.push("DPI sensor: tidak terbaca".into()),
+        }
+        if let Some(note) = &self.stage_note {
+            out.push(format!("Catatan aplikasi: {note}"));
+        }
+        let fi = ft.profiles;
+        if fi == 0 {
+            out.push("Profil onboard (0x8100): tidak ada".into());
+            return Ok(());
+        }
+        if let Some(p) = self.report_read(cx, out, "0x8100 getOnboardMode", fi, 2, &[])? {
+            out.push(format!("Mode: {} (1 = onboard, 2 = PC)", p[0]));
+        }
+        let info = self.report_read(cx, out, "0x8100 getInfo", fi, 0, &[])?;
+        let size = info.as_ref().map(|p| u16::from_be_bytes([p[7], p[8]]) as usize);
+        if let Some(p) = &info {
+            out.push(format!("getInfo: {}", bytes(&p[..9])));
+            out.push(format!("Format profil {}, {} profil, {} tombol, {} sektor x {} byte", p[1], p[3], p[5], p[6], u16::from_be_bytes([p[7], p[8]])));
+        }
+        let mut sector = None;
+        if let Some(p) = self.report_read(cx, out, "0x8100 getCurrentProfile", fi, 4, &[])? {
+            sector = Some(u16::from_be_bytes([p[0], p[1]]));
+            out.push(format!("Profil aktif: 0x{:04X}", sector.unwrap_or(0)));
+        }
+        if let Some(p) = self.report_read(cx, out, "0x8100 getCurrentDpiIndex", fi, 0x0B, &[])? {
+            out.push(format!("Slot DPI aktif: {}", p[0]));
+        }
+        let mut dir = Vec::new();
+        for at in [0u8, 16] {
+            let Some(p) = self.report_read(cx, out, "Directory profil (sektor 0)", fi, 5, &[0, 0, 0, at])? else { break };
+            dir.extend_from_slice(&p[..16]);
+        }
+        out.push(format!("Directory: {}", bytes(&dir)));
+        let (Some(size), Some([0, low @ ..])) = (size.filter(|s| (0x80..=1024).contains(s)), sector.map(u16::to_be_bytes)) else {
+            out.push("Sektor profil aktif: tidak dibaca (ukuran atau nomor sektor tidak dikenal)".into());
+            return Ok(());
+        };
+        let low = low[0];
+        let mut data = vec![0u8; size];
+        let mut at = 0;
+        while at < size {
+            let from = at.min(size - 16);
+            let [hi, lo] = (from as u16).to_be_bytes();
+            let what = format!("Sektor profil, byte 0x{from:03X}");
+            let Some(p) = self.report_read(cx, out, &what, fi, 5, &[0, low, hi, lo])? else {
+                out.push("Sektor profil aktif: tidak lengkap".into());
+                return Ok(());
+            };
+            data[from..from + 16].copy_from_slice(&p[..16]);
+            at += 16;
+        }
+        let ok = crc_ok(&data);
+        let crc = if ok { "cocok" } else { "TIDAK cocok" };
+        let format = info.map(|p| p[1]).filter(|f| STAGE_FORMATS.contains(f));
+        let shown = if format.is_some() { size } else { size.min(PROFILE_NAME.start) };
+        out.push(format!("Sektor profil aktif, {size} byte, CRC {crc} (dicek sebelum disensor). Nama profil (byte 0xA0..0xCF) diganti \"..\":"));
+        if shown < size {
+            out.push(format!("Format profil tidak dikenal: letak namanya tidak diketahui, hanya byte 0x000..0x{:03X} yang ditulis, sisanya tidak disertakan.", shown - 1));
+        }
+        for (row, chunk) in data[..shown].chunks(16).enumerate() {
+            let cells: Vec<String> = chunk
+                .iter()
+                .enumerate()
+                .map(|(i, b)| if PROFILE_NAME.contains(&(row * 16 + i)) { "..".into() } else { format!("{b:02X}") })
+                .collect();
+            out.push(format!("  {:03X}: {}", row * 16, cells.join(" ")));
+        }
+        if let Some(format) = format.filter(|_| ok) {
+            out.push(format!("Stage (slot, DPI): {:?}", profile_stages(&data, format)));
+        }
+        Ok(())
+    }
+}
+
 impl Driver for Logitech {
     fn caps(&self) -> &'static Caps {
         self.caps.unwrap_or(&CAPS)
+    }
+
+    fn family(&self) -> &'static [(u16, u16)] {
+        &FAMILY
+    }
+
+    fn model_known(&self) -> bool {
+        !self.unknown
+    }
+
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        self.is_open().then(|| self.report(cx))
     }
 
     /// Cable first, then receivers. Behind a receiver, device indexes 1..6 are pinged (Logitech's own tool does the
@@ -1503,12 +2040,15 @@ impl Driver for Logitech {
                 None => Connect::Absent,
             };
         }
-        let (found, known) = scan();
+        let (mut found, known) = scan();
+        let now = Instant::now();
+        self.family_tried.retain(|(_, until)| now < *until);
+        found.extend(family_scan(&self.family_tried));
         if found.is_empty() {
             self.miss = None;
             return if known { self.missed(cx, Miss::NoInterface, false) } else { Connect::Absent };
         }
-        self.wired_tried = found.iter().filter(|f| f.receiver.is_none()).map(|f| f.pid).collect();
+        self.wired_tried = found.iter().filter(|f| f.receiver.is_none() && !f.family).map(|f| f.pid).collect();
         // the most telling reason over every device tried (a sleeping mouse beats a keyboard-only receiver)
         let mut miss: Option<(Miss, bool)> = None;
         let mut note = |m: Miss, cable: bool| {
@@ -1531,22 +2071,31 @@ impl Driver for Logitech {
             self.rates.clear();
             (self.can, self.caps, self.saved) = (None, None, false);
             (self.scroll, self.fresh) = (false, None);
-            let indexes: Vec<u8> = if f.receiver.is_some() { (1..=6).collect() } else { vec![WIRED_IX] };
-            for ix in indexes {
+            (self.profile, self.staged, self.dpi_event, self.stage_note) = (None, false, false, None);
+            self.stages_off = false;
+            self.unknown = f.family;
+            for ix in indexes(f.receiver.is_some(), f.family, f.pid) {
                 self.ix = ix;
                 self.feats = Feats::default();
                 let proto = self.ping(cx);
                 answered |= proto.is_some();
-                if proto.is_some_and(|p| p >= 2) && self.probe(cx) {
+                // such a cable's 0xFF counts only with a sensor behind it
+                let needs_dpi = ix == WIRED_IX && WIRED_SLOT1.contains(&f.pid);
+                if proto.is_some_and(|p| p >= 2) && self.probe(cx) && (!needs_dpi || self.feats.dpi != 0 || self.feats.dpi_old != 0) {
                     self.quiet_until = None;
                     self.miss = None;
-                    let mode = f.receiver.unwrap_or(MODE_CABLE);
+                    if f.family && ix != WIRED_IX {
+                        self.receiver = Some("Receiver");
+                    }
+                    let mode = self.receiver.unwrap_or(MODE_CABLE);
+                    let cable = self.receiver.is_none();
                     // a mouse on its cable without 0x1000 / 0x1004 has no battery reading at all
-                    let no_battery = f.receiver.is_none() && self.feats.battery == 0 && self.feats.battery_unified == 0;
+                    let ft = self.feats;
+                    let no_battery = cable && [ft.battery, ft.battery_unified, ft.volt, ft.adc] == [0; 4];
                     cx.update(|s| {
                         s.connected = true;
                         s.responding = true;
-                        s.cable = f.receiver.is_none();
+                        s.cable = cable;
                         s.mode = Some(mode.into());
                         s.error = None;
                         s.battery_none = no_battery;
@@ -1557,8 +2106,14 @@ impl Driver for Logitech {
                     break; // I/O error: device gone
                 }
             }
-            note(if answered { Miss::NotAMouse } else { Miss::Asleep }, f.receiver.is_none());
+            if f.family {
+                // not ours to explain (a keyboard, a headset, a receiver whose mouse sleeps): quiet, ask again later
+                self.family_tried.push((f.pid, Instant::now() + FAMILY_RETRY));
+            } else {
+                note(if answered { Miss::NotAMouse } else { Miss::Asleep }, f.receiver.is_none());
+            }
             self.release();
+            self.unknown = false;
         }
         self.quiet_until = Some(Instant::now() + QUIET_RETRY);
         self.miss = miss;
@@ -1609,6 +2164,7 @@ impl Driver for Logitech {
         let receiver = self.receiver.unwrap_or("").to_string();
         let ok = set.is_some();
         let has_dpi = self.feats.dpi != 0 || self.feats.dpi_old != 0;
+        let stage_note = self.stage_note.clone().filter(|_| ok);
         let show = |s: &mut crate::device::State| {
             if let Some(n) = name {
                 s.firmware = Some(Firmware { name: n.clone(), receiver, mouse: String::new(), model: n, max_dpi });
@@ -1621,7 +2177,7 @@ impl Driver for Logitech {
                 s.buttons = buttons;
             }
             s.responding = ok || (s.responding && !asleep);
-            s.error = read_error(ok, asleep, has_dpi);
+            s.error = read_error(ok, asleep, has_dpi).or(stage_note);
         };
         // after a wake nobody changed anything just now: no popup for what differs
         cx.update_event(show, if woke { Event::Reread } else { Event::Changed });
@@ -1629,8 +2185,9 @@ impl Driver for Logitech {
 
     /// 0x1000 or 0x1004 battery; mice with neither only get a ping, so a waking mouse is still noticed.
     fn read_battery(&mut self, cx: &Ctx) -> Option<Battery> {
-        let (fi, func, unified) = match (self.feats.battery, self.feats.battery_unified) {
-            (0, 0) => {
+        let ft = self.feats;
+        let (fi, func, kind) = match (ft.battery, ft.battery_unified, ft.volt, ft.adc) {
+            (0, 0, 0, 0) => {
                 let up = self.ping(cx).is_some();
                 if up != cx.state().responding {
                     cx.update(|s| s.responding = up);
@@ -1640,14 +2197,21 @@ impl Driver for Logitech {
                 }
                 return None;
             }
-            (0, u) => (u, 1, true),
-            (b, _) => (b, 0, false),
+            (0, 0, 0, a) => (a, 0, F_ADC),
+            (0, 0, v, _) => (v, 0, F_VOLT),
+            (0, u, _, _) => (u, 1, F_BATTERY_UNIFIED),
+            (b, _, _, _) => (b, 0, F_BATTERY),
         };
         let cable = self.receiver.is_none();
         match self.call(cx, fi, func, &[]) {
             Ok(r) => {
                 self.battery_event = false;
-                let b = if unified { parse_unified_battery(&r[4..]) } else { parse_battery(&r[4..]) };
+                let b = match kind {
+                    F_BATTERY_UNIFIED => parse_unified_battery(&r[4..]),
+                    F_VOLT => parse_voltage(&r[4..]),
+                    F_ADC => parse_adc(&r[4..]),
+                    _ => parse_battery(&r[4..]),
+                };
                 Some(with_cable(b, cable))
             }
             Err(_) => {
@@ -1684,6 +2248,9 @@ impl Driver for Logitech {
             }
             self.battery_event = false;
         }
+        if self.dpi_event && self.open() {
+            self.dpi_button(cx);
+        }
     }
 
     /// Before a change from the window or the tray: what the mouse has now, shown and then used as the start of the
@@ -1717,28 +2284,55 @@ impl Driver for Logitech {
             Some(s) => s,
             None => self.read_now(cx)?,
         };
+        let mut new = new;
+        // back to onboard mode with a stage list (a preset, a rule's restore): its stage is chosen once the profile shows
+        let back = |s: &Settings| s.extras.get(X_PROFILE) == Some(&(MODE_ONBOARD as u16));
+        let stage_back = (!self.staged && back(&new) && !back(&cur) && new.dpi_count > 1).then_some((new.dpi, new.dpi_count, new.active_stage));
+        // a list of stages while the mouse has one DPI ("Dari PC" mode): the chosen stage's value
+        if !self.staged && new.dpi_count > 1 && (1..=new.dpi_count).contains(&new.active_stage) {
+            let dpi = new.dpi[new.active_stage as usize - 1];
+            (new.dpi, new.dpi_count, new.active_stage) = (cur.dpi, 1, 1);
+            new.dpi[0] = dpi;
+        }
         self.validate(&new, &cur)?;
         let want = extra_changes(self.caps(), &new, &cur)?;
         let wrote = self.write_settings(cx, &new, &cur, &want);
-        let Some(after) = self.read_settings(cx) else { return wrote.and(Err("read-back gagal".into())) };
-        self.publish_limits(cx);
-        cx.update(|s| {
-            s.settings = Some(after.clone());
-            s.responding = true;
-            s.error = None;
-        });
-        wrote?;
-        // back in onboard mode the profile's own DPI, LOD and rate count, not the ones just written
-        let onboard = want.contains(&(X_PROFILE, MODE_ONBOARD));
-        let host_differs = (new.dpi[0] != cur.dpi[0] && after.dpi[0] != new.dpi[0])
-            || (new.rate_idx != KEEP && new.rate_idx != cur.rate_idx && after.rate_idx != new.rate_idx);
-        let differs = |(k, v): &(&str, u8)| !(onboard && *k == X_LOD) && after.extras.get(*k) != Some(&(*v as u16));
-        let wheel_unread = !self.caps().scroll_reverse;
-        let wheel_differs = new.scroll_reversed != cur.scroll_reversed && (wheel_unread || after.scroll_reversed != new.scroll_reversed);
-        if (host_differs && !onboard) || wheel_differs || want.iter().any(differs) {
-            return Err("read-back tidak cocok dengan yang ditulis".into());
+        let mut after = self.read_settings(cx);
+        if let (Some((dpi, count, stage)), Some(a), true) = (stage_back, &after, wrote.is_ok()) {
+            if self.staged && (a.dpi, a.dpi_count) == (dpi, count) && a.active_stage != stage {
+                let slot = self.profile.as_ref().and_then(|(_, s)| s.get(stage.saturating_sub(1) as usize)).map(|(s, _)| *s);
+                if let Some(slot) = slot {
+                    let _ = self.call(cx, self.feats.profiles, 0x0C, &[slot]); // the read below shows what it runs
+                    after = self.read_settings(cx);
+                }
+            }
         }
-        Ok(())
+        let r = match &after {
+            Some(a) => self.check_written(cx, wrote, &new, &cur, a, &want),
+            None => wrote.and(Err("read-back gagal".into())),
+        };
+        let Err(mut why) = r else { return Ok(()) };
+        // the switch goes first: a later failure leaves the mouse in the new mode
+        if want.contains(&(X_PROFILE, MODE_HOST)) {
+            match after.as_ref().map(|a| a.extras.get(X_PROFILE) == Some(&(MODE_HOST as u16))) {
+                Some(true) => why.push_str(". Mode profil mouse sudah berpindah ke \"Dari PC\"."),
+                None => why.push_str(". Mode profil mouse mungkin sudah berpindah ke \"Dari PC\"."),
+                Some(false) => {}
+            }
+        }
+        if !self.unknown || after.as_ref() == Some(&cur) {
+            return Err(why);
+        }
+        // unknown model: what it took differently goes back to what it had; unread = it may hold all that was asked for
+        let holds = after.unwrap_or(new);
+        let back = extra_changes(self.caps(), &cur, &holds).unwrap_or_default();
+        let _ = self.write_settings(cx, &cur, &holds, &back);
+        let now = self.read_settings(cx);
+        let ok = now.as_ref() == Some(&cur);
+        if let Some(s) = now {
+            cx.update(|st| st.settings = Some(s));
+        }
+        Err(super::after_rollback(why, ok))
     }
 
     /// Native remap (0x1B04) with the frame Options+ uses: what the buttons did is kept in a file first, and put back
@@ -2014,8 +2608,12 @@ mod tests {
     /// 0x1004: percent decoded, its charging values are not (unproven); the cable makes it charging.
     #[test]
     fn unified_battery_charging_from_cable() {
-        let b = parse_unified_battery(&[73, 0x04, 1, 1]);
+        let b = parse_unified_battery(&[73, 0x04, 0, 0]);
         assert_eq!(b, Battery { percent: Some(73), charging: false });
+        // chargingStatus says it, also behind a receiver
+        for (status, on) in [(1, true), (2, true), (3, true), (4, false), (7, false)] {
+            assert_eq!(parse_unified_battery(&[73, 0x04, status, 1]).charging, on, "{status}");
+        }
         assert_eq!(with_cable(b.clone(), true), Battery { percent: Some(73), charging: true });
         assert_eq!(with_cable(b, false).charging, false);
         // 0x1000 keeps its own documented status, the cable only adds to it
@@ -2098,7 +2696,7 @@ mod tests {
 
     const MX: Feats = Feats {
         name: 2, battery: 3, dpi: 4, rate: 0, rate_ext: 5, dpi_old: 0, dpi_old_version: 0, battery_unified: 0, keys: 6, smart: 7,
-        smart_force: 8, wheel: 9, snap: 10, profiles: 11, haptic: 12,
+        smart_force: 8, wheel: 9, snap: 10, profiles: 11, haptic: 12, volt: 0, adc: 0,
     };
 
     /// Frames of the Options+ agent for the features added from it (addresses in docs/logitech-protocol.md).
@@ -2125,11 +2723,14 @@ mod tests {
         // 0x2230, 0x19B0
         assert!(ok(&short(10, 1, &[1])) && !ok(&short(10, 1, &[2])) && !ok(&short(10, 2, &[])));
         assert!(ok(&short(12, 2, &[3, 100])) && !ok(&short(12, 2, &[4, 100])) && !ok(&short(12, 2, &[1, 101])) && !ok(&short(12, 3, &[])));
-        // 0x8100: the mode switch and nothing that reaches profile memory (3 = active profile, 5..10 = memory, macro)
+        // 0x8100: the mode switch, reads, the running stage; never the memory writes (6..8) or the active profile (3)
         assert_eq!(short(11, 1, &[2]), hex("10 01 0B 1A 02 00 00"));
         assert!(ok(&short(11, 1, &[1])) && ok(&short(11, 1, &[2])) && ok(&short(11, 2, &[])));
         assert!(!ok(&short(11, 1, &[0])) && !ok(&short(11, 1, &[3])));
-        for func in [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] {
+        assert!(ok(&short(11, 0, &[])) && ok(&short(11, 4, &[])) && ok(&short(11, 11, &[])));
+        assert!(ok(&long(11, 5, &[0, 1, 0, 0])) && ok(&long(11, 5, &[0, 0, 0, 0xEF])) && !ok(&long(11, 5, &[1, 1, 0, 0])) && !ok(&long(11, 5, &[0, 1, 4, 0])));
+        assert!(ok(&short(11, 12, &[4])) && !ok(&short(11, 12, &[5])));
+        for func in [3, 6, 7, 8, 9, 10, 13, 14, 15] {
             assert!(!ok(&short(11, func, &[])) && !ok(&long(11, func, &[0, 1])), "0x8100 fn {func}");
         }
         // an absent feature (index 0) is the root feature, never a setting
@@ -2213,7 +2814,7 @@ mod tests {
     #[test]
     fn caps_follow_the_mouse() {
         assert!(std::ptr::eq(caps_for(Can::default()), &CAPS));
-        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100] };
+        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false };
         let c = caps_for(can);
         assert!(std::ptr::eq(c, caps_for(can)), "built once");
         assert_eq!((c.id, c.scroll_reverse, c.buttons, c.verified, c.macros), ("logitech", true, true, false, false));
@@ -2252,15 +2853,341 @@ mod tests {
         /// this (feature index, function) is refused / never answered
         refuse: Option<(u8, u8)>,
         mute: Option<(u8, u8)>,
+        /// onboard memory: the running profile (sector 1 of five), its format and the running stage slot
+        sector: Vec<u8>,
+        format: u8,
+        stage: u8,
+        volt: [u8; 3],
         /// answers left before it falls asleep
         left: usize,
         asked: usize,
         writes: Vec<String>,
     }
 
+    /// A real PRO X SUPERLIGHT (C094) profile, format 4: one 800 DPI stage (OpenMouse issue #159).
+    fn c094_sector() -> Vec<u8> {
+        let mut s = vec![0xFF; 255];
+        for (at, row) in [
+            (0x00, "01 00 00 20 03 00 00 00 00 00 00 00 00 ff ff ff"),
+            (0x10, "ff 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff"),
+            (0x20, "80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08"),
+            (0x30, "80 01 00 10 ff ff ff ff ff ff ff ff ff ff ff ff"),
+            (0xd0, "00 00 00 00 00 00 1f 40 00 00 00 00 00 00 00 00"),
+            (0xe0, "00 1f 40 00 00 00 ff ff ff ff ff ff ff ff ff ff"),
+            (0xf0, "ff ff ff ff ff ff ff ff ff ff ff ff ff dd 75"),
+        ] {
+            let row = hex(row);
+            s[at..at + row.len()].copy_from_slice(&row);
+        }
+        s
+    }
+
+    /// A real Superlight 2 profile, format 7: one 1600 DPI stage, name "myp" (OpenMouse SECTOR_3).
+    fn superlight2_sector() -> Vec<u8> {
+        hex("03 03 00 00 40 06 40 06 02 00 00 00 00 00 00 00
+             00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+             00 ff 00 ff ff 00 ff ff ff ff ff ff 3c 00 2c 01
+             80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+             80 01 00 10 ff ff ff ff ff ff ff ff ff ff ff ff
+             ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+             ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+             80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08
+             80 01 00 10 ff ff ff ff ff ff ff ff ff ff ff ff
+             ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+             6d 00 79 00 70 00 00 00 00 00 00 00 00 00 00 00
+             00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+             00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+             03 00 00 00 00 00 1f 40 00 00 00 03 00 00 00 00
+             00 1f 40 00 00 00 03 00 00 00 00 00 1f 40 32 00
+             00 03 00 00 00 00 00 1f 40 32 00 00 03 20 c7")
+    }
+
+    fn with_crc(mut s: Vec<u8>) -> Vec<u8> {
+        let n = s.len();
+        for crc in 0..=u16::MAX {
+            s[n - 2..].copy_from_slice(&crc.to_be_bytes());
+            if crc_ok(&s) {
+                break;
+            }
+        }
+        s
+    }
+
+    /// The C094 profile with four stages in slots 0, 1, 2 and 4.
+    fn four_stages() -> Vec<u8> {
+        let mut s = c094_sector();
+        for (slot, dpi) in [(0, 400u16), (1, 800), (2, 1600), (4, 3200)] {
+            s[3 + slot * 2..5 + slot * 2].copy_from_slice(&dpi.to_le_bytes());
+        }
+        with_crc(s)
+    }
+
+    #[test]
+    fn profile_dumps_decode() {
+        let (old, new) = (c094_sector(), superlight2_sector());
+        assert!(crc_ok(&old) && crc_ok(&new) && crc_ok(&four_stages()));
+        assert_eq!(profile_stages(&old, 4), [(0, 800)]);
+        assert_eq!(profile_stages(&new, 7), [(0, 1600)]);
+        assert_eq!(profile_stages(&four_stages(), 4), [(0, 400), (1, 800), (2, 1600), (4, 3200)]);
+        let mut bad = old.clone();
+        bad[3] ^= 1;
+        assert!(!crc_ok(&bad) && !crc_ok(&[]) && !crc_ok(&[0]));
+    }
+
+    /// A Superlight in onboard mode on its receiver: stages from profile memory, battery from the voltage.
+    fn onboard_mouse(sector: Vec<u8>) -> (Logitech, Ctx) {
+        let feats = Feats { battery: 0, volt: 13, ..MX };
+        let mut lg = Logitech { ix: 1, receiver: Some("Lightspeed"), feats, fake: Some(Fake::new()), ..Default::default() };
+        let f = lg.fake.as_mut().unwrap();
+        (f.mode, f.sector, f.stage) = (MODE_ONBOARD, sector, 1);
+        let c = cx();
+        lg.read_all(&c);
+        (lg, c)
+    }
+
+    #[test]
+    fn onboard_stages_are_shown_and_selected_without_writing_memory() {
+        let (mut lg, c) = onboard_mouse(four_stages());
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.active_stage, &s.dpi[..4]), (4, 2, &[400, 800, 1600, 3200][..]));
+        let caps = c.state().caps.unwrap();
+        assert_eq!((caps.max_stages, caps.onboard.dpi_readonly, caps.onboard.stages_editable), (5, true, false));
+        assert!(writes(&mut lg).is_empty(), "reading only");
+
+        // stage 4 is slot 4 (slot 3 is empty)
+        edit(&mut lg, &c, |s| s.active_stage = 4).unwrap();
+        assert_eq!(writes(&mut lg), ["0B CA 04"]);
+        assert_eq!(c.state().settings.unwrap().active_stage, 4);
+
+        // values and count are not ours to change yet: nothing is sent
+        let change: [fn(&mut Settings); 2] = [|s| s.dpi[1] = 900, |s| s.dpi_count = 3];
+        for f in change {
+            assert!(edit(&mut lg, &c, f).unwrap_err().contains("Dari PC"));
+        }
+        assert!(writes(&mut lg).is_empty());
+
+        // the profile is read once; a later change does not read the memory again
+        lg.fake.as_mut().unwrap().asked = 0;
+        lg.fresh_settings(&c).unwrap();
+        assert!(lg.fake.as_ref().unwrap().asked < 12, "{}", lg.fake.as_ref().unwrap().asked);
+
+        // to "Dari PC": one DPI again (the sensor's), and it can be changed
+        edit(&mut lg, &c, |s| s.extras.insert(X_PROFILE.into(), MODE_HOST as u16).map(|_| ()).unwrap_or(())).unwrap();
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.active_stage, s.dpi[0]), (1, 1, 800));
+        assert!(!c.state().caps.unwrap().onboard.dpi_readonly);
+        writes(&mut lg);
+        // a stage list from a preset made in onboard mode: its chosen stage's DPI
+        let mut n = lg.fresh_settings(&c).unwrap().unwrap();
+        (n.dpi_count, n.active_stage, n.dpi) = (4, 3, crate::protocol::stages([400, 800, 1600, 3200]));
+        lg.apply_settings(&c, n).unwrap();
+        assert_eq!(c.state().settings.unwrap().dpi[0], 1600);
+    }
+
+    #[test]
+    fn dpi_button_moves_the_shown_stage() {
+        let (mut lg, _) = onboard_mouse(four_stages());
+        let (c, ev) = cx_events();
+        lg.read_all(&c);
+        ev.lock().unwrap().clear();
+        lg.fake.as_mut().unwrap().stage = 2;
+        lg.on_input(&c, &hex(&format!("11 01 0B 10 02{}", " 00".repeat(15))));
+        assert!(lg.dpi_event);
+        lg.dpi_button(&c);
+        assert_eq!(c.state().settings.unwrap().active_stage, 3);
+        assert_eq!(c.state().settings.unwrap().dpi[0], 400, "stage values stay");
+        assert!(matches!(ev.lock().unwrap()[..], [Event::DpiButton(3)]));
+        // a DPI event of 0x2202 must not overwrite a stage value
+        lg.on_input(&c, &hex(&format!("11 01 04 00 00 0C 80{}", " 00".repeat(13))));
+        assert_eq!(c.state().settings.unwrap().dpi[0], 400);
+    }
+
+    #[test]
+    fn a_profile_that_cannot_be_read_keeps_one_dpi() {
+        let mut bad = four_stages();
+        bad[4] ^= 1;
+        let (lg, c) = onboard_mouse(bad);
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.dpi[0], lg.staged), (1, 800, false));
+        assert!(!c.state().caps.unwrap().onboard.dpi_readonly);
+        let why = c.state().error.unwrap();
+        assert!(why.contains("CRC tidak cocok") && why.contains("format profil 4, sektor 255 byte"), "{why}");
+        // an unknown format, a mouse that refuses the reads, and one that stops answering
+        let (mut lg, c) = onboard_mouse(four_stages());
+        for refuse in [(11, 0), (11, 4), (11, 5), (11, 11)] {
+            (lg.fake.as_mut().unwrap().refuse, lg.profile) = (Some(refuse), None);
+            assert_eq!(lg.read_settings(&c).unwrap().dpi_count, 1, "{refuse:?}");
+            assert!(lg.stage_note.as_ref().is_some_and(|n| n.contains("fn ")), "{refuse:?} {:?}", lg.stage_note);
+        }
+        lg.fake.as_mut().unwrap().format = 9;
+        (lg.fake.as_mut().unwrap().refuse, lg.profile) = (None, None);
+        assert_eq!(lg.read_settings(&c).unwrap().dpi_count, 1);
+        assert!(lg.stage_note.as_ref().is_some_and(|n| n.contains("format belum didukung (format profil 9")), "{:?}", lg.stage_note);
+        lg.fake.as_mut().unwrap().format = 4;
+    }
+
+    #[test]
+    fn unanswered_stage_read_keeps_the_settings() {
+        for mute in [(11, 0), (11, 4), (11, 5), (11, 11)] {
+            let (mut lg, c) = onboard_mouse(four_stages());
+            lg.fake.as_mut().unwrap().mute = Some(mute);
+            lg.read_all(&c);
+            let s = c.state().settings.unwrap();
+            assert_eq!((s.dpi_count, s.dpi[0], lg.stages_off), (1, 800, true), "{mute:?}");
+            assert!(c.state().responding && !lg.slept, "{mute:?}");
+            assert!(c.state().error.unwrap().contains("tidak menjawab"), "{mute:?}");
+            // not tried again before the next connect: the muted frame is not even sent
+            (lg.fake.as_mut().unwrap().mute, lg.fake.as_mut().unwrap().asked) = (None, 0);
+            assert_eq!(lg.read_settings(&c).unwrap().dpi_count, 1);
+        }
+        // a sleeping mouse is still a sleeping mouse
+        let (mut lg, c) = onboard_mouse(four_stages());
+        lg.fake.as_mut().unwrap().asleep = true;
+        assert_eq!(lg.read_settings(&c), None);
+        assert!(!lg.stages_off);
+    }
+
+    #[test]
+    fn report_reads_only_and_masks_the_profile_name() {
+        let (mut lg, c) = onboard_mouse(superlight2_sector());
+        lg.fake.as_mut().unwrap().format = 7;
+        let text = lg.report(&c);
+        for want in ["hanya membaca", "Lightspeed", "0x8100: index 0x0B", "Baterai 0x1001: 0E E3 00", "Format profil 7", "CRC cocok", "Profil aktif: 0x0001", "000: 03 03 00 00 40 06", "Stage (slot, DPI): [(0, 1600)]"] {
+            assert!(text.contains(want), "{want}\n{text}");
+        }
+        // the name "myp" sits at 0xA0
+        assert!(text.contains("0A0: .. .. ..") && !text.contains("6D 00 79 00 70"), "{text}");
+        assert!(writes(&mut lg).is_empty());
+
+        // a lost answer is a line, a sleeping mouse ends the report
+        lg.fake.as_mut().unwrap().mute = Some((11, 0));
+        let text = lg.report(&c);
+        assert!(text.contains("0x8100 getInfo: tidak dijawab") && text.contains("Directory:") && !text.contains("berhenti"), "{text}");
+        lg.fake.as_mut().unwrap().asleep = true;
+        let text = lg.report(&c);
+        assert!(text.ends_with("laporan berhenti di sini.") && text.lines().count() == 4, "{text}");
+    }
+
+    #[test]
+    fn report_leaves_out_the_name_area_of_an_unknown_format() {
+        let (mut lg, c) = onboard_mouse(superlight2_sector());
+        lg.fake.as_mut().unwrap().format = 9;
+        let text = lg.report(&c);
+        for want in ["Format profil 9", "CRC cocok", "hanya byte 0x000..0x09F", "  000: 03 03", "  090: "] {
+            assert!(text.contains(want), "{want}\n{text}");
+        }
+        assert!(!text.contains("  0A0:") && !text.contains("  0F0:") && !text.contains("6D 00 79 00 70") && !text.contains("Stage (slot"), "{text}");
+    }
+
+    #[test]
+    fn report_asks_for_features_and_nothing_else() {
+        let get = |id: u16| req(false, 1, 0, 0, SWID, &id.to_be_bytes());
+        for id in REPORT_ONLY {
+            assert!(allowed(&get(id), &MX), "{id:04X}");
+        }
+        // pairing, host switching, firmware and device info stay refused
+        for id in [0x0001u16, 0x0003, 0x00C0, 0x00C2, 0x00D0, 0x1500, 0x1814, 0x1815] {
+            assert!(!allowed(&get(id), &MX), "{id:04X}");
+        }
+    }
+
+    #[test]
+    fn unknown_mouse_in_onboard_mode_keeps_its_dpi_control() {
+        let mut lg = Logitech { ix: 1, feats: MX, unknown: true, fake: Some(Fake::new()), ..Default::default() };
+        (lg.fake.as_mut().unwrap().mode, lg.fake.as_mut().unwrap().sector) = (MODE_ONBOARD, four_stages());
+        let c = cx();
+        lg.read_all(&c);
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.dpi[0], lg.staged), (1, 800, false));
+        assert!(!c.state().caps.unwrap().onboard.dpi_readonly && lg.profile.is_none());
+        // the change is sent; the mouse itself decides
+        assert!(edit(&mut lg, &c, |s| s.dpi[0] = 1600).unwrap_err().contains("ditolak mouse"));
+        assert_eq!(writes(&mut lg), ["04 6A 00 06 40 00 00 02"]);
+    }
+
+    /// What a preset or a rule does: fitted to the mouse, then applied.
+    fn use_setup(lg: &mut Logitech, c: &Ctx, mut s: Settings) -> Result<(), String> {
+        let st = c.state();
+        let mut b = st.buttons.unwrap();
+        crate::watch::fit_to_mouse("logitech", None, true, &st, &mut s, &mut b, &mut None)?;
+        lg.apply_settings(c, s)
+    }
+
+    fn pc_preset(c: &Ctx, dpi: u16) -> Settings {
+        let mut s = c.state().settings.unwrap();
+        (s.dpi, s.dpi_count, s.active_stage) = (crate::protocol::stages([dpi]), 1, 1);
+        s.extras.insert(X_PROFILE.into(), MODE_HOST as u16);
+        s
+    }
+
+    #[test]
+    fn preset_that_switches_to_pc_mode_keeps_its_dpi() {
+        // the sensor runs 800 in the fake; 400 is stage 1 while stage 3 is active
+        for (dpi, sent) in [(1200, vec!["0B 1A 02", "04 6A 00 04 B0 00 00 02"]), (400, vec!["0B 1A 02", "04 6A 00 01 90 00 00 02"]), (800, vec!["0B 1A 02"])] {
+            let (mut lg, c) = onboard_mouse(four_stages());
+            lg.fake.as_mut().unwrap().stage = 2;
+            lg.read_all(&c);
+            use_setup(&mut lg, &c, pc_preset(&c, dpi)).unwrap();
+            assert_eq!(writes(&mut lg), sent, "{dpi}");
+            assert_eq!(c.state().settings.unwrap().dpi[0], dpi);
+        }
+        // a failure after the switch says the mode already changed
+        let (mut lg, c) = onboard_mouse(four_stages());
+        lg.fake.as_mut().unwrap().refuse = Some((4, 6));
+        let why = use_setup(&mut lg, &c, pc_preset(&c, 1200)).unwrap_err();
+        assert!(why.contains("sudah berpindah ke \"Dari PC\""), "{why}");
+        // a DPI the mouse cannot take is refused before anything is sent
+        let (mut lg, c) = onboard_mouse(four_stages());
+        assert!(use_setup(&mut lg, &c, pc_preset(&c, 60000)).is_err());
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn rule_restore_returns_to_the_same_stage() {
+        let (mut lg, c) = onboard_mouse(four_stages());
+        lg.fake.as_mut().unwrap().stage = 2;
+        lg.read_all(&c);
+        let saved = c.state().settings.unwrap();
+        use_setup(&mut lg, &c, pc_preset(&c, 1200)).unwrap();
+        lg.fake.as_mut().unwrap().stage = 0; // whatever the mouse does with it meanwhile
+        writes(&mut lg);
+        use_setup(&mut lg, &c, saved.clone()).unwrap();
+        let s = c.state().settings.unwrap();
+        assert_eq!((s.dpi_count, s.active_stage, s.dpi), (4, 3, saved.dpi));
+        assert!(writes(&mut lg).contains(&"0B CA 02".to_string()));
+        // a v1.0.5 preset (one DPI, stage 1) on the profile: the stage in use stays
+        let mut old = saved.clone();
+        (old.dpi, old.dpi_count, old.active_stage) = (crate::protocol::stages([800]), 1, 1);
+        use_setup(&mut lg, &c, old).unwrap();
+        assert_eq!(c.state().settings.unwrap().active_stage, 3);
+        assert!(writes(&mut lg).is_empty());
+    }
+
+    #[test]
+    fn voltage_battery_and_charging() {
+        assert_eq!((percent_from_mv(4300), percent_from_mv(4186), percent_from_mv(3811), percent_from_mv(3400)), (100, 100, 50, 0));
+        assert_eq!(percent_from_mv(3835), 55);
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x00]), Battery { percent: Some(50), charging: false });
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x80]), Battery { percent: Some(50), charging: true });
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x82]), Battery { percent: Some(100), charging: true });
+        assert_eq!(parse_voltage(&[0, 0, 0]), Battery { percent: None, charging: false });
+        assert_eq!(parse_adc(&[0x0E, 0xE3, 0x03]), Battery { percent: Some(50), charging: true });
+        assert_eq!(parse_adc(&[0x0E, 0xE3, 0x02]), Battery { percent: None, charging: false });
+
+        let (mut lg, c) = onboard_mouse(c094_sector());
+        lg.fake.as_mut().unwrap().volt = [0x0E, 0xE3, 0x80];
+        assert_eq!(lg.read_battery(&c), Some(Battery { percent: Some(50), charging: true }));
+        lg.fake.as_mut().unwrap().volt[2] = 0x03; // the ADC feature has its own flags
+        // the ADC feature alone, and a voltage event asks again
+        lg.feats = Feats { volt: 0, adc: 14, ..lg.feats };
+        assert_eq!(lg.read_battery(&c).map(|b| b.charging), Some(true));
+        lg.on_input(&c, &hex(&format!("11 01 0E 00{}", " 00".repeat(16))));
+        assert!(lg.battery_event);
+    }
+
     impl Fake {
         fn new() -> Self {
-            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, left: usize::MAX, asked: 0, writes: vec![] }
+            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], left: usize::MAX, asked: 0, writes: vec![] }
         }
         pub(super) fn answer(&mut self, q: &[u8]) -> Result<Vec<u8>, XErr> {
             let (fi, func, p) = (q[2], q[3] >> 4, &q[4..]);
@@ -2273,13 +3200,14 @@ mod tests {
                 return Err(XErr::Hidpp(2));
             }
             // parameter bytes of each write; the padding after them must be zero
-            let writes = [((4, 6), 6), ((5, 3), 1), ((6, 3), 6), ((7, 1), 2), ((8, 2), 3), ((9, 2), 3), ((10, 1), 1), ((11, 1), 1), ((12, 2), 2)];
+            let writes = [((4, 6), 6), ((5, 3), 1), ((6, 3), 6), ((7, 1), 2), ((8, 2), 3), ((9, 2), 3), ((10, 1), 1), ((11, 1), 1), ((11, 12), 1), ((12, 2), 2)];
             if let Some((_, n)) = writes.iter().find(|(k, _)| *k == (fi, func)) {
                 assert!(p[*n..].iter().all(|b| *b == 0), "{q:02X?}");
                 self.writes.push(q[2..4 + n].iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "));
             }
             let key = |cid: u8| KEYS.iter().position(|k| k.1 == cid as u16).unwrap();
             let out: Vec<u8> = match (fi, func) {
+                (0, 0) => vec![if p[..2] == [0x81, 0x00] { 11 } else { 0 }, 0, 0],
                 (0, 1) => vec![4, 0, p[2]],
                 (3, 0) => vec![80, 50, 0],
                 (4, 1) => vec![0, 0, 0b10],
@@ -2329,6 +3257,21 @@ mod tests {
                     vec![]
                 }
                 (11, 2) => vec![self.mode],
+                (11, 0) => vec![1, self.format, 1, 5, 1, 5, 16, 0, 255],
+                (11, 4) => vec![0, 1],
+                (11, 5) => {
+                    let at = u16::from_be_bytes([p[2], p[3]]) as usize;
+                    let mut dir = hex("00 01 01 ff 00 02 00 ff 00 03 00 ff 00 04 00 ff 00 05 00 ff");
+                    dir.resize(255, 0xFF);
+                    let sector = if p[1] == 0 { &dir } else { &self.sector };
+                    sector[at..at + 16].to_vec()
+                }
+                (11, 11) => vec![self.stage],
+                (11, 12) => {
+                    self.stage = p[0];
+                    vec![]
+                }
+                (13, 0) | (14, 0) => self.volt.to_vec(),
                 (12, 0) => vec![0, 0b11, 1],
                 (12, 1) => self.haptic.to_vec(),
                 (12, 2) => {
@@ -2680,6 +3623,94 @@ mod tests {
         asked(&mut lg);
         tick(&mut lg);
         assert_eq!(asked(&mut lg), 1);
+        assert!(writes(&mut lg).is_empty(), "reading only");
+    }
+
+    #[test]
+    fn family_picks_unlisted_ids_only() {
+        let now = Instant::now();
+        let later = now + FAMILY_RETRY;
+        // listed ones have their own path, bootloaders are never asked, a recent non-mouse waits
+        let got = family_pids(vec![0xC548, 0xC09B, 0x0AD2, 0xC542, 0xC0FF, 0xC5FF, 0xB023], &[(0xC5FF, later)], now);
+        assert_eq!(got, [0xC0FF, 0xB023]);
+        assert_eq!(family_pids(vec![0xC5FF], &[(0xC5FF, now)], later), [0xC5FF]);
+        // unknown: the cable index first, then receiver slots
+        assert_eq!(indexes(false, true, 0xC0FF), [0xFF, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(indexes(true, false, 0xC548), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(indexes(false, false, 0xC09B), [0xFF]);
+        assert_eq!(indexes(false, false, 0xC0A8), [0xFF, 1]);
+        assert_eq!(indexes(false, false, 0xC094), [0xFF, 1]);
+        for pid in WIRED.iter().chain(RECEIVERS.iter().map(|(p, _)| p)) {
+            assert!(CAPS.usb_ids.contains(&(VID, *pid)), "{pid:04X} listed in caps");
+        }
+        assert_eq!(Logitech::default().family(), FAMILY);
+    }
+
+    /// An unlisted model: DPI, polling and LOD only; a write it takes differently is put back.
+    #[test]
+    fn unknown_model_is_basic_and_rolls_back() {
+        let mut lg = Logitech { ix: 1, receiver: Some("Receiver"), feats: MX, unknown: true, fake: Some(Fake::new()), ..Default::default() };
+        let c = cx();
+        lg.read_all(&c);
+        assert!(!lg.model_known());
+        let caps = c.state().caps.unwrap();
+        assert_eq!(caps.extras.iter().map(|x| x.key).collect::<Vec<_>>(), [X_LOD]);
+        assert!(!caps.buttons && !caps.scroll_reverse && caps.onboard.remappable.is_empty());
+        assert!(lg.apply_buttons(&c, c.state().buttons.unwrap()).is_err());
+        writes(&mut lg);
+        // DPI is taken, the polling write is refused: DPI goes back to 800
+        lg.fake.as_mut().unwrap().refuse = Some((5, 3));
+        let cur = c.state().settings.unwrap();
+        let rate = if cur.rate_idx > 1 { cur.rate_idx - 1 } else { cur.rate_idx + 1 };
+        assert!(edit(&mut lg, &c, |s| (s.dpi[0], s.rate_idx) = (1600, rate)).unwrap_err().ends_with(", dikembalikan"));
+        let w = writes(&mut lg);
+        assert_eq!((w.first().map(String::as_str), w.last().map(String::as_str)), (Some("04 6A 00 06 40 00 00 02"), Some("04 6A 00 03 20 00 00 02")));
+        assert_eq!(c.state().settings.unwrap().dpi[0], 800);
+        // the mouse goes silent right after the DPI write: the error says the old value could not be put back
+        {
+            let mut lg = Logitech { ix: 1, receiver: Some("Receiver"), feats: MX, unknown: true, fake: Some(Fake::new()), ..Default::default() };
+            let c = cx();
+            lg.read_all(&c);
+            writes(&mut lg);
+            let cur = c.state().settings.unwrap();
+            let new = Settings { dpi: { let mut d = cur.dpi; d[0] = 1600; d }, ..cur.clone() };
+            lg.fresh = Some((Instant::now(), cur));
+            lg.fake.as_mut().unwrap().left = 2;
+            assert!(lg.apply_settings(&c, new).unwrap_err().contains("gagal dikembalikan"));
+            assert_eq!(writes(&mut lg), ["04 6A 00 06 40 00 00 02"]);
+        }
+        // a listed model is not rolled back (its read-back error is reported as before)
+        let (mut lg, c) = mouse();
+        assert!(lg.model_known());
+        lg.fake.as_mut().unwrap().refuse = Some((5, 3));
+        writes(&mut lg);
+        assert!(edit(&mut lg, &c, |s| (s.dpi[0], s.rate_idx) = (1600, rate)).is_err());
+        assert_eq!(writes(&mut lg), ["04 6A 00 06 40 00 00 02"]);
+    }
+
+    #[test]
+    fn dpi_button_event_reads_the_new_dpi() {
+        let (mut lg, _) = mouse();
+        let (c, ev) = cx_events();
+        lg.feats.profiles = 9;
+        lg.read_all(&c);
+        ev.lock().unwrap().clear();
+        writes(&mut lg);
+        // a reply to our own request (sw id), another event number, another feature, another device: ignored
+        for r in ["11 01 09 1A 02", "11 01 09 00 02", "11 01 07 10 02", "11 02 09 10 02"] {
+            lg.on_input(&c, &hex(&format!("{r}{}", " 00".repeat(15))));
+            assert!(!lg.dpi_event, "{r}");
+        }
+        // captured by OpenMouse on a G402: 11 ff <0x8100 index> 10 <stage>
+        lg.fake.as_mut().unwrap().dpi = [0x06, 0x40];
+        lg.on_input(&c, &hex(&format!("11 01 09 10 02{}", " 00".repeat(15))));
+        assert!(lg.dpi_event);
+        lg.dpi_button(&c);
+        assert_eq!(c.state().settings.unwrap().dpi[0], 1600);
+        assert!(matches!(ev.lock().unwrap()[..], [Event::DpiButton(1)]));
+        // same DPI again: no popup
+        lg.dpi_button(&c);
+        assert_eq!(ev.lock().unwrap().len(), 1);
         assert!(writes(&mut lg).is_empty(), "reading only");
     }
 

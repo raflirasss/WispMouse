@@ -366,6 +366,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -631,6 +632,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -1308,6 +1310,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -1994,6 +1997,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -2848,6 +2852,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -3555,6 +3560,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -4256,6 +4262,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -4932,6 +4939,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -5702,6 +5710,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -6003,7 +6012,9 @@
       "macros": false,
       "max_stages": 8,
       "models": [
-        "ATK A9 SE NK"
+        "ATK A9 SE NK",
+        "VXE V3 NK",
+        "VXE R1 S NK"
       ],
       "name": "ATK (BITMOUSE, PAW3311)",
       "no_key_combos": false,
@@ -6020,6 +6031,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -6319,7 +6331,11 @@
       "macros": false,
       "max_stages": 8,
       "models": [
-        "ATK A9 SE 3.0 NK"
+        "ATK A9 SE 3.0 NK",
+        "VXE R2 SE NK",
+        "VXE V3 NK",
+        "VXE R1 S NK",
+        "VXE V3 Silent NK"
       ],
       "name": "ATK (BITMOUSE, PAW3315)",
       "no_key_combos": false,
@@ -6336,6 +6352,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -6650,7 +6667,9 @@
       "max_stages": 8,
       "models": [
         "ATK A9 2.0 NK",
-        "ATK X1 SE Nearlink"
+        "ATK X1 SE Nearlink",
+        "VXE V3 PRO NK",
+        "VXE R1 NK"
       ],
       "name": "ATK (BITMOUSE, PAW3395SE)",
       "no_key_combos": false,
@@ -6667,6 +6686,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -6994,7 +7014,13 @@
       "models": [
         "ATK A9 3.0 NK",
         "ATK X1 SE NK",
-        "ATK X1 V3 SE NK"
+        "ATK X1 V3 SE NK",
+        "VXE V3 PRO Max",
+        "VXE R1 SE+",
+        "VXE V3 PRO NK",
+        "VXE R1 NK",
+        "VXE V3 Pro NK",
+        "VXE V3 Pro Silent NK"
       ],
       "name": "ATK (BITMOUSE, CORE26K)",
       "no_key_combos": false,
@@ -7011,6 +7037,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -7338,7 +7365,8 @@
       "max_stages": 8,
       "models": [
         "ATK A9 Plus NK",
-        "ATK A9 Pro Max 2.0 NK"
+        "ATK A9 Pro Max 2.0 NK",
+        "VXE V3 Plus"
       ],
       "name": "ATK (BITMOUSE, PAW3395 Ultra)",
       "no_key_combos": false,
@@ -7355,6 +7383,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -7704,6 +7733,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -8097,7 +8127,8 @@
         "ATK A9 Plus 3.0 NK",
         "ATK A9 Pro Max 3.0 NK",
         "ATK A9 Air",
-        "ATK F1 V3 ULTIMATE"
+        "ATK F1 V3 ULTIMATE",
+        "VXE R1 PRO MAX 2.0 NK"
       ],
       "name": "ATK (BITMOUSE, PAW3950 Ultra)",
       "no_key_combos": false,
@@ -8114,6 +8145,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -8521,6 +8553,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -8561,6 +8594,2210 @@
         "motion_sync": 0,
         "ripple": 0,
         "sleep": 30
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 42000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 30000,
+          "min": 50,
+          "step": 50
+        },
+        {
+          "max": 42000,
+          "min": 30100,
+          "step": 100
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              3,
+              "0.7 mm"
+            ],
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              1,
+              "10 detik"
+            ],
+            [
+              3,
+              "30 detik"
+            ],
+            [
+              6,
+              "1 menit"
+            ],
+            [
+              12,
+              "2 menit"
+            ],
+            [
+              30,
+              "5 menit"
+            ],
+            [
+              60,
+              "10 menit"
+            ],
+            [
+              180,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "teevolution",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 4,
+      "models": [
+        "Teevolution Terra Pro"
+      ],
+      "name": "Teevolution",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        0,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 4,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 3,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 26000,
+          "min": 50,
+          "step": 50
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              1,
+              "10 detik"
+            ],
+            [
+              3,
+              "30 detik"
+            ],
+            [
+              6,
+              "1 menit"
+            ],
+            [
+              30,
+              "5 menit"
+            ],
+            [
+              60,
+              "10 menit"
+            ],
+            [
+              180,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "lamzu-atlantis",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "Lamzu Atlantis OG V2",
+        "Lamzu Atlantis Mini",
+        "Lamzu Thorn",
+        "Lamzu Maya",
+        "Lamzu Paro"
+      ],
+      "name": "Lamzu Atlantis",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 30000,
+          "min": 50,
+          "step": 50
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              1,
+              "10 detik"
+            ],
+            [
+              3,
+              "30 detik"
+            ],
+            [
+              6,
+              "1 menit"
+            ],
+            [
+              30,
+              "5 menit"
+            ],
+            [
+              60,
+              "10 menit"
+            ],
+            [
+              180,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "scyrox",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Scyrox V8",
+        "Scyrox V8S",
+        "Scyrox V6"
+      ],
+      "name": "Scyrox",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 26000,
+          "min": 50,
+          "step": 50
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "zaopin",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "Zaopin Z1 PRO",
+        "Zaopin Z2",
+        "Zaopin Z2 mini",
+        "Zaopin Z1 PRO MAX",
+        "Zaopin Z2 MAX",
+        "Zaopin Z2 mini MAX"
+      ],
+      "name": "Zaopin",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "ripple": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 26000,
+          "min": 50,
+          "step": 50
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              1,
+              "10 detik"
+            ],
+            [
+              3,
+              "30 detik"
+            ],
+            [
+              6,
+              "1 menit"
+            ],
+            [
+              12,
+              "2 menit"
+            ],
+            [
+              18,
+              "3 menit"
+            ],
+            [
+              30,
+              "5 menit"
+            ],
+            [
+              60,
+              "10 menit"
+            ],
+            [
+              90,
+              "15 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "gravastar",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "GravaStar Mercury (Compx)"
+      ],
+      "name": "GravaStar",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 26000,
+          "min": 50,
+          "step": 50
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              1,
+              "10 detik"
+            ],
+            [
+              3,
+              "30 detik"
+            ],
+            [
+              6,
+              "1 menit"
+            ],
+            [
+              12,
+              "2 menit"
+            ],
+            [
+              30,
+              "5 menit"
+            ],
+            [
+              60,
+              "10 menit"
+            ],
+            [
+              180,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "pulsar-compx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "Pulsar Xlite",
+        "Pulsar X2",
+        "Pulsar X2A",
+        "Pulsar X2V2",
+        "Pulsar X2H",
+        "Pulsar X2 CrazyLight"
+      ],
+      "name": "Pulsar",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 30,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [
+        {
+          "max": 26000,
+          "min": 50,
+          "step": 50
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              3,
+              "0.7 mm"
+            ],
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              1,
+              "10 detik"
+            ],
+            [
+              3,
+              "30 detik"
+            ],
+            [
+              6,
+              "1 menit"
+            ],
+            [
+              12,
+              "2 menit"
+            ],
+            [
+              30,
+              "5 menit"
+            ],
+            [
+              60,
+              "10 menit"
+            ],
+            [
+              180,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "vgn-f2",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "VGN Dragonfly F2 Master+"
+      ],
+      "name": "VGN Dragonfly",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 3,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 30,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              30,
+              "30 detik"
+            ],
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "pwnage",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "Pwnage StormBreaker V2",
+        "Pwnage StormBreaker Max CF",
+        "Pwnage Trinity CF"
+      ],
+      "name": "Pwnage",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 30
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              135,
+              "0.7 mm"
+            ],
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              10,
+              "10 detik"
+            ],
+            [
+              30,
+              "30 detik"
+            ],
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              1800,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "lamzu",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "Lamzu Maya",
+        "Lamzu Maya X",
+        "Lamzu Thorn",
+        "Lamzu Atlantis",
+        "Lamzu Inca",
+        "Lamzu Tachi",
+        "CRDRAKO KO-ONE",
+        "Attack Shark R5 Ultra / R6 / R8",
+        "Vancer Akitsu",
+        "Unius Black Lotus",
+        "RAWM Leviathan V4 GT"
+      ],
+      "name": "Lamzu",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 135,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 10
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 12800,
+      "dpi_min": 200,
+      "dpi_ranges": [
+        {
+          "max": 2000,
+          "min": 200,
+          "step": 200
+        },
+        {
+          "max": 11200,
+          "min": 2400,
+          "step": 800
+        },
+        {
+          "max": 12800,
+          "min": 12800,
+          "step": 800
+        }
+      ],
+      "dpi_readonly": true,
+      "dpi_step": 200,
+      "extras": [],
+      "id": "instant",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "Sades Kaze",
+        "EvoFox Phantom Air",
+        "Instant A825"
+      ],
+      "name": "Instant A825",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": true,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        11200,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {},
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              7,
+              "Rendah"
+            ],
+            [
+              10,
+              "Sedang"
+            ],
+            [
+              20,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "pulsar-xs1",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 1,
+      "models": [
+        "Pulsar X2A v3",
+        "Pulsar X3 M",
+        "Pulsar 8K Dongle",
+        "Pulsar CrazyLight 8K Dongle"
+      ],
+      "name": "Pulsar",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 1,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 1,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 7,
+        "motion_sync": 0,
+        "ripple": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 32000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "Rendah"
+            ],
+            [
+              2,
+              "Sedang"
+            ],
+            [
+              3,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              10,
+              "10 detik"
+            ],
+            [
+              30,
+              "30 detik"
+            ],
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              1800,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "pulsar-pro",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "Pulsar Pro (wireless adapter)",
+        "Pulsar ZYWOO The Chosen X"
+      ],
+      "name": "Pulsar",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 10
       },
       "rate_idx": 4,
       "scroll_reversed": false
@@ -8633,6 +10870,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -8718,6 +10956,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -8802,6 +11041,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -9509,6 +11749,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -10125,6 +12366,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -10813,6 +13055,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -11495,6 +13738,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -12176,6 +14420,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -12623,6 +14868,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -13215,6 +15461,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -13846,6 +16093,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -14536,6 +16784,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -15203,6 +17452,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -15653,6 +17903,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -15980,6 +18231,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -16510,6 +18762,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -16909,6 +19162,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -17550,6 +19804,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -18174,6 +20429,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -18219,6 +20475,1103 @@
         "sleep": 30,
         "sleep_bt": 30
       },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 10,
+      "debounce_opts": [],
+      "dpi_max": 42000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "gearhub",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "AJAZZ AJ159 Apex",
+        "AJAZZ AJ179 PRO",
+        "Lingbao M5 Pro",
+        "Attack Shark R2",
+        "Attack Shark R3",
+        "Attack Shark X3 Pro",
+        "XINMENG M3"
+      ],
+      "name": "GearHub",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 0,
+        "ripple": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 30,
+      "debounce_opts": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30
+      ],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "angry-miao-am30",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "Angry Miao Infinity .100 (AM30)"
+      ],
+      "name": "Angry Miao Infinity .100",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 5,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 0,
+        "motion_sync": 0,
+        "ripple": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 42000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-aj200p",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "AJAZZ AJ200 / AJ200P NL AI"
+      ],
+      "name": "AJAZZ AJ200P",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 0,
+        "motion_sync": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 40000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              3,
+              "0,7 mm"
+            ],
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "keychron",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Keychron M1–M8, G1–G10, LM7 (Keychron Launcher)"
+      ],
+      "name": "Keychron",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 3,
+        "motion_sync": 0,
+        "ripple": 0
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        }
+      ],
+      "id": "keychron-4k",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Keychron M2/M3/M4/M6 4K"
+      ],
+      "name": "Keychron 4K",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": true,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": true,
+      "stages_editable": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "ripple": 0
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 4000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "keychron-nape",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Keychron Nape Pro"
+      ],
+      "name": "Keychron Nape Pro",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        4000,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {},
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 30,
+      "debounce_opts": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30
+      ],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": true,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "angry-miao-am35",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "Angry Miao Infinity .97 (hanya baca)"
+      ],
+      "name": "Angry Miao Infinity .97",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000,
+        8000
+      ],
+      "read_only": true,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 5,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {},
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 24000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "ajazz-nj",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ NJ07, NJ08 (MC, MC PRO)"
+      ],
+      "name": "AJAZZ NJ07 / NJ08",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {},
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 32,
+      "debounce_opts": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        24,
+        32
+      ],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": true,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "rapoo-vt9",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 7,
+      "models": [
+        "Rapoo VT9 Pro (hanya baca)"
+      ],
+      "name": "Rapoo VT9 Pro",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000,
+        8000
+      ],
+      "read_only": true,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        0
+      ],
+      "dpi_count": 7,
+      "extras": {},
       "rate_idx": 4,
       "scroll_reversed": false
     }
@@ -18733,6 +22086,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -18832,6 +22186,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -19398,6 +22753,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -20263,6 +23619,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -20920,6 +24277,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -20963,6 +24321,1734 @@
         "smart_reel": 0,
         "wheel_accel": 0,
         "wheel_mode": 0
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "razer-om-wired",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Naga",
+        "Razer Naga Epic",
+        "Razer Naga 2012",
+        "Razer Naga 2014",
+        "Razer Naga Hex",
+        "Razer Naga Hex V2",
+        "Razer Naga Chroma",
+        "Razer Naga Trinity",
+        "Razer Naga X",
+        "Razer Naga Left Handed 2020",
+        "Razer DeathAdder 2000",
+        "Razer DeathAdder 2013",
+        "Razer DeathAdder 1800",
+        "Razer DeathAdder 3500",
+        "Razer DeathAdder Chroma",
+        "Razer DeathAdder Elite",
+        "Razer DeathAdder Essential",
+        "Razer DeathAdder V2",
+        "Razer DeathAdder V2 Mini",
+        "Razer DeathAdder V2 Lite",
+        "Razer DeathAdder V3",
+        "Razer Viper",
+        "Razer Viper 8K",
+        "Razer Cobra",
+        "Razer Basilisk",
+        "Razer Basilisk Essential",
+        "Razer Basilisk V2",
+        "Razer Abyssus",
+        "Razer Abyssus V2",
+        "Razer Abyssus 1800",
+        "Razer Abyssus 2000",
+        "Razer Abyssus Essential",
+        "Razer Mamba Elite",
+        "Razer Lancehead TE",
+        "Razer Lancehead",
+        "Razer Orochi Chroma",
+        "Razer Naga Epic Chroma",
+        "Razer Abyssus Elite D.Va",
+        "Razer Imperator",
+        "Razer Ouroboros",
+        "Razer Taipan",
+        "Razer Mamba",
+        "Razer Mamba 2012",
+        "Razer Mamba TE"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {},
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 50000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              240,
+              "4 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              360,
+              "6 menit"
+            ],
+            [
+              420,
+              "7 menit"
+            ],
+            [
+              480,
+              "8 menit"
+            ],
+            [
+              540,
+              "9 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              660,
+              "11 menit"
+            ],
+            [
+              720,
+              "12 menit"
+            ],
+            [
+              780,
+              "13 menit"
+            ],
+            [
+              840,
+              "14 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        },
+        {
+          "key": "low_power",
+          "label": "Hemat daya saat baterai di bawah",
+          "options": [
+            [
+              5,
+              "5%"
+            ],
+            [
+              10,
+              "10%"
+            ],
+            [
+              15,
+              "15%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              35,
+              "35%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              45,
+              "45%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              55,
+              "55%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              65,
+              "65%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              85,
+              "85%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              95,
+              "95%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-om",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Viper Ultimate",
+        "Razer Viper V3 Pro SE",
+        "Razer Viper Mini SE",
+        "Razer DeathAdder V2 Pro",
+        "Razer DeathAdder V3 Pro",
+        "Razer DeathAdder V3 HyperSpeed",
+        "Razer DeathAdder V2 X HyperSpeed",
+        "Razer Basilisk Ultimate",
+        "Razer Basilisk X HyperSpeed",
+        "Razer Basilisk V3 X HyperSpeed",
+        "Razer Basilisk Mobile",
+        "Razer Naga Pro",
+        "Razer Naga V2 Pro",
+        "Razer Naga V2 HyperSpeed",
+        "Razer Naga V3 Pro",
+        "Razer Cobra Pro",
+        "Razer Cobra HyperSpeed",
+        "Razer Orochi V2",
+        "Razer Pro Click",
+        "Razer Pro Click Mini",
+        "Razer Pro Click V2",
+        "Razer Atheris",
+        "Razer Lancehead",
+        "Razer Mamba",
+        "Razer Orochi 2013",
+        "Razer Mouse Dock Pro",
+        "Razer Orochi V2 2026",
+        "Razer Pro Click V2 Vertical",
+        "Razer Mamba 2012",
+        "Razer Naga Epic Chroma Dock"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "low_power": 5,
+        "sleep": 60
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "Rendah"
+            ],
+            [
+              2,
+              "Sedang"
+            ],
+            [
+              3,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              240,
+              "4 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              360,
+              "6 menit"
+            ],
+            [
+              420,
+              "7 menit"
+            ],
+            [
+              480,
+              "8 menit"
+            ],
+            [
+              540,
+              "9 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              660,
+              "11 menit"
+            ],
+            [
+              720,
+              "12 menit"
+            ],
+            [
+              780,
+              "13 menit"
+            ],
+            [
+              840,
+              "14 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        },
+        {
+          "key": "low_power",
+          "label": "Hemat daya saat baterai di bawah",
+          "options": [
+            [
+              5,
+              "5%"
+            ],
+            [
+              10,
+              "10%"
+            ],
+            [
+              15,
+              "15%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              35,
+              "35%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              45,
+              "45%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              55,
+              "55%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              65,
+              "65%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              85,
+              "85%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              95,
+              "95%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-viper-v2-pro",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Viper V2 Pro"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "lod": 1,
+        "low_power": 5,
+        "sleep": 60
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "Tombol DPI",
+        "Scroll atas",
+        "Scroll bawah"
+      ],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 35000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "Rendah"
+            ],
+            [
+              2,
+              "Sedang"
+            ],
+            [
+              3,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              240,
+              "4 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              360,
+              "6 menit"
+            ],
+            [
+              420,
+              "7 menit"
+            ],
+            [
+              480,
+              "8 menit"
+            ],
+            [
+              540,
+              "9 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              660,
+              "11 menit"
+            ],
+            [
+              720,
+              "12 menit"
+            ],
+            [
+              780,
+              "13 menit"
+            ],
+            [
+              840,
+              "14 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        },
+        {
+          "key": "low_power",
+          "label": "Hemat daya saat baterai di bawah",
+          "options": [
+            [
+              5,
+              "5%"
+            ],
+            [
+              10,
+              "10%"
+            ],
+            [
+              15,
+              "15%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              35,
+              "35%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              45,
+              "45%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              55,
+              "55%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              65,
+              "65%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              85,
+              "85%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              95,
+              "95%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-viper-v3",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Viper V3 Pro",
+        "Razer Viper V3 HyperSpeed"
+      ],
+      "name": "Razer",
+      "no_key_combos": true,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "lod": 1,
+        "low_power": 5,
+        "sleep": 60
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "Tombol DPI",
+        "Scroll atas",
+        "Scroll bawah"
+      ],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 8500,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "razer-viper-mini",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 1,
+      "models": [
+        "Razer Viper Mini"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 1,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 1,
+      "extras": {},
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 35000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "wheel_mode",
+          "label": "Mode roda scroll",
+          "options": [
+            [
+              0,
+              "Bergerigi"
+            ],
+            [
+              1,
+              "Bebas"
+            ]
+          ]
+        },
+        {
+          "key": "wheel_accel",
+          "label": "Akselerasi scroll",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "smart_reel",
+          "label": "Smart-Reel (roda bebas otomatis)",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              240,
+              "4 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              360,
+              "6 menit"
+            ],
+            [
+              420,
+              "7 menit"
+            ],
+            [
+              480,
+              "8 menit"
+            ],
+            [
+              540,
+              "9 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              660,
+              "11 menit"
+            ],
+            [
+              720,
+              "12 menit"
+            ],
+            [
+              780,
+              "13 menit"
+            ],
+            [
+              840,
+              "14 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        },
+        {
+          "key": "low_power",
+          "label": "Hemat daya saat baterai di bawah",
+          "options": [
+            [
+              5,
+              "5%"
+            ],
+            [
+              10,
+              "10%"
+            ],
+            [
+              15,
+              "15%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              35,
+              "35%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              45,
+              "45%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              55,
+              "55%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              65,
+              "65%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              85,
+              "85%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              95,
+              "95%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-basilisk-pro",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Basilisk V3 Pro",
+        "Razer Basilisk V3 Pro 35K"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "low_power": 5,
+        "sleep": 60,
+        "smart_reel": 0,
+        "wheel_accel": 0,
+        "wheel_mode": 0
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 35000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "wheel_mode",
+          "label": "Mode roda scroll",
+          "options": [
+            [
+              0,
+              "Bergerigi"
+            ],
+            [
+              1,
+              "Bebas"
+            ]
+          ]
+        },
+        {
+          "key": "wheel_accel",
+          "label": "Akselerasi scroll",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "smart_reel",
+          "label": "Smart-Reel (roda bebas otomatis)",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "glow",
+          "label": "Kecerahan lampu",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-basilisk-v3",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Basilisk V3",
+        "Razer Basilisk V3 35K"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "glow": 0,
+        "smart_reel": 0,
+        "wheel_accel": 0,
+        "wheel_mode": 0
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 16000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "glow",
+          "label": "Kecerahan lampu",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-diamondback",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Diamondback Chroma"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "glow": 0
       },
       "rate_idx": 3,
       "scroll_reversed": false
@@ -21199,6 +26285,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -21569,6 +26656,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -22422,6 +27510,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -22560,6 +27649,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -22666,6 +27756,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -22735,6 +27826,7 @@
       "max_stages": 6,
       "models": [
         "Redragon M690 PRO",
+        "Redragon M910-KS",
         "Cosmic Byte Kilonova 3335IC"
       ],
       "name": "SinoWealth (M690 PRO / Kilonova)",
@@ -22750,6 +27842,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -22835,6 +27928,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -22921,6 +28015,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23007,6 +28102,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23091,6 +28187,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23174,6 +28271,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23255,6 +28353,7 @@
         1000,
         2000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23338,6 +28437,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23450,6 +28550,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -23588,6 +28689,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24070,6 +29172,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [
         3,
         4
@@ -24151,6 +29254,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24213,6 +29317,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24274,6 +29379,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24365,6 +29471,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24445,6 +29552,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24538,6 +29646,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24678,6 +29787,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24807,6 +29917,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -24923,6 +30034,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -25009,6 +30121,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -25128,6 +30241,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -25236,6 +30350,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -25343,6 +30458,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -25443,6 +30559,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -25629,6 +30746,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -25755,6 +30873,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -25911,6 +31030,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -26039,6 +31159,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -26169,6 +31290,7 @@
         1000,
         2000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -26269,6 +31391,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -26371,6 +31494,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -26463,6 +31587,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -26625,6 +31750,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -26836,6 +31962,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -27010,6 +32137,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -27170,6 +32298,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -27378,6 +32507,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -27565,6 +32695,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -27725,6 +32856,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -27889,6 +33021,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28006,6 +33139,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28124,6 +33258,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28238,6 +33373,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28270,6 +33406,362 @@
         "lod": 2
       },
       "rate_idx": 1,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 16,
+      "debounce_opts": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16
+      ],
+      "dpi_max": 19000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        }
+      ],
+      "id": "glorious-model-i",
+      "lighting": {
+        "brightness": [
+          1,
+          10
+        ],
+        "effects": [
+          [
+            0,
+            "Mati"
+          ],
+          [
+            1,
+            "Menyala"
+          ],
+          [
+            4,
+            "Bernapas"
+          ],
+          [
+            16,
+            "Glorious"
+          ],
+          [
+            2,
+            "Gelombang"
+          ]
+        ],
+        "speed": [
+          1,
+          10
+        ],
+        "stage_colors": true
+      },
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "Glorious Model I"
+      ],
+      "name": "Glorious Model I",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 3,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "lod": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 16,
+      "debounce_opts": [
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16
+      ],
+      "dpi_max": 12000,
+      "dpi_min": 400,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 100,
+      "extras": [],
+      "id": "glorious-sinowealth",
+      "lighting": {
+        "brightness": [
+          1,
+          4
+        ],
+        "effects": [
+          [
+            0,
+            "Mati"
+          ],
+          [
+            2,
+            "Statis"
+          ],
+          [
+            1,
+            "Pelangi"
+          ],
+          [
+            5,
+            "Breathing warna acak"
+          ],
+          [
+            10,
+            "Bernapas"
+          ],
+          [
+            9,
+            "Gelombang"
+          ]
+        ],
+        "speed": [
+          1,
+          3
+        ],
+        "stage_colors": false
+      },
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "Glorious Model O / O-",
+        "Glorious Model D / D-",
+        "Glorious Model O Eternal"
+      ],
+      "name": "Glorious",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        12000,
+        12000
+      ],
+      "dpi_count": 8,
+      "extras": {},
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 16000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "razer-unknown",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Mouse Razer lain (model belum dikenal)"
+      ],
+      "name": "Razer (model belum dikenal)",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {},
+      "rate_idx": 3,
       "scroll_reversed": false
     }
   },
@@ -28340,6 +33832,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28435,6 +33928,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28535,6 +34029,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28701,6 +34196,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -28842,6 +34338,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -29024,6 +34521,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -29189,6 +34687,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -29222,6 +34721,1536 @@
         "motion_sync": 0,
         "slam_click": 0,
         "sleep": 30
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 50000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              135,
+              "0,7 mm"
+            ],
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Sleep mouse",
+          "options": [
+            [
+              30,
+              "30 detik"
+            ],
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              1800,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "wlmouse-beast-x-v2",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "WLMouse Beast X V2"
+      ],
+      "name": "WLMouse Beast X V2",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 135,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 30
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              3,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        }
+      ],
+      "id": "gwolves-hs",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 8,
+      "models": [
+        "G-Wolves HTX Ultra",
+        "G-Wolves HTS Plus",
+        "G-Wolves HTS Plus Pro",
+        "G-Wolves Lycan",
+        "G-Wolves Fenrir Pro",
+        "G-Wolves HTX Mini",
+        "G-Wolves WARG",
+        "G-Wolves HTX Mini Asym",
+        "G-Wolves Fenrir Asym"
+      ],
+      "name": "G-Wolves",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "lod": 3
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 45000,
+      "dpi_min": 1,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "system_mode",
+          "label": "Mode sistem",
+          "options": [
+            [
+              0,
+              "High Speed"
+            ],
+            [
+              1,
+              "Competitive"
+            ],
+            [
+              2,
+              "Ultra"
+            ]
+          ]
+        },
+        {
+          "key": "hyper_click",
+          "label": "HyperClick",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "slam_click",
+          "label": "Slam-Click",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "optical",
+          "label": "Optical engine",
+          "options": [
+            [
+              0,
+              "Standard"
+            ],
+            [
+              1,
+              "Burst"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "ninjutso",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 4,
+      "models": [
+        "Ninjutso Sora V2",
+        "Ninjutso Sora V3",
+        "Ninjutso TEN / TEN AIR"
+      ],
+      "name": "Ninjutso",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        0,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 4,
+      "extras": {
+        "hyper_click": 0,
+        "lod": 0,
+        "motion_sync": 0,
+        "optical": 0,
+        "slam_click": 0,
+        "sleep": 60,
+        "system_mode": 0
+      },
+      "rate_idx": 1,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "0,7 mm"
+            ],
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "scan_mode",
+          "label": "Mode scan sensor",
+          "options": [
+            [
+              0,
+              "High"
+            ],
+            [
+              1,
+              "Accel"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ],
+            [
+              1800,
+              "30 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "wallhack-m001",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 1,
+      "models": [
+        "WALLHACK M-001"
+      ],
+      "name": "WALLHACK M-001",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 1,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 1,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "scan_mode": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 30,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              0,
+              "Rendah"
+            ],
+            [
+              1,
+              "Sedang"
+            ],
+            [
+              2,
+              "Tinggi"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion Sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "perf_mode",
+          "label": "Mode performa",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Waktu tidur",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        }
+      ],
+      "id": "orbital",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Orbital Ghost / Pathfinder V2",
+        "Orbital Pathfinder V1"
+      ],
+      "name": "Orbital",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": true,
+      "stages_editable": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 0,
+        "motion_sync": 0,
+        "perf_mode": 0,
+        "ripple": 0,
+        "sleep": 60
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 45000,
+      "dpi_min": 10,
+      "dpi_ranges": [
+        {
+          "max": 10000,
+          "min": 10,
+          "step": 10
+        },
+        {
+          "max": 30000,
+          "min": 10100,
+          "step": 100
+        },
+        {
+          "max": 45000,
+          "min": 30200,
+          "step": 200
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 10,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode performa tinggi",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              1,
+              "10 dtk"
+            ],
+            [
+              3,
+              "30 dtk"
+            ],
+            [
+              6,
+              "1 mnt"
+            ],
+            [
+              12,
+              "2 mnt"
+            ],
+            [
+              18,
+              "3 mnt"
+            ],
+            [
+              30,
+              "5 mnt"
+            ],
+            [
+              60,
+              "10 mnt"
+            ],
+            [
+              180,
+              "30 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "redragon-m933",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Redragon M933-ULT"
+      ],
+      "name": "Redragon M933-ULT",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 15,
+      "debounce_opts": [],
+      "dpi_max": 60000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 2,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "0,7 mm"
+            ],
+            [
+              2,
+              "0,9 mm"
+            ],
+            [
+              3,
+              "1,2 mm"
+            ],
+            [
+              4,
+              "1,4 mm"
+            ],
+            [
+              5,
+              "1,6 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode kompetitif",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sensor_mode",
+          "label": "Mode sensor",
+          "options": [
+            [
+              0,
+              "LP"
+            ],
+            [
+              1,
+              "HP"
+            ]
+          ]
+        },
+        {
+          "key": "fps20k",
+          "label": "Pemindaian 20K FPS",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              1,
+              "10 dtk"
+            ],
+            [
+              3,
+              "30 dtk"
+            ],
+            [
+              6,
+              "1 mnt"
+            ],
+            [
+              30,
+              "5 mnt"
+            ],
+            [
+              60,
+              "10 mnt"
+            ],
+            [
+              180,
+              "30 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "light_mode",
+          "label": "Lampu DPI",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Menyala"
+            ],
+            [
+              2,
+              "Bernapas"
+            ]
+          ]
+        },
+        {
+          "key": "light_brightness",
+          "label": "Kecerahan lampu DPI",
+          "options": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ],
+            [
+              7,
+              "7"
+            ],
+            [
+              8,
+              "8"
+            ],
+            [
+              9,
+              "9"
+            ],
+            [
+              10,
+              "10"
+            ]
+          ]
+        },
+        {
+          "key": "light_speed",
+          "label": "Kecepatan lampu DPI",
+          "options": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ]
+          ]
+        },
+        {
+          "key": "rx_led1",
+          "label": "Lampu receiver 1",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Kualitas koneksi"
+            ],
+            [
+              2,
+              "Baterai"
+            ],
+            [
+              3,
+              "Polling rate"
+            ]
+          ]
+        },
+        {
+          "key": "rx_led2",
+          "label": "Lampu receiver 2",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Kualitas koneksi"
+            ],
+            [
+              2,
+              "Baterai"
+            ],
+            [
+              3,
+              "Polling rate"
+            ]
+          ]
+        },
+        {
+          "key": "rx_led3",
+          "label": "Lampu receiver 3",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Kualitas koneksi"
+            ],
+            [
+              2,
+              "Baterai"
+            ],
+            [
+              3,
+              "Polling rate"
+            ]
+          ]
+        }
+      ],
+      "id": "attackshark-v2air",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Attack Shark V2 Air"
+      ],
+      "name": "Attack Shark V2 Air",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "fps20k": 0,
+        "light_brightness": 1,
+        "light_mode": 0,
+        "light_speed": 1,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "rx_led1": 0,
+        "rx_led2": 0,
+        "rx_led3": 0,
+        "sensor_mode": 0,
+        "sleep": 1
       },
       "rate_idx": 4,
       "scroll_reversed": false
@@ -29355,6 +36384,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -29532,6 +36562,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -29621,6 +36652,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": true,
@@ -29704,6 +36736,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -29870,6 +36903,7 @@
         2000,
         4000
       ],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -29904,6 +36938,196 @@
         "ripple": 0
       },
       "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "mchose",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "MCHOSE A7 V2 Pro",
+        "MCHOSE A7 V2 Pro+",
+        "MCHOSE A7 V2 Ultra",
+        "MCHOSE A7 V2 Ultra+",
+        "MCHOSE A7 Ultra",
+        "MCHOSE L7 Pro",
+        "MCHOSE L7 Pro+",
+        "MCHOSE L7 Ultra",
+        "MCHOSE L7 Ultra+"
+      ],
+      "name": "MCHOSE",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {},
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 26000,
+      "dpi_min": 200,
+      "dpi_ranges": [],
+      "dpi_readonly": true,
+      "dpi_step": 50,
+      "extras": [],
+      "id": "mchose-v3",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 6,
+      "models": [
+        "MCHOSE A5 V3 Pro",
+        "MCHOSE A5 V3 Ultra+",
+        "MCHOSE K7 V2 Pro+",
+        "MCHOSE K7 V2 Ultra+",
+        "MCHOSE A7 V3",
+        "MCHOSE A7 V3 Pro",
+        "MCHOSE A7 V3 Pro+",
+        "MCHOSE A7 V3 Ultra+",
+        "MCHOSE K5 Pro",
+        "MCHOSE K5 Ultra",
+        "MCHOSE R7 Ultra",
+        "MCHOSE V7",
+        "MCHOSE G3 V3"
+      ],
+      "name": "MCHOSE",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": true,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {},
+      "rate_idx": 3,
       "scroll_reversed": false
     }
   },
@@ -29953,6 +37177,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30017,6 +37242,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30080,6 +37306,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30141,6 +37368,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30204,6 +37432,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30265,6 +37494,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30326,6 +37556,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30388,6 +37619,7 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -30449,6 +37681,212 @@
       "profiles": 0,
       "profiles_buttons_only": false,
       "rates_hz": [],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": false,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": null
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 0,
+      "dpi_min": 0,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [],
+      "id": "glorious-classic",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 0,
+      "models": [
+        "Glorious Model O Wireless",
+        "Glorious Model D Wireless",
+        "Glorious Model O- Wireless",
+        "Glorious Model D- Wireless",
+        "Glorious Model O 2 PRO",
+        "Glorious Series 2 PRO",
+        "Glorious Model O Pro",
+        "Glorious Series One Pro",
+        "Glorious Model D 2 PRO",
+        "Glorious Model O V2",
+        "Glorious Model I 2",
+        "Glorious Model O 2 Mini",
+        "Glorious Model O3 Wireless"
+      ],
+      "name": "Glorious",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": false,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": null
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 0,
+      "dpi_min": 0,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [],
+      "id": "glorious-core2",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 0,
+      "models": [
+        "Glorious Model O 2 PRO 4K/8K",
+        "Glorious Model D 2 PRO 4K/8K"
+      ],
+      "name": "Glorious",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": false,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": null
+  },
+  {
+    "caps": {
+      "battery": false,
+      "button_actions": [],
+      "button_labels": [],
+      "buttons": false,
+      "buttons_on_pc": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 0,
+      "dpi_min": 0,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [],
+      "id": "glorious-o2",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 0,
+      "models": [
+        "Glorious Model O 2 Wireless",
+        "Glorious Model D 2",
+        "Glorious Model D 2 Wireless",
+        "Glorious Model O 2 Mini",
+        "Glorious Model O 2 Mini Wireless",
+        "Glorious Model D- 2",
+        "Glorious Model I 2 Wireless"
+      ],
+      "name": "Glorious",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [],
+      "read_only": false,
       "remappable": [],
       "reset": false,
       "save_permanent": false,
@@ -31167,6 +38605,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -31916,6 +39355,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -32675,6 +40115,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -33418,6 +40859,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -34156,6 +41598,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -34894,6 +42337,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -35579,6 +43023,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -36356,6 +43801,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -37121,6 +44567,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -37738,6 +45185,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,
@@ -38400,6 +45848,7 @@
         500,
         1000
       ],
+      "read_only": false,
       "remappable": [
         1,
         2,

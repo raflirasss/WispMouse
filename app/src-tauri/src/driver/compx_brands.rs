@@ -152,6 +152,9 @@ pub enum Sensor {
     Core26k,
     /// PAW3950 Ultra: 10..42000; 10 steps up to 10000, 50 up to 30000 (flags 0x22), 100 above (flags 0x33).
     P3950Ultra,
+    /// PAW3955 Master: 8 rows of 6 bytes at 0x1B00 (`[x lo, x hi, y lo, y hi, flags, check]`, value - 1), 50..39990 in steps of 10.
+    /// ATK HUB 3.2.37 (`paw3955Dpi1..8`, `MousePaw3955DpiGear`, `kr()`) and OpenMouse (atk/index.ts, tested on its A9 Mini +) agree.
+    P3955,
 }
 
 /// One mouse model of the hub's CID/MID table.
@@ -346,7 +349,8 @@ pub static ATK_3950U: Group = atk(&CAPS_ATK_3950U, Sensor::P3950Ultra);
 /// `Driver::family`: ATK's vendor id on the Compx config page. BITMOUSE mice use FF05 (bitmouse.rs), never FF04.
 static ATK_FAMILY: [(u16, u16); 1] = [(0x373B, 0xFF04)];
 
-/// The ATK group that opens an ATK mouse whose CID/MID is in no list (one claim instead of four).
+/// The ATK group that opens an ATK mouse whose CID/MID is in no list. Every group looks at unlisted ids (a listed
+/// model on a new id belongs to its sensor's group); only this one takes an unlisted model.
 fn is_home(g: &Group) -> bool {
     std::ptr::eq(g, &ATK_3395)
 }
@@ -354,6 +358,12 @@ fn is_home(g: &Group) -> bool {
 /// An ATK Compx mouse whose model is in no list: its CID is one of the hub's mouse CIDs, its MID is new.
 fn unknown_atk(id: (u8, u8)) -> bool {
     ATK_MICE.iter().any(|m| m.cid == id.0) && !ATK_MICE.iter().any(|m| (m.cid, m.mid) == id)
+}
+
+/// The unlisted ids that may be spoken to: the vendor id also covers keyboards and headsets, so only a device with a
+/// mouse collection gets a report.
+fn mice_only(ids: Vec<u16>, is_mouse: impl Fn(u16) -> bool) -> Vec<u16> {
+    ids.into_iter().filter(|&p| is_mouse(p)).collect()
 }
 
 /// (CID, MID, name) of ATK models in the hub's list whose sensor this codec does not have (PAW3955 Master, PAW3311,
@@ -424,6 +434,17 @@ fn stand_in(cid: u8, mid: u8, sensor: Sensor) -> &'static Mouse {
 
 /// Debounce every ATK mouse takes (`no_zero_debounce` mice have no 0 ms).
 const DEBOUNCE_NO_ZERO: &[u8] = &[1, 2, 4, 8, 15, 20];
+
+/// The same for a PAW3955 Master model that is in no list, once its DPI rows were read and check out: DPI can be set
+/// (rows at 0x1B00, 50..39990 in steps of 10), everything else stays as in `ATK_BASIC`.
+pub static ATK_3955: Caps = {
+    let mut c = caps("atk-3955", "ATK (PAW3955 Master, model belum dikenal)", &[], (50, 39990, 10), &[], &[], &[], false, false);
+    c.buttons = false;
+    c.macros = false;
+    c.debounce_opts = DEBOUNCE_NO_ZERO;
+    c.onboard = Onboard { dpi_readonly: false, ..super::NO_ONBOARD };
+    c
+};
 
 /// An ATK Compx mouse whose model is in no list (`model_known` false). Its sensor is not known, and the DPI record
 /// is encoded per sensor (a PAW3950 Ultra reads the PAW3395's codes as a fifth of the DPI), so DPI and the
@@ -527,9 +548,14 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
         FLASH_READ => {
             let shortcuts = keys::shortcut_addr(0)..=keys::shortcut_addr(keys::KEY_COUNT);
             let macros = keys::macro_addr(0)..=keys::macro_addr(MACRO_SLOTS);
+            let rows = A_DPI3955..=A_DPI3955 + SLOTS * ROW3955;
             (1..=CHUNK).contains(&len)
                 && zero(6..16)
-                && [0..=IMAGE, shortcuts, macros].iter().any(|r| r.contains(&addr) && r.contains(&(addr + len)))
+                && [0..=IMAGE, shortcuts, macros, rows].iter().any(|r| r.contains(&addr) && r.contains(&(addr + len)))
+        }
+        // one PAW3955 Master DPI row: x = y, 50..39990 in steps of 10, no doubling flags, its own check byte
+        FLASH_WRITE if (A_DPI3955..A_DPI3955 + SLOTS * ROW3955).contains(&addr) => {
+            (addr - A_DPI3955) % ROW3955 == 0 && len == ROW3955 && zero(12..16) && d[4] == 0 && d[5] == check(&d[..5]) && decode_row_3955(&d[..6]).is_some()
         }
         // buttons, shortcuts, macros
         FLASH_WRITE if (keys::KEYS_ADDR..A_DEBOUNCE).contains(&addr) || addr >= keys::shortcut_addr(0) => {
@@ -578,6 +604,7 @@ impl Sensor {
             Sensor::P3395 => (100..=30000).contains(&dpi) && dpi % 50 == 0,
             Sensor::P3950 => (50..=36000).contains(&dpi) && dpi % if dpi > 30000 { 100 } else { 50 } == 0,
             Sensor::Core26k => (50..=26000).contains(&dpi) && dpi % 50 == 0,
+            Sensor::P3955 => (50..=39990).contains(&dpi) && dpi % 10 == 0,
             Sensor::P3950Ultra => {
                 let step = match dpi {
                     0..=10000 => 10,
@@ -596,6 +623,7 @@ impl Sensor {
             Sensor::P3950Ultra => {
                 format!("DPI {dpi} tidak didukung: sampai 10000 kelipatan 10, sampai 30000 kelipatan 50, di atasnya kelipatan 100")
             }
+            Sensor::P3955 => format!("DPI {dpi} tidak didukung: 50–39990 kelipatan 10"),
             Sensor::P3395 | Sensor::Core26k => format!("DPI {dpi} tidak didukung mouse ini"),
         }
     }
@@ -608,6 +636,8 @@ impl Sensor {
             Sensor::P3950Ultra if dpi <= 10000 => (dpi / 10 - 1, 0),
             Sensor::P3950Ultra if dpi <= 30000 => ((dpi - 10050) / 50, 0x22),
             Sensor::P3950Ultra => ((dpi / 2 - 10050) / 50, 0x33),
+            // never used: this sensor has 6-byte rows (`row_3955`)
+            Sensor::P3955 => (0, 0),
         };
         let lo = code as u8;
         let hi = ((code >> 8) & 3) as u8;
@@ -628,10 +658,42 @@ impl Sensor {
             Sensor::Core26k => (code + 1) * if ex & 2 != 0 { 100 } else { 50 } * dbl,
             Sensor::P3950Ultra if ex & 2 != 0 => (code * 50 + 10050) * dbl,
             Sensor::P3950Ultra => (code + 1) * 10 * dbl,
+            Sensor::P3955 => return None,
         };
         let dpi = u16::try_from(dpi).ok()?;
         self.dpi_ok(dpi).then_some(dpi)
     }
+}
+
+/// Where the PAW3955 Master's DPI rows are, and how many bytes one takes.
+const A_DPI3955: usize = 0x1B00;
+const ROW3955: usize = 6;
+/// An image of a PAW3955 Master has its 8 rows appended after the usual `IMAGE` bytes.
+const IMAGE3955: usize = IMAGE + SLOTS * ROW3955;
+
+/// One DPI row (x = y), as the hub's `MousePaw3955DpiGear.create` builds it for a DPI below 40000.
+pub fn row_3955(dpi: u16) -> [u8; ROW3955] {
+    let base = dpi.saturating_sub(1);
+    let (lo, hi) = (base as u8, (base >> 8) as u8);
+    [lo, hi, lo, hi, 0, check(&[lo, hi, lo, hi, 0])]
+}
+
+/// X DPI of a row; None for a bad check, a different Y (an asymmetric stage is left as it is) or a DPI out of range.
+pub fn decode_row_3955(r: &[u8]) -> Option<u16> {
+    if r.len() < ROW3955 || r[5] != check(&r[..5]) {
+        return None;
+    }
+    let axis = |lo: u8, hi: u8, doubled: bool| (u32::from(lo) | u32::from(hi) << 8) + 1 << u32::from(doubled);
+    let (x, y) = (axis(r[0], r[1], r[4] & 1 != 0), axis(r[2], r[3], r[4] & 0x10 != 0));
+    let x = u16::try_from(x).ok()?;
+    (x as u32 == y && Sensor::P3955.dpi_ok(x)).then_some(x)
+}
+
+/// The PAW3955 Master models of the hub's list (CID, MID).
+const P3955_MICE: &[(u8, u8)] = &[(1, 30), (1, 31), (1, 39), (1, 40), (1, 42), (1, 45), (1, 46), (1, 47), (1, 48), (1, 49), (1, 50), (1, 51), (1, 52), (1, 53), (1, 54), (1, 55), (1, 58), (1, 59), (1, 60), (1, 61), (1, 62), (1, 63), (1, 64), (1, 67), (1, 71), (1, 75), (1, 76), (1, 80), (1, 90), (1, 91), (2, 129), (2, 134), (2, 135)];
+
+fn sensor_of_unlisted(cid: u8, mid: u8) -> Option<Sensor> {
+    P3955_MICE.contains(&(cid, mid)).then_some(Sensor::P3955)
 }
 
 impl Group {
@@ -647,14 +709,24 @@ impl Group {
     /// selected and nothing is written for them. A polling, stage or DPI record that cannot be shown is `KEEP` (0):
     /// nothing selected, and kept as read unless a value is picked. An unreadable debounce is `DEB_KEEP` (255; 0 ms is a
     /// real value), only written when a value is picked.
+    #[cfg(test)]
     pub fn parse(&self, img: &[u8]) -> Settings {
-        let s = self.sensor;
+        self.parse_for(img, self.sensor)
+    }
+
+    /// `parse` for the sensor of the open mouse (an unlisted model can have another one than its group).
+    pub fn parse_for(&self, img: &[u8], s: Sensor) -> Settings {
         let dpi_count = pair(img, A_COUNT).filter(|c| (1..=SLOTS as u8).contains(c)).unwrap_or(SLOTS as u8);
         let mut dpi = [0u16; SLOTS];
         for (n, d) in dpi.iter_mut().enumerate() {
-            let a = A_DPI + 4 * n;
             // a record that does not decode is KEEP (0): nothing shown, kept as read unless a DPI is typed
-            *d = s.decode_dpi(&img[a..a + 4]).unwrap_or(KEEP as u16);
+            *d = if s == Sensor::P3955 {
+                let a = IMAGE + ROW3955 * n;
+                img.get(a..a + ROW3955).and_then(decode_row_3955).unwrap_or(KEEP as u16)
+            } else {
+                let a = A_DPI + 4 * n;
+                s.decode_dpi(&img[a..a + 4]).unwrap_or(KEEP as u16)
+            };
         }
         let extras = EXTRAS
             .iter()
@@ -681,15 +753,22 @@ impl Group {
     /// - block 0 (polling + stage) is refused when it has to be written while its polling code is 8000 Hz and the
     ///   request keeps it: that code may never be written back (the whitelist forbids it too).
     pub fn patch(&self, img: &[u8], new: &Settings, mouse: &Mouse) -> Result<Vec<u8>, String> {
-        let cur = self.parse(img);
+        let sensor = mouse.sensor;
+        let cur = self.parse_for(img, sensor);
         let mut out = img.to_vec();
         for n in 0..SLOTS {
             if new.dpi[n] != KEEP as u16 && new.dpi[n] != cur.dpi[n] {
-                if !self.sensor.dpi_ok(new.dpi[n]) {
-                    return Err(self.sensor.dpi_error(new.dpi[n]));
+                if !sensor.dpi_ok(new.dpi[n]) {
+                    return Err(sensor.dpi_error(new.dpi[n]));
+                }
+                if sensor == Sensor::P3955 {
+                    let a = IMAGE + ROW3955 * n;
+                    let row = out.get_mut(a..a + ROW3955).ok_or("DPI mouse ini belum terbaca")?;
+                    row.copy_from_slice(&row_3955(new.dpi[n]));
+                    continue;
                 }
                 let a = A_DPI + 4 * n;
-                out[a..a + 4].copy_from_slice(&self.sensor.encode_dpi(new.dpi[n]));
+                out[a..a + 4].copy_from_slice(&sensor.encode_dpi(new.dpi[n]));
             }
         }
         if new.debounce_ms != cur.debounce_ms && new.debounce_ms != super::compx::DEB_KEEP {
@@ -751,11 +830,21 @@ impl Group {
 
     /// The changed blocks as (address, new bytes), one SetEEPROM each, like the hub.
     pub fn diff(&self, old: &[u8], new: &[u8]) -> Vec<(usize, Vec<u8>)> {
-        BLOCKS
+        let mut out: Vec<(usize, Vec<u8>)> = BLOCKS
             .iter()
             .filter(|&&(a, n)| old[a..a + n] != new[a..a + n])
             .map(|&(a, n)| (a, new[a..a + n].to_vec()))
-            .collect()
+            .collect();
+        // PAW3955 Master: the rows appended to the image live at 0x1B00, one write each
+        if old.len() >= IMAGE3955 && new.len() >= IMAGE3955 {
+            for n in 0..SLOTS {
+                let o = IMAGE + ROW3955 * n;
+                if old[o..o + ROW3955] != new[o..o + ROW3955] {
+                    out.push((A_DPI3955 + ROW3955 * n, new[o..o + ROW3955].to_vec()));
+                }
+            }
+        }
+        out
     }
 
     /// What the identified mouse takes beyond its caps: no 0 ms debounce on `no_zero_debounce` mice, and polling up to
@@ -920,6 +1009,19 @@ fn on_cable(present: &[(u16, u16)], receivers: &[(u16, u16)], seen: &[((u16, u16
 /// `None` = the mouse did not answer (asleep behind its dongle).
 static IDENT: Mutex<Vec<(String, Option<(u8, u8)>, Instant)>> = Mutex::new(Vec::new());
 const IDENT_TTL: Duration = Duration::from_secs(5);
+/// Why the last identify of a path got no CID/MID: what the mouse sent instead (empty = nothing at all).
+static PROBES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// The note for "an id is plugged in, its collection opened, but no CID/MID came back". Silence keeps the sleep hint;
+/// anything else that was received (another frame, a wrong checksum, a send error) is shown, so it is not blamed on sleep.
+pub(crate) fn no_answer_note(probes: &[String]) -> String {
+    let got: Vec<&String> = probes.iter().filter(|p| p.contains("bukan jawaban") || p.contains("checksum beda") || p.contains("kirim gagal")).collect();
+    if got.is_empty() {
+        NO_ANSWER.into()
+    } else {
+        format!("Mouse terdeteksi dan dibuka, tetapi balasan modelnya tidak dikenali Wispmouse ({})", got.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" | "))
+    }
+}
 
 // ---------- buttons and macros ----------
 // Records, shortcut blocks and macro blocks sit where compx_keys.rs has them, and a macro's events are the same bytes.
@@ -1179,7 +1281,11 @@ pub struct CompxBrand {
     mouse: Option<&'static Mouse>,
     /// The open mouse answered with an ATK CID and a MID in no list: `ATK_BASIC` caps, `mouse` is a stand-in.
     unknown: bool,
+    /// The open mouse is a PAW3955 Master whose DPI rows (0x1B00) were read and all check out: its DPI can be set.
+    dpi3955: bool,
     status: u8,
+    /// What came back (or failed) in the last `xfer_with` that got no matching reply: shown when no mouse answers.
+    rx: Vec<String>,
     /// Image read by `fresh_settings` and when: apply_settings compares its own read with it.
     fresh: Option<(Vec<u8>, Instant)>,
     /// A settings re-read after a status event was not answered: State may be stale, try again from then on.
@@ -1231,7 +1337,9 @@ impl CompxBrand {
             present: Vec::new(),
             mouse: None,
             unknown: false,
+            dpi3955: false,
             status: 0,
+            rx: Vec::new(),
             fresh: None,
             resync: None,
             max_hz: 1000,
@@ -1247,10 +1355,12 @@ impl CompxBrand {
     fn scan(&self) -> Vec<(u16, u16)> {
         let ids = hid::present_ids();
         let mut out: Vec<(u16, u16)> = self.group.ids.iter().copied().filter(|id| ids.contains(id)).collect();
-        if is_home(self.group) {
-            for &(vid, page) in &ATK_FAMILY {
-                out.extend(super::unlisted(vid, page).into_iter().map(|p| (vid, p)));
-            }
+        // the ATK groups only (ids/receivers of VID 0x373B live in them)
+        for &(vid, page) in &ATK_FAMILY {
+            let found = mice_only(super::unlisted(vid, page), |p| {
+                super::mouse_like(&hid::collections(vid, p).into_iter().map(|(_, c)| c).collect::<Vec<_>>())
+            });
+            out.extend(found.into_iter().map(|p| (vid, p)));
         }
         out
     }
@@ -1268,6 +1378,7 @@ impl CompxBrand {
         if let Some(sim) = self.sim.as_mut() {
             return sim.answer(f);
         }
+        self.rx.clear();
         let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
         let mut buf = [0u8; 65];
         // drop what is already queued (status bits kept): a late reply to an earlier request must not answer this one
@@ -1285,7 +1396,10 @@ impl CompxBrand {
                 sleep(Duration::from_millis(120));
             }
             sleep(Duration::from_millis(8));
-            dev.write_report(RID, &f[1..])?;
+            if let Err(e) = dev.write_report(RID, &f[1..]) {
+                self.rx.push(format!("kirim gagal: {e}"));
+                return Err(e);
+            }
             let end = Instant::now() + Duration::from_millis(ms);
             while let Some(left) = end.checked_duration_since(Instant::now()) {
                 let n = dev.read_timeout(&mut buf, left.as_millis() as i32)?;
@@ -1300,6 +1414,11 @@ impl CompxBrand {
                 }
                 if is_reply(r, STATUS) {
                     self.status |= r[6];
+                } else if self.rx.len() < 3 {
+                    // something came back that is no answer to this request: kept for the "not recognised" note
+                    let n = r.len().min(10);
+                    let why = if r.get(1) == Some(&f[1]) && r.len() >= LEN { "checksum beda" } else { "bukan jawaban" };
+                    self.rx.push(format!("{why}: {}", r[..n].iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")));
                 }
             }
         }
@@ -1308,11 +1427,17 @@ impl CompxBrand {
 
     /// The mouse answers (the hub asks this for every connection; [6] == 1 = online).
     fn online(&mut self, t: (u32, u64)) -> bool {
-        self.xfer_with(&req_online(), t).is_ok_and(|r| r[6] == 1)
+        // a mouse on its own cable is the device itself: there is no receiver link to ask about
+        !self.dongle || self.xfer_with(&req_online(), t).is_ok_and(|r| r[6] == 1)
+    }
+
+    /// What the last request got back, for a note: nothing, something that is no answer, or a send error.
+    fn rx_note(&self) -> String {
+        if self.rx.is_empty() { "tanpa balasan".into() } else { self.rx.join("; ") }
     }
 
     /// CID/MID of the open mouse, from the cache or asked (after the online check, as the hub does).
-    fn identify(&mut self, path: &str) -> Option<(u8, u8)> {
+    fn identify(&mut self, path: &str, receiver: bool) -> Option<(u8, u8)> {
         let now = Instant::now();
         {
             let mut c = IDENT.lock().unwrap();
@@ -1321,7 +1446,35 @@ impl CompxBrand {
                 return *id;
             }
         }
-        let id = if self.online(QUICK) { self.xfer_with(&req_cidmid(), QUICK).ok().map(|r| (r[6], r[7])) } else { None };
+        // The online query only decides for a receiver that answers it: "no mouse behind me" (reply says 0) stops
+        // here, so a receiver does not hand out a mouse it no longer has. A cable, a receiver id that is in no list or
+        // a reply that is not understood go on to the (read-only) CID/MID query, as OpenMouse does.
+        let mut probe = Vec::new();
+        let mut go = true;
+        if receiver {
+            match self.xfer_with(&req_online(), QUICK) {
+                Ok(r) => {
+                    go = r[6] == 1;
+                    probe.push(format!("online={}", r[6]));
+                }
+                Err(_) => probe.push(format!("online: {}", self.rx_note())),
+            }
+        }
+        let mut id = None;
+        if go {
+            let ask = (2, 600);
+            match self.xfer_with(&req_cidmid(), ask) {
+                Ok(r) => id = Some((r[6], r[7])),
+                Err(_) => probe.push(format!("CID/MID: {}", self.rx_note())),
+            }
+        }
+        {
+            let mut p = PROBES.lock().unwrap();
+            p.retain(|(k, _)| k != path);
+            if id.is_none() {
+                p.push((path.to_string(), probe.join(", ")));
+            }
+        }
         IDENT.lock().unwrap().push((path.to_string(), id, now));
         id
     }
@@ -1350,6 +1503,30 @@ impl CompxBrand {
             let len = CHUNK.min(IMAGE - a);
             let r = self.xfer_with(&req_read(a, len), t)?;
             img[a..a + len].copy_from_slice(&r[6..6 + len]);
+        }
+        // PAW3955 Master: the DPI rows are elsewhere (0x1B00) and are appended. Only when every stage row checks out is
+        // its DPI shown and set (`dpi3955`); a model that shares the CID/MID with another sensor has other bytes there.
+        if self.mouse.is_some_and(|m| m.sensor == Sensor::P3955) {
+            let mut rows = vec![0u8; SLOTS * ROW3955];
+            let mut ok = true;
+            for a in (0..rows.len()).step_by(CHUNK) {
+                let len = CHUNK.min(rows.len() - a);
+                match self.xfer_with(&req_read(A_DPI3955 + a, len), t) {
+                    Ok(r) => rows[a..a + len].copy_from_slice(&r[6..6 + len]),
+                    Err(_) => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            let count = pair(&img, A_COUNT).filter(|c| (1..=SLOTS as u8).contains(c)).unwrap_or(SLOTS as u8) as usize;
+            let valid = ok && rows.chunks(ROW3955).take(count).all(|r| decode_row_3955(r).is_some());
+            self.dpi3955 = valid;
+            if ok {
+                img.extend_from_slice(&rows);
+            }
+        } else {
+            self.dpi3955 = false;
         }
         Ok(img)
     }
@@ -1401,7 +1578,8 @@ impl CompxBrand {
             }
         }
         let light = self.caps().onboard.lighting.is_some().then(|| Group::parse_light(img));
-        Shown { set: self.group.parse(img), light, buttons }
+        let sensor = self.mouse.map_or(self.group.sensor, |m| m.sensor);
+        Shown { set: self.group.parse_for(img, sensor), light, buttons }
     }
 
     /// Reads the image State is about to be set from. Settings status events that came before the read are in it,
@@ -1478,8 +1656,28 @@ impl CompxBrand {
     }
 
     /// Write the blocks that differ between `img` and `want`, read the image back into State and compare.
+    /// After a write that stopped half way: every changed block goes back to `img` (also the ones never reached) and
+    /// the image is read to prove it. The text is appended to the error.
+    fn undo_blocks(&mut self, img: &[u8], want: &[u8]) -> String {
+        let mut failed = None;
+        for block in self.group.diff(want, img) {
+            if let Err(e) = self.write_blocks(vec![block]) {
+                failed = Some(e);
+            }
+        }
+        self.resync = Some(Instant::now());
+        match self.read_for_state(FULL) {
+            Ok(a) if a == img => ", dikembalikan".into(),
+            Ok(_) => format!(", pengembalian gagal: {}", failed.unwrap_or_else(|| "dibaca ulang berbeda".into())),
+            Err(e) => format!(", pengembalian gagal: {e}"),
+        }
+    }
+
     fn write_image(&mut self, cx: &Ctx, img: &[u8], want: &[u8]) -> Result<(), String> {
-        self.write_blocks(self.group.diff(img, want))?;
+        if let Err(e) = self.write_blocks(self.group.diff(img, want)) {
+            let note = self.undo_blocks(img, want);
+            return Err(format!("{e}{note}"));
+        }
         let after = self.read_for_state(FULL).map_err(|e| {
             // blocks were written but State still shows the old values: re-read it before the next apply
             self.resync = Some(Instant::now());
@@ -1492,10 +1690,12 @@ impl CompxBrand {
             s.error = None;
         });
         if ok {
-            Ok(())
-        } else {
-            Err("read-back tidak cocok dengan yang ditulis".into())
+            return Ok(());
         }
+        // not what was written: put the blocks that were written back as they were (the same whitelist applies)
+        let note = if self.group.diff(want, img).is_empty() { String::new() } else { self.undo_blocks(img, want) };
+        self.resync = Some(Instant::now());
+        Err(format!("read-back tidak cocok dengan yang ditulis{note}"))
     }
 
     /// Saves what the mouse holds before Wispmouse changes its light, buttons (`macros` false) or macros (true) for the
@@ -1677,7 +1877,7 @@ impl Driver for CompxBrand {
     /// The group's caps without what the connected mouse does not have.
     fn caps(&self) -> &'static Caps {
         if self.unknown {
-            return &ATK_BASIC;
+            return if self.dpi3955 { &ATK_3955 } else { &ATK_BASIC };
         }
         let lacks = |l: &[(u8, u8)]| self.mouse.is_some_and(|m| l.contains(&(m.cid, m.mid))) as usize;
         &self.group.variants[2 * lacks(NO_LIGHT) + lacks(NO_BOTTOM_BUTTON)]
@@ -1706,7 +1906,7 @@ impl Driver for CompxBrand {
                     Ok(d) => {
                         self.dev = Some(d);
                         self.path = path.clone();
-                        let id = self.identify(&path);
+                        let id = self.identify(&path, g.receivers.contains(&(vid, pid)));
                         answers.push(id);
                         if !g.receivers.contains(&(vid, pid)) {
                             seen.push(((vid, pid), id));
@@ -1719,7 +1919,7 @@ impl Driver for CompxBrand {
                                 let (cid, mid) = id.unwrap_or_default();
                                 // a stand-in: CID/MID for `same_mouse`, no 0 ms debounce; its sensor is never used to
                                 // write (apply_settings keeps the DPI records and extras as the mouse has them)
-                                stand_in(cid, mid, g.sensor)
+                                stand_in(cid, mid, sensor_of_unlisted(cid, mid).unwrap_or(g.sensor))
                             }
                             None => {
                                 self.release();
@@ -1762,7 +1962,8 @@ impl Driver for CompxBrand {
             None => {
                 // an id is plugged in but no mouse connected: say why, unless another ATK group takes the mouse
                 let known = |(c, m): (u8, u8)| ATK_MICE.iter().any(|x| (x.cid, x.mid) == (c, m));
-                if let Some(note) = connect_note(paths, &answers, known) {
+                let probes: Vec<String> = PROBES.lock().unwrap().iter().map(|(_, p)| p.clone()).collect();
+                if let Some(note) = connect_note(paths, &answers, known).map(|n| if n == NO_ANSWER { no_answer_note(&probes) } else { n }) {
                     cx.update(|s| s.error = Some(note));
                 }
                 Connect::Absent
@@ -1775,7 +1976,7 @@ impl Driver for CompxBrand {
     }
 
     fn family(&self) -> &'static [(u16, u16)] {
-        if is_home(self.group) { &ATK_FAMILY } else { &[] }
+        &ATK_FAMILY
     }
 
     fn model_known(&self) -> bool {
@@ -1915,14 +2116,18 @@ impl Driver for CompxBrand {
         let g = self.group;
         let mouse = self.mouse.ok_or("model mouse belum dikenali")?;
         let img = self.fresh_image(cx)?;
-        let cur = g.parse(&img);
+        let cur = g.parse_for(&img, mouse.sensor);
         let mut new = new;
         if self.unknown {
-            // sensor not known: the DPI records and sensor extras stay exactly as the mouse has them
-            new.dpi = cur.dpi;
+            // sensor not known: the sensor extras stay as the mouse has them, and so do the DPI records, unless it is a
+            // PAW3955 Master whose rows were read and check out
+            if !self.dpi3955 {
+                new.dpi = cur.dpi;
+            }
             new.extras.clear();
         }
-        check_settings(g.caps, g.caps.dpi_max, &for_check(&new, g.caps), &cur)?;
+        let caps = self.caps();
+        check_settings(caps, caps.dpi_max, &for_check(&new, caps), &cur)?;
         let hz = (new.rate_idx as usize).checked_sub(1).map_or(0, |i| RATES[i]);
         if hz > self.max_hz && new.rate_idx != cur.rate_idx {
             return Err(format!("polling {hz} Hz tidak didukung receiver atau kabel ini"));
@@ -2578,7 +2783,7 @@ mod tests {
         long[16] = check(&long[..16]);
         assert!(!allowed(&long), "a length that does not fit the frame");
         assert!(allowed(&req_read(0x100, 10)) && allowed(&req_read(keys::macro_addr(12) - 4, 4)));
-        for (a, n) in [(189, 2), (0xF8, 10), (0x1BA, 10), (0x2FA, 10), (keys::macro_addr(12) - 4, 10), (6912, 6)] {
+        for (a, n) in [(189, 2), (0xF8, 10), (0x1BA, 10), (0x2FA, 10), (keys::macro_addr(12) - 4, 10), (6912 + 8 * ROW3955, 6), (6911, 2)] {
             assert!(!allowed(&req_read(a, n)), "{a:X}");
         }
         assert!(allowed(&req_read(180, 10)) && !allowed(&req_read(185, 10)) && !allowed(&req_read(0, 11)));
@@ -2987,6 +3192,24 @@ mod tests {
         assert_eq!(stand_in(2, 250, Sensor::P3395).name, ATK_BASIC.name);
     }
 
+    #[test]
+    fn unlisted_ids_without_a_mouse_collection_are_left_alone() {
+        assert_eq!(mice_only(vec![0x1111, 0x2222, 0x3333], |p| p == 0x2222), [0x2222]);
+    }
+
+    #[test]
+    fn half_written_change_is_rolled_back() {
+        let (mut d, cx) = sim(&ATK_3395, (2, 7), 0);
+        let before = d.sim.as_ref().unwrap().flash[0].clone();
+        let mut new = cx.state().settings.unwrap();
+        (new.rate_idx, new.debounce_ms) = (2, 15);
+        // the first block is written, the second is not answered
+        d.sim.as_mut().unwrap().skip = Some(1);
+        let err = d.apply_settings(&cx, new).unwrap_err();
+        assert!(err.contains("dikembalikan"), "{err}");
+        assert_eq!(d.sim.as_ref().unwrap().flash[0], before);
+    }
+
     /// An ATK mouse with a known CID but a MID in no list: the PAW3395 group alone takes it, with `ATK_BASIC` caps.
     /// Polling, debounce and the stage are written; the DPI records and extras never are; buttons and macros refused.
     #[test]
@@ -2996,7 +3219,8 @@ mod tests {
         assert!(ATK_MICE.iter().all(|m| m.mid != 250 || m.cid != 2));
         let home = CompxBrand::new(&ATK_3395);
         assert_eq!(home.family(), &ATK_FAMILY[..]);
-        assert!([&ATK_3950, &ATK_26K, &ATK_3950U].iter().all(|g| CompxBrand::new(g).family().is_empty()));
+        // a listed model on a new id goes to its sensor's group, so each of them looks too
+        assert!([&ATK_3950, &ATK_26K, &ATK_3950U].iter().all(|g| CompxBrand::new(g).family() == &ATK_FAMILY[..]));
 
         let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
         let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
@@ -3396,6 +3620,116 @@ mod tests {
         // a known ATK mouse of another sensor class: its own group connects it, so no error from this one
         assert_eq!(connect_note(1, &[Some((2, 7))], known), None);
         assert_eq!(connect_note(2, &[None, Some((1, 2))], known), None);
+    }
+
+    /// A cable is asked for its CID/MID straight away; a receiver is asked "online" first, and only a receiver that
+    /// says "no mouse" (0) stops there.
+    #[test]
+    fn identify_asks_online_only_of_a_receiver() {
+        let (mut d, _cx) = sim(&ATK_3395, (2, 7), 0);
+        let cmds = |d: &mut CompxBrand| std::mem::take(&mut d.sim.as_mut().unwrap().log).iter().map(|f| f[1]).collect::<Vec<_>>();
+        assert_eq!(d.identify("cable", false), Some((2, 7)));
+        assert_eq!(cmds(&mut d), [CIDMID]);
+        IDENT.lock().unwrap().clear();
+        assert_eq!(d.identify("dongle", true), Some((2, 7)));
+        assert_eq!(cmds(&mut d), [ONLINE, CIDMID]);
+        assert!(!d.online(QUICK) || !d.dongle, "a cable-open mouse needs no online answer");
+    }
+
+    /// Silence keeps the sleep hint; a reply that is no answer, or a send error, is shown instead of blamed on sleep.
+    #[test]
+    fn no_answer_note_tells_silence_from_a_reply() {
+        assert_eq!(no_answer_note(&[]), NO_ANSWER);
+        assert_eq!(no_answer_note(&["online=0".into(), "CID/MID: tanpa balasan".into()]), NO_ANSWER);
+        let n = no_answer_note(&["CID/MID: bukan jawaban: 09 10 00".into()]);
+        assert!(n.contains("balasan modelnya tidak dikenali") && n.contains("09 10 00") && !n.contains("tidur"), "{n}");
+        let n = no_answer_note(&["CID/MID: checksum beda: 08 10".into()]);
+        assert!(n.contains("checksum beda"), "{n}");
+        assert!(no_answer_note(&["online: kirim gagal: parameter salah".into()]).contains("kirim gagal"));
+    }
+
+    /// PAW3955 Master (ATK A9 Air + and the other "+" models): the DPI rows are at 0x1B00, 6 bytes each. The codec is the
+    /// one of ATK HUB 3.2.37 and OpenMouse; 800 DPI is OpenMouse's worked example.
+    #[test]
+    fn paw3955_row_codec_and_whitelist() {
+        assert_eq!(row_3955(800), [0x1F, 0x03, 0x1F, 0x03, 0x00, 0x11], "OpenMouse atk/protocol.test.ts");
+        for dpi in [50, 400, 800, 3200, 12000, 39990] {
+            assert_eq!(decode_row_3955(&row_3955(dpi)), Some(dpi));
+        }
+        // flags of the hub's doubling mode (x2) read back, an asymmetric row or a bad check is not shown
+        let mut r = [0x4F, 0x4E, 0x4F, 0x4E, 0x11, 0];
+        r[5] = check(&r[..5]);
+        assert_eq!(decode_row_3955(&r), None, "(19791 x 2) is above the range");
+        let mut asym = row_3955(800);
+        asym[2] = 0x3F;
+        asym[5] = check(&asym[..5]);
+        assert_eq!(decode_row_3955(&asym), None);
+        let mut bad = row_3955(800);
+        bad[5] ^= 1;
+        assert_eq!(decode_row_3955(&bad), None);
+        assert!(!Sensor::P3955.dpi_ok(45) && !Sensor::P3955.dpi_ok(805) && !Sensor::P3955.dpi_ok(40000));
+        assert_eq!(P3955_MICE.len(), 33);
+        assert!(P3955_MICE.contains(&(1, 54)));
+        // the whitelist takes one clean row of the 8, and nothing else around it
+        assert!(allowed(&req_write(A_DPI3955, &row_3955(800))));
+        assert!(allowed(&req_write(A_DPI3955 + 7 * ROW3955, &row_3955(39990))));
+        assert!(!allowed(&req_write(A_DPI3955 + 3, &row_3955(800))), "not on a row");
+        assert!(!allowed(&req_write(A_DPI3955 + 8 * ROW3955, &row_3955(800))), "past the 8th row");
+        assert!(!allowed(&req_write(A_DPI3955, &asym)) && !allowed(&req_write(A_DPI3955, &bad)));
+        let mut flags = row_3955(800);
+        flags[4] = 1;
+        flags[5] = check(&flags[..5]);
+        assert!(!allowed(&req_write(A_DPI3955, &flags)), "no doubling mode");
+        assert!(!allowed(&req_write(A_DPI3955, &row_3955(800)[..4])));
+        assert!(allowed(&req_read(A_DPI3955, 6)) && allowed(&req_read(A_DPI3955 + 40, 8)));
+    }
+
+    /// A PAW3955 Master of a model in no list: DPI is read from 0x1B00 and set there, with read-back; the rest stays basic.
+    /// A mouse whose CID/MID is on the list but whose rows do not check out keeps its DPI read-only.
+    #[test]
+    fn paw3955_unlisted_model_sets_dpi() {
+        let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
+        let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
+        let mk = |rows: bool| {
+            let mut img = image(Sensor::P3395);
+            img.resize(A_DPI3955 + SLOTS * ROW3955, 0xFF);
+            if rows {
+                for (n, dpi) in [400, 800, 1600, 3200].into_iter().enumerate() {
+                    img[A_DPI3955 + ROW3955 * n..A_DPI3955 + ROW3955 * (n + 1)].copy_from_slice(&row_3955(dpi));
+                }
+            }
+            let mut d = CompxBrand::new(&ATK_3395);
+            d.mouse = Some(stand_in(1, 54, sensor_of_unlisted(1, 54).unwrap()));
+            d.unknown = true;
+            d.sim = Some(Sim { flash: vec![img; 4], profile: 0, id: (1, 54), connection: 5, log: vec![], skip: None, lost: None });
+            d.read_all(&cx);
+            d.sim.as_mut().unwrap().log.clear();
+            d
+        };
+        let mut d = mk(true);
+        assert_eq!(d.mouse.unwrap().name, "ATK A9 Air +");
+        assert!(std::ptr::eq(d.caps(), &ATK_3955) && !d.model_known() && !ATK_3955.onboard.dpi_readonly);
+        let mut s = cx.state().settings.clone().unwrap();
+        assert_eq!(&s.dpi[..4], &[400, 800, 1600, 3200]);
+        s.dpi[0] = 1000;
+        s.dpi[1] = 45000;
+        assert!(d.apply_settings(&cx, s.clone()).is_err(), "above the sensor's range");
+        assert!(written(&mut d).is_empty(), "nothing written for a refused request");
+        s.dpi[1] = 800;
+        d.apply_settings(&cx, s).unwrap();
+        assert_eq!(written(&mut d), [A_DPI3955]);
+        let after = cx.state().settings.unwrap();
+        assert_eq!(&after.dpi[..4], &[1000, 800, 1600, 3200]);
+        let flash = &d.sim.as_ref().unwrap().flash[0];
+        assert_eq!(flash[A_DPI3955..A_DPI3955 + 6], row_3955(1000));
+
+        // rows that do not check out (another sensor behind this CID/MID): basic caps, DPI untouched
+        let mut d = mk(false);
+        assert!(std::ptr::eq(d.caps(), &ATK_BASIC) && !d.dpi3955);
+        let mut s = cx.state().settings.clone().unwrap();
+        s.dpi[0] = 1000;
+        let _ = d.apply_settings(&cx, s);
+        assert!(written(&mut d).iter().all(|&a| a < A_DPI3955), "no DPI row is written");
     }
 
     /// Cable flag: only a cable id that did not answer as another mouse charges this one.

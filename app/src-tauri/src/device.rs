@@ -137,6 +137,8 @@ pub enum Cmd {
     SetRate(u8, Option<Reply>),
     /// Saved macros, index = slot; slots that must not be replaced (see `Driver::upload_macro`).
     UploadMacro(Vec<Option<Macro>>, Vec<u8>, Reply),
+    /// The driver's read-only report as text (`Driver::diagnose`).
+    Report(mpsc::Sender<Result<String, String>>),
     /// The command, only while the mouse is on the onboard profile it was made for (`Handle::call_on`).
     OnProfile(u8, Box<Cmd>, Reply),
 }
@@ -167,6 +169,11 @@ impl Handle {
         let (tx, rx) = mpsc::channel();
         self.tx.send(make(tx)).map_err(|_| "worker berhenti".to_string())?;
         rx.recv_timeout(limit).map_err(|_| "timeout menunggu device".to_string())?
+    }
+    pub fn report(&self) -> Result<String, String> {
+        let (tx, rx) = mpsc::channel();
+        self.tx.send(Cmd::Report(tx)).map_err(|_| "worker berhenti".to_string())?;
+        rx.recv_timeout(CALL).map_err(|_| "timeout menunggu device".to_string())?
     }
     pub fn send(&self, cmd: Cmd) {
         let _ = self.tx.send(cmd);
@@ -495,6 +502,12 @@ impl Worker {
             Cmd::Refresh(reply) => {
                 self.with(|d, cx| d.read_all(cx));
                 let _ = reply.send(Ok(self.state()));
+            }
+            Cmd::Report(reply) => {
+                let r = self.guard().and_then(|_| {
+                    self.with(|d, cx| d.diagnose(cx)).flatten().ok_or_else(|| "Laporan ini hanya untuk mouse Logitech.".to_string())
+                });
+                let _ = reply.send(r);
             }
             Cmd::SaveToMouse(reply) => {
                 let r = self.guard().and_then(|_| {
@@ -1108,7 +1121,8 @@ mod tests {
         let all = driver::caps_all();
         for id in NEVER_OPENED {
             let claim: Vec<_> = all.iter().filter(|c| c.usb_ids.contains(id)).map(|c| c.id).collect();
-            assert_eq!(claim, ["aero"], "{id:04X?}");
+            let want: &[&str] = if id.1 == 0xFB35 { &["aero", "redragon-m933"] } else { &["aero"] };
+            assert_eq!(claim, want, "{id:04X?}");
             let apps: Vec<&'static Caps> = all.iter().copied().filter(|c| c.official_app.is_some()).collect();
             assert_eq!(plugged_app(&apps, &all, &[*id]), None);
         }
@@ -1121,7 +1135,7 @@ mod tests {
             assert!(!c.usb_ids.iter().any(|id| NEVER_OPENED.contains(id)));
             for id in c.usb_ids {
                 let claim: Vec<_> = all.iter().filter(|o| o.usb_ids.contains(id)).map(|o| o.id).collect();
-                assert!(claim.iter().all(|i| i.starts_with("vortex-ignix-xtreme")), "{id:04X?} {claim:?}");
+                assert!(claim.iter().all(|i| i.starts_with("vortex-ignix-xtreme") || *i == "attackshark-v2air" || *i == "scyrox"), "{id:04X?} {claim:?}");
                 assert!(maybe_present(c, &[*id]));
             }
         }

@@ -339,6 +339,35 @@ impl Device {
         Ok(buf)
     }
 
+    /// Input report `id` asked for over the control pipe (GET_REPORT(Input), HidD_GetInputReport), overlapped like
+    /// `get_feature`. The id is the first byte of the answer. Waits up to 1 s.
+    pub fn get_input(&mut self, id: u8) -> Result<Vec<u8>, String> {
+        const IOCTL_HID_GET_INPUT_REPORT: u32 = 0x000B_01A2;
+        let mut buf = vec![0u8; (self.caps.in_len as usize).max(2)];
+        buf[0] = id;
+        unsafe {
+            let ov = &mut *self.write_ov as *mut OVERLAPPED;
+            windows_sys::Win32::System::Threading::ResetEvent((*ov).hEvent);
+            let mut got = 0u32;
+            let len = buf.len() as u32;
+            let p = buf.as_mut_ptr();
+            if DeviceIoControl(self.handle, IOCTL_HID_GET_INPUT_REPORT, p as _, len, p as _, len, &mut got, ov) == 0 {
+                if GetLastError() != ERROR_IO_PENDING {
+                    return Err(last_error("get input"));
+                }
+                if WaitForSingleObject((*ov).hEvent, 1000) != WAIT_OBJECT_0 {
+                    CancelIo(self.handle);
+                    GetOverlappedResult(self.handle, ov, &mut got, 1); // the kernel must be done with `buf`
+                    return Err("get input: timeout".into());
+                }
+                if GetOverlappedResult(self.handle, ov, &mut got, 0) == 0 {
+                    return Err(last_error("get input"));
+                }
+            }
+        }
+        Ok(buf)
+    }
+
     /// Read one input report into `buf`. Returns Ok(0) when nothing arrived within `ms` milliseconds.
     pub fn read_timeout(&mut self, buf: &mut [u8], ms: i32) -> Result<usize, String> {
         unsafe {

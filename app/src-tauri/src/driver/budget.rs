@@ -477,17 +477,23 @@ impl<P: Proto> Driver for Engine<P> {
         let cur = self.read_into(cx).map_err(|e| format!("baca setting gagal: {e}"))?;
         check_settings(caps, caps.dpi_max, &for_check(&new), &for_check(&cur))?;
         let sent = self.with(|p, l| p.write(l, &cur, &new)).ok_or("device belum dibuka")?;
-        let got = self.read_into(cx).map_err(|e| format!("baca ulang setting gagal: {e}"))?;
-        if sent.is_ok() && matches(caps, &new, &got) {
-            return Ok(());
+        let got = self.read_into(cx);
+        let why = match (sent, &got) {
+            (Ok(()), Ok(g)) if matches(caps, &new, g) => return Ok(()),
+            // refused before anything reached the mouse
+            (Err(e), Ok(g)) if *g == cur => return Err(e),
+            (Err(e), _) => e,
+            (_, Err(e)) => format!("baca ulang setting gagal: {e}"),
+            _ => "mouse tidak menyimpan semua setting (dibaca ulang berbeda)".into(),
+        };
+        // put back what the mouse had, then show what it holds now; unread = it may hold everything that was asked for
+        let holds = got.unwrap_or(new);
+        if holds != cur {
+            let _ = self.with(|p, l| p.write(l, &holds, &cur));
         }
-        // put back what the mouse had, then show what it holds now
-        if got != cur {
-            let _ = self.with(|p, l| p.write(l, &got, &cur));
-            let _ = self.read_into(cx);
-        }
-        sent?;
-        Err("mouse tidak menyimpan semua setting (dibaca ulang berbeda), dikembalikan".into())
+        // an old rate Wispmouse does not write (`KEEP`) cannot be put back
+        let back = self.read_into(cx).is_ok_and(|s| s.rate_idx == cur.rate_idx && matches(caps, &cur, &s));
+        Err(super::after_rollback(why, back))
     }
 }
 
@@ -524,5 +530,90 @@ pub mod testkit {
 
     pub fn ident(model: &str, caps: &'static Caps, known: bool) -> Ident {
         Ident { model: model.into(), caps, known, mode: MODE_CABLE, cable: true }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testkit::*;
+    use super::*;
+
+    /// A mouse with one DPI value: `fail_reads` counts reads that go unanswered after the first write, `stuck` = it
+    /// keeps the wrong value whatever is written.
+    struct Toy {
+        dpi: u16,
+        writes: Vec<u16>,
+        lossy: bool,
+        stuck: bool,
+        fail_reads: usize,
+    }
+    static CAPS: Caps = Caps { settings: true, dpi_min: 50, dpi_max: 1600, dpi_step: 50, max_stages: 1, ..detect_caps("toy", "Toy", &[], false, &[]) };
+    static SPEC: Spec = Spec {
+        brand: "Toy",
+        pages: &[],
+        caps: &CAPS,
+        basic: None,
+        family: &[],
+        allowed: |_| true,
+        shared: false,
+        reply: None,
+        rx_feature: &[],
+        path_ok: any_path,
+    };
+
+    impl Proto for Toy {
+        fn spec(&self) -> &'static Spec {
+            &SPEC
+        }
+        fn identify(&mut self, _: &mut dyn Link, _: u16, _: u16, _: &str, _: bool) -> Option<Ident> {
+            None
+        }
+        fn read(&mut self, _: &mut dyn Link) -> Result<Settings, String> {
+            if !self.writes.is_empty() && self.fail_reads > 0 {
+                self.fail_reads -= 1;
+                return Err("diam".into());
+            }
+            let mut s = crate::protocol::DEFAULT_SETTINGS;
+            (s.dpi_count, s.active_stage, s.dpi[0]) = (1, 1, self.dpi);
+            (s.rate_idx, s.debounce_ms) = (KEEP, 0);
+            Ok(s)
+        }
+        fn write(&mut self, _: &mut dyn Link, cur: &Settings, new: &Settings) -> Result<(), String> {
+            if cur.dpi[0] != new.dpi[0] {
+                self.writes.push(new.dpi[0]);
+                self.dpi = if self.stuck || (self.lossy && self.writes.len() == 1) { 50 } else { new.dpi[0] };
+            }
+            Ok(())
+        }
+    }
+
+    fn apply(lossy: bool, stuck: bool, fail_reads: usize) -> (Result<(), String>, Vec<u16>, u16) {
+        let mut e = Engine::new(Toy { dpi: 800, writes: vec![], lossy, stuck, fail_reads });
+        e.sim = Some(Sim::new(|_| true));
+        e.set_ident(ident("Toy", &CAPS, true));
+        let (cx, _) = ctx();
+        let mut new = e.read_into(&cx).unwrap();
+        new.dpi[0] = 1200;
+        let r = e.apply_settings(&cx, new);
+        (r, e.proto.writes, e.proto.dpi)
+    }
+
+    #[test]
+    fn a_failed_apply_is_put_back_and_says_whether_it_worked() {
+        assert_eq!(apply(false, false, 0), (Ok(()), vec![1200], 1200));
+        // read back differently
+        let (r, w, dpi) = apply(true, false, 0);
+        assert_eq!((w, dpi), (vec![1200, 800], 800));
+        assert!(r.unwrap_err().ends_with(", dikembalikan"));
+        // the read-back fails: the old values are written all the same
+        let (r, w, dpi) = apply(false, false, 1);
+        assert_eq!((w, dpi), (vec![1200, 800], 800));
+        assert!(r.unwrap_err().ends_with("diam, dikembalikan"));
+        // the mouse never takes the old value again, or no longer answers
+        for (stuck, silent) in [(true, 0), (false, 9)] {
+            let (r, w, _) = apply(false, stuck, silent);
+            assert_eq!(w, [1200, 800]);
+            assert!(r.unwrap_err().contains("gagal dikembalikan"));
+        }
     }
 }

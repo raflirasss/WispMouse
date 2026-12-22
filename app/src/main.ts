@@ -323,18 +323,21 @@ function renderBody() {
     $<HTMLButtonElement>("stage-more").disabled = s.dpi_count >= (caps()?.max_stages ?? 6) || !!caps()?.dpi_readonly;
     $("stages").classList.toggle("single", single);
     $("dpi-title").textContent = single ? "DPI" : "Stage DPI";
-    $("dpi-hint").hidden = single;
+    $("dpi-hint").hidden = single || !!caps()?.read_only;
     // caps.dpi_readonly (unknown ATK Compx model): the sensor, so the DPI code, is unknown; the driver never writes DPI
     const dpiLocked = !!caps()?.dpi_readonly;
-    $("dpi-hint").textContent = dpiLocked ? "klik nomor untuk menjadikan aktif · DPI belum bisa diubah untuk model ini (sensornya belum dikenal)" : "klik nomor untuk menjadikan aktif";
-    const lockAttr = dpiLocked ? ` disabled title="DPI belum bisa diubah untuk model ini (sensornya belum dikenal)"` : "";
+    const onb = pcMode() != null; // the reason and the way out are in #onb-note
+    $("onb-note").hidden = !onb;
+    const lockWhy = onb ? "Angka stage ini tersimpan di profil mouse" : "DPI belum bisa diubah untuk model ini (sensornya belum dikenal)";
+    $("dpi-hint").textContent = dpiLocked && !onb ? "klik nomor untuk menjadikan aktif · DPI belum bisa diubah untuk model ini (sensornya belum dikenal)" : "klik nomor untuk menjadikan aktif";
+    const lockAttr = dpiLocked ? ` disabled title="${lockWhy}"` : "";
     $("stages").innerHTML = s.dpi
       .slice(0, s.dpi_count)
       .map((d, i) => {
         const active = !single && s.active_stage === i + 1;
         return `<li class="${active ? "active" : ""}">
           ${single ? "" : `<button class="num" data-stage="${i + 1}" title="Jadikan stage aktif">${String(i + 1).padStart(2, "0")}</button>`}
-          <input type="number" data-dpi="${i}" value="${d > 0 ? d : ""}" placeholder="?" aria-label="DPI stage ${i + 1}" title="${dpiLocked ? "DPI belum bisa diubah untuk model ini (sensornya belum dikenal)" : d > 0 ? "" : "DPI stage ini tidak terbaca; dibiarkan seperti di mouse"}" min="${dpiMin()}" max="${maxDpi()}" step="any" class="${dpiBad(d, i) ? "bad" : ""}"${dpiLocked ? " disabled" : ""} />
+          <input type="number" data-dpi="${i}" value="${d > 0 ? d : ""}" placeholder="?" aria-label="DPI stage ${i + 1}" title="${dpiLocked ? lockWhy : d > 0 ? "" : "DPI stage ini tidak terbaca; dibiarkan seperti di mouse"}" min="${dpiMin()}" max="${maxDpi()}" step="any" class="${dpiBad(d, i) ? "bad" : ""}"${dpiLocked ? " disabled" : ""} />
           <input type="range" class="dpi-range" data-dpi-range="${i}" min="0" max="1000" value="${dpiToPos(clampDpi(d))}" aria-label="DPI stage ${i + 1}"${lockAttr} />
         </li>`;
       })
@@ -378,8 +381,16 @@ function renderBody() {
   const hintEl = document.querySelector<HTMLElement>('[data-hint="profile"]')!; // no id: shown as a tooltip of its title
   if (hintEl.dataset.for !== hint) hintEl.textContent = hintEl.dataset.for = hint;
   $("volatile-note").hidden = !caps()?.settings_volatile;
+  // caps.read_only: the driver refuses every write, so nothing on the Mouse tab may look editable
+  const readOnly = !!caps()?.read_only;
+  $("ro-note").hidden = !readOnly;
+  $("stages").inert = readOnly;
+  document.querySelector<HTMLElement>('.page[data-page="mouse"] .panel.side')!.inert = readOnly;
   $("unk-note").hidden = !dev?.unknown_model;
-  const unkText = caps()?.dpi_readonly
+  $("logi-report-row").hidden = caps()?.id !== "logitech" || !live();
+  const unkText = readOnly
+    ? "Wispmouse mengenali jenisnya, tapi model ini baru bisa dibaca. Kirim info mouse ke kami supaya didukung penuh."
+    : caps()?.dpi_readonly
     ? "Wispmouse mengenali jenisnya, jadi polling, debounce dan stage aktif bisa diatur. DPI, tombol, macro dan lampu belum. Kirim info mouse ke kami supaya didukung penuh."
     : "Wispmouse mengenali jenisnya, jadi pengaturan dasar (DPI, polling, LOD, debounce) bisa dipakai. Tombol, macro dan lampu belum tampil. Kirim info mouse ke kami supaya didukung penuh.";
   if ($("unk-text").dataset.for !== unkText) $("unk-text").textContent = $("unk-text").dataset.for = unkText;
@@ -508,9 +519,9 @@ function renderFooter() {
   perm.disabled = busy || !live() || dirty;
   perm.title = dirty ? "Terapkan dulu perubahannya, lalu simpan permanen" : "Simpan setting yang sekarang ada di mouse supaya tetap ada setelah mouse dimatikan";
   $<HTMLButtonElement>("export").disabled = busy || !dev?.settings;
-  $<HTMLButtonElement>("import").disabled = busy || !live() || !dev?.caps?.settings || !view();
+  $<HTMLButtonElement>("import").disabled = busy || !live() || !dev?.caps?.settings || !!dev.caps.read_only || !view();
   // nothing to apply on a mouse that is only detected
-  $<HTMLInputElement>("auto-apply").disabled = !!dev?.caps && !dev.caps.settings;
+  $<HTMLInputElement>("auto-apply").disabled = !!dev?.caps && (!dev.caps.settings || !!dev.caps.read_only);
   document.body.classList.toggle("dirty", dirty);
   document.body.classList.toggle("busy", busy);
   document.body.classList.toggle("auto-apply", ui.autoApply);
@@ -582,11 +593,16 @@ function fitIssue(p: Stored): string | null {
   const cur = dev?.settings;
   const c = caps();
   if (!cur || !c) return null;
+  if (c.read_only) return "mouse ini hanya bisa dibaca"; // presets and undo: the driver refuses every write
   // 0 (DPI, rate, stage) / 255 (debounce) = "unknown, leave as is": fine on the same model; from another model only
   // when this mouse is unknown in that slot too
   const other = otherMouse(driver);
   // caps.dpi_readonly: the mouse keeps its own DPI and stage count (watch::fit_to_mouse), so only the active stage counts
-  if (c.dpi_readonly) {
+  // a one-DPI Logitech preset that also switches to "Dari PC" keeps its own DPI (to_pc in watch.rs)
+  const toPc = driver === "logitech" && !other && !!c.dpi_readonly && s.dpi_count === 1 && s.dpi[0] !== 0 && s.extras?.profile_mode === 2 && cur.extras?.profile_mode === 1;
+  if (toPc) {
+    if (s.dpi[0] !== cur.dpi[0] && !dpiValid(s.dpi[0])) return `DPI ${s.dpi[0]} tidak didukung mouse ini`;
+  } else if (c.dpi_readonly) {
     if (s.active_stage > cur.dpi_count) return "stage aktifnya tidak ada di mouse ini";
   } else {
     // a multi-stage preset on a single-DPI mouse: its active stage's DPI goes into the one slot
@@ -617,6 +633,20 @@ function fitIssue(p: Stored): string | null {
 type Stored = Pick<Preset, "settings" | "driver" | "rate_hz">;
 /** Polling rate of a stored setup; null = unknown. Never read another model's index in this mouse's list. */
 const storedHz = (p: Stored) => p.rate_hz ?? (otherMouse(p.driver) ? null : rates()[p.settings.rate_idx - 1]) ?? null;
+/** Logitech on its onboard profile: the stages are shown but only "Dari PC" takes a DPI. That option's value, else null. */
+const pcMode = () => {
+  const c = caps();
+  return (c?.dpi_readonly && !c.read_only && c.extras.find((x) => x.key === "profile_mode")?.options.find(([, l]) => l === "Dari PC")?.[0]) || null;
+};
+/** From the DPI card: switch to "Dari PC" at once; with other unapplied edits only add it, the user applies them all. */
+function toPcDpi() {
+  const mode = pcMode();
+  if (mode == null || busy || !live()) return;
+  const others = settingsDirty() || buttonsDirty();
+  edit((d) => (d.settings.extras = { ...d.settings.extras, profile_mode: mode }));
+  if (others) say("Mode profil \"Dari PC\" dipilih. Tekan Terapkan untuk memakainya.", "info");
+  else apply();
+}
 /** The user may set this mouse to so many DPI stages. */
 const takesStages = (n: number) => !!caps()?.stages_editable && n >= 1 && n <= (caps()?.max_stages ?? 0);
 /** Saved on another mouse model (shown as a note; Rust keeps this mouse's extras and buttons). */
@@ -794,6 +824,24 @@ const BRANDS: [RegExp, string][] = [
   [/^hecate/, "HECATE"],
   [/^gwolves/, "G-Wolves"],
   [/^wlmouse/, "WLMouse"],
+  [/^glorious/, "Glorious"],
+  [/^keychron/, "Keychron"],
+  [/^(gearhub|ajazz)/, "AJAZZ / GearHub"],
+  [/^angry-miao/, "Angry Miao"],
+  [/^ninjutso/, "Ninjutso"],
+  [/^wallhack/, "WALLHACK"],
+  [/^orbital/, "Orbital"],
+  [/^attackshark/, "Attack Shark"],
+  [/^mchose/, "MCHOSE"],
+  [/^gravastar/, "GravaStar"],
+  [/^instant/, "Sades / Instant"],
+  [/^lamzu/, "Lamzu"],
+  [/^pulsar/, "Pulsar"],
+  [/^pwnage/, "Pwnage"],
+  [/^scyrox/, "Scyrox"],
+  [/^teevolution/, "Teevolution"],
+  [/^vgn/, "VGN"],
+  [/^zaopin/, "Zaopin"],
 ];
 const brandOf = (driver: string) => BRANDS.find(([re]) => re.test(driver))?.[1] ?? "Lainnya";
 let sdBrand = ""; // "" = all
@@ -1159,9 +1207,10 @@ async function importProfile(file: File) {
   const rateFits = rates().includes(hz) && rateOk(hz);
   const rate_idx = rateFits ? rates().indexOf(hz) + 1 : cs.rate_idx;
   if (!rateFits && rates().length && (hz ? hz !== rates()[cs.rate_idx - 1] : s.rate_idx != null && Number(s.rate_idx) !== cs.rate_idx)) fixed.push("polling");
-  const stage = Number(s.active_stage ?? cs.active_stage);
   // caps.dpi_readonly: DPI is never written on this mouse, so the file's DPI and stage count aren't taken (like watch::fit_to_mouse)
   const dpiRO = !!c?.dpi_readonly;
+  // a file with one DPI says nothing about the stage: its "stage 1" must not move this mouse to stage 1
+  const stage = dpiRO && Number(s.dpi_count) === 1 && cs.dpi_count > 1 ? cs.active_stage : Number(s.active_stage ?? cs.active_stage);
   const count = !dpiRO && takesStages(Number(s.dpi_count)) && Array.isArray(s.dpi) && s.dpi.length >= Number(s.dpi_count) ? Number(s.dpi_count) : cs.dpi_count;
   const stageFits = stage >= 1 && stage <= count;
   if (!stageFits && stage !== cs.active_stage && cs.dpi_count > 1) fixed.push("stage aktif");
@@ -1366,6 +1415,21 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+/** logitech_report (Rust, read-only): takes a few seconds, so the button waits. */
+$("logi-report").addEventListener("click", async () => {
+  const b = $<HTMLButtonElement>("logi-report");
+  b.disabled = true;
+  say("Membaca mouse Logitech…");
+  try {
+    const text = await invoke<string>("logitech_report");
+    await navigator.clipboard.writeText(text).catch(() => { throw "Gagal menyalin. Coba lagi."; });
+    say("Laporan Logitech disalin. Tempel di pesan ke kami (GitHub Issues Wispmouse).", "ok");
+  } catch (err) {
+    say(String(err), "err");
+  }
+  b.disabled = false;
+});
+
 /** Model not known yet: what to paste into a message to us (driver family, names the mouse reports, connection). */
 $("unk-copy").addEventListener("click", async () => {
   const f = dev?.firmware;
@@ -1452,6 +1516,7 @@ document.addEventListener("click", (e) => {
     return void setRules([...prefs!.rules, { exe, preset: prefs!.presets[0].name }]);
   }
   if (t.id === "stage-more" || t.id === "stage-less") return addStage(t.id === "stage-more" ? 1 : -1);
+  if (t.id === "to-pc-dpi") return toPcDpi();
   if (t.dataset.stage) edit((d) => (d.settings.active_stage = Number(t.dataset.stage)));
   else if (t.dataset.rate) edit((d) => (d.settings.rate_idx = Number(t.dataset.rate)));
   else if (t.dataset.scroll) edit((d) => (d.settings.scroll_reversed = t.dataset.scroll === "1"));

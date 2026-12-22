@@ -115,6 +115,8 @@ export interface Caps {
   stages_editable?: boolean;
   /** DPI is shown but never written (unknown ATK Compx model: the sensor, so the DPI code, is unknown) */
   dpi_readonly?: boolean;
+  /** the driver only reads this mouse: every setting is shown locked */
+  read_only?: boolean;
   /** a button only plays the macro in the slot with its own number */
   macro_slot_is_button?: boolean;
   /** the play mode is kept with the macro: every button on that slot plays it the same way */

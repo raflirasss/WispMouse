@@ -1805,8 +1805,8 @@ mod tests {
         use crate::protocol::{MacroKind, DEFAULT_BUTTONS};
         let cx = Ctx { shared: std::sync::Arc::new(std::sync::Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
         let mut d = Atlas3315 { sim: Some(Sim::new()), ..Default::default() };
-        let dir = std::env::temp_dir().join(format!("wisp-atlas-3315-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = super::super::CONFIG_DIR.get().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
         let saved = || std::fs::read_dir(dir.join("mouse-backup")).map_or(0, |d| d.count());
         macro_rules! sim { () => { d.sim.as_mut().unwrap() } }
         macro_rules! sent { () => { std::mem::take(&mut sim!().writes) } }

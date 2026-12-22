@@ -12,3 +12,18 @@ No `family`: nothing proven names a safe usage page for unlisted ids.
 
 Sources (AGPL-3.0 @7f0c253): `src/drivers/gwolves/xvi-hid.ts`, `xvi-new-hid.ts`, `products.ts`, `docs/gwolves-devices.md`.
 Left out: 8000 Hz, XVI:0 report-8 generation (HTX Ultra, HTS Plus Pro magnetic), buttons, firmware.
+
+## XVI 0 generation (HTX Ultra and family) — `driver/gwolves_hs.rs`
+
+Collection usage page 0xFF02, 16-byte output/input report 8: `[cmd, status, addrHi, addrLo, len, data[10], ck]`,
+`(8 + sum of the 16 bytes) & 0xFF == 0x55`. Commands used: 0x01 handshake (model id in byte 10), 0x04 battery,
+0x07 write, 0x08 read, 0x12 firmware. Image: polling 0x00, stage count 0x02, active stage 0x04, lift-off 0x0A
+(3 low, 1 medium, 2 high), DPI stages from 0x0C (4 bytes each). Scalars are `[v, 0x55 - v]`.
+
+USB ids (VID 33E4): 5618 5219 5418 4718 4719 5619 5419 3619 2719 4219 2619 3519, shared receiver 3854.
+Written: a DPI stage value, polling (up to 4000 Hz), lift-off. Left out: stage count/switch, debounce, sleep,
+motion sync and other flags (OpenMouse never writes them), buttons, magnetic triggers and calibration, 8000 Hz.
+Not tested on hardware.
+
+Sources: OpenMouse mouse-protocol (AGPL-3.0) @f9aa90b: src/gwolves/index.ts, src/drivers/gwolves/hid.ts,
+src/drivers/gwolves/products.ts

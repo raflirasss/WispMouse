@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.0.6",
+    "date": "2026-12-22",
+    "added": [
+      {
+        "id": "DPI bisa diatur di mouse ATK bersensor PAW3955 Master, misalnya A9 Air + (belum diverifikasi di mouse asli)",
+        "en": "DPI can be set on ATK mice with the PAW3955 Master sensor, such as the A9 Air + (not yet verified on real mice)"
+      },
+      {
+        "id": "Merek baru (belum diverifikasi di mouse asli): Glorious, Keychron, AJAZZ / GearHub, Angry Miao, Ninjutso, Orbital, WALLHACK, Attack Shark, MCHOSE; MCHOSE V3 dan sebagian model lain baru bisa dibaca atau terdeteksi",
+        "en": "New brands (not yet verified on real mice): Glorious, Keychron, AJAZZ / GearHub, Angry Miao, Ninjutso, Orbital, WALLHACK, Attack Shark, MCHOSE; MCHOSE V3 and some other models are read or detected only"
+      },
+      {
+        "id": "Lebih dari 100 ID mouse Razer sekarang bisa diatur: DPI, polling sampai 4000 Hz, dan pengaturan lain sesuai modelnya (belum diverifikasi di mouse asli)",
+        "en": "More than 100 Razer mouse IDs can now be set up: DPI, polling up to 4000 Hz, and other settings depending on the model (not yet verified on real mice)"
+      },
+      {
+        "id": "Merek baru (belum diverifikasi di mouse asli): Pulsar, Lamzu, Pwnage, Scyrox, Teevolution, VGN, Zaopin, GravaStar; Sades / Instant dan Pulsar Pro lewat adapter wireless baru bisa dibaca",
+        "en": "New brands (not yet verified on real mice): Pulsar, Lamzu, Pwnage, Scyrox, Teevolution, VGN, Zaopin, GravaStar; Sades / Instant and the Pulsar Pro over its wireless adapter are read only"
+      },
+      {
+        "id": "Logitech: stage DPI dari profil onboard tampil dan bisa dipilih. Angkanya belum bisa diubah di sana; untuk mengatur DPI, pilih Mode profil \"Dari PC\" (belum diverifikasi di mouse asli)",
+        "en": "Logitech: the onboard profile's DPI stages are shown and can be selected. Their values can't be changed there yet; to set the DPI, choose Profile mode \"From the PC\" (not yet verified on real mice)"
+      },
+      {
+        "id": "Logitech: status mengisi daya dibaca langsung dari mouse (belum diverifikasi di mouse asli)",
+        "en": "Logitech: the charging state is read from the mouse itself (not yet verified on real mice)"
+      },
+      {
+        "id": "Tombol \"Salin laporan Logitech\" di Pengaturan, muncul saat mouse Logitech tersambung; hanya membaca dari mouse",
+        "en": "\"Copy Logitech report\" button in Settings, shown while a Logitech mouse is connected; it only reads from the mouse"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Mouse yang baru bisa dibaca tampil terkunci, dengan keterangannya",
+        "en": "Mice that can only be read are shown locked, with a note"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Sebagian mouse ATK tidak terdeteksi lewat kabel atau receiver yang belum terdaftar; kalau masih gagal, balasan mouse-nya sekarang ditampilkan",
+        "en": "Some ATK mice were not detected over cable or an unlisted receiver; if it still fails, the mouse's reply is now shown"
+      },
+      {
+        "id": "Teks hitam di halaman terakhir installer",
+        "en": "Black text on the installer's last page"
+      }
+    ]
+  },
+  {
     "version": "1.0.5",
     "date": "2026-12-21",
     "added": [

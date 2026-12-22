@@ -10,3 +10,17 @@ so it is matched by shape (in 64, out 64, no feature) on pages 0xFF00..0xFF03.
 
 Sources (AGPL-3.0 @7f0c253): `src/wlmouse/beast-x-4k.ts`, `src/drivers/wlmouse/beast-x-4k-hid.ts`, `src/drivers/wlmouse/hid.ts`.
 Left out: all other WLMouse models (compx protocol, see hand-over), 8000 Hz.
+
+## Beast X V2 (36a7:a856 receiver, a857 cable) — `driver/wlmouse_v2.rs`
+
+Usage page 0xFF00, 64-byte feature report 0: `[status 0, 0, target 2, len, page, cmd, args..]`. The reply repeats
+page and command, status 0xA1 or 0x02 (0xA2 = not supported); payload starts at byte 6. Reads set bit 7 of the
+command. Profile settings take the active profile (device cmd 0x85) as first argument.
+
+Written: DPI stage values (50..50000, step 1; a different Y is kept), active stage, polling up to 4000 Hz,
+debounce 0..15 ms, lift-off 0.7/1/2 mm (standard mode), motion sync, ripple, angle snapping, sleep.
+Left out: buttons, macros, lighting, LCD (512-byte report), profile switching, stage count, separate X/Y,
+precise lift-off heights, 8000 Hz, reset and pairing. Not tested on hardware.
+
+Sources: OpenMouse mouse-protocol (AGPL-3.0) @f9aa90b: src/wlmouse/beast-x-v2.ts, src/wlmouse/index.ts,
+src/compx/codec.ts, src/drivers/wlmouse/hid.ts

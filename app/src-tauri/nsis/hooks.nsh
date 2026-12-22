@@ -7,3 +7,5 @@
 !define MUI_FINISHPAGE_LINK "github.com/raflirasss/WispMouse"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/raflirasss/WispMouse"
 !define MUI_FINISHPAGE_LINK_COLOR "BEF264"
+; Themed Windows checkboxes ignore the text colour (black on the dark finish page), so MUI draws them classic.
+!define MUI_FORCECLASSICCONTROLS
