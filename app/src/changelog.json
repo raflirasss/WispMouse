@@ -1,5 +1,84 @@
 [
   {
+    "version": "1.0.8",
+    "date": "2026-12-23",
+    "added": [
+      {
+        "id": "Polling 8000 Hz (beta) untuk mouse yang mendukungnya, lewat kabel atau receiver 8K: ATK/VXE, AJAZZ, Attack Shark R2, Razer DeathAdder, Viper dan Basilisk V4 Pro, Endgame Gear, Logitech, Incott, MCHOSE dan lainnya (belum diverifikasi di mouse asli)",
+        "en": "8000 Hz polling (beta) on mice that support it, over the cable or an 8K receiver: ATK/VXE, AJAZZ, Attack Shark R2, Razer DeathAdder, Viper and Basilisk V4 Pro, Endgame Gear, Logitech, Incott, MCHOSE and more (not verified on a real mouse yet)"
+      },
+      {
+        "id": "Penjelasan untuk semua pengaturan sensor (Motion sync, Ripple control, Mode sensor, dan lainnya): arahkan kursor ke namanya",
+        "en": "Explanations for every sensor setting (Motion sync, Ripple control, Sensor mode and more): point at its name"
+      },
+      {
+        "id": "Kalkulator sensitivitas (tab Alat): konversi sensitivitas antar 24 game, kalkulator DPI, eDPI, dan cm/360. DPI-nya ikut mouse yang tersambung",
+        "en": "Sensitivity calculator (Tools tab): convert your sensitivity between 24 games, with a DPI calculator, eDPI and cm/360. The DPI follows the connected mouse"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Polling yang abu-abu sekarang menjelaskan alasannya, misalnya \"Colokkan dongle 8K dulu\" atau tidak bisa lewat kabel",
+        "en": "Greyed-out polling rates now say why, for example \"Connect your 8K dongle first\" or not possible over the cable"
+      },
+      {
+        "id": "Gambar mouse di halaman Tombol dibuat ulang dan bentuknya mengikuti mouse yang tersambung, dengan garis dari nomor ke tombolnya",
+        "en": "The mouse drawing on the Buttons page is redone and follows the shape of the connected mouse, with a line from each number to its button"
+      },
+      {
+        "id": "Hapus set kursor lewat ikon tong sampah merah di tiap set, tanpa harus membukanya dulu",
+        "en": "Delete a cursor set with the red trash icon on each set, without opening it first"
+      },
+      {
+        "id": "Tur singkat dibuat ulang: sekarang mencakup semua fitur yang didukung mouse-mu, dengan tombol kembali",
+        "en": "New quick tour: it now covers every feature your mouse supports, with a back button"
+      },
+      {
+        "id": "Menu dirapikan dari 9 tab jadi 6: Mouse, Tombol, Lampu, Preset, Statistik, dan Alat. Baterai ada di Statistik; Autoclicker, Kursor, dan tes klik ada di Alat; Macro ada di Tombol",
+        "en": "Tidier menu, 6 tabs instead of 9: Mouse, Buttons, Lighting, Presets, Stats and Tools. Battery is under Stats; Autoclicker, Cursors and the click test are under Tools; Macro is under Buttons"
+      },
+      {
+        "id": "Fungsi tombol punya halaman sendiri dengan gambar mouse yang lebih besar",
+        "en": "Button actions have their own page with a larger mouse picture"
+      },
+      {
+        "id": "Impor, Ekspor, dan Reset pindah ke tombol titik tiga di bar bawah",
+        "en": "Import, Export and Reset moved behind the three dots in the bottom bar"
+      },
+      {
+        "id": "Klik baterai, DPI, atau polling di bagian atas untuk membuka halamannya",
+        "en": "Click the battery, DPI or polling at the top to open its page"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Polling di preset, undo, dan aturan per aplikasi disimpan dengan angka Hz yang benar, dan preset lama tetap memakai polling aslinya di mouse yang sama. Sebelumnya beberapa MCHOSE dan mouse dengan receiver Vancer atau Unius bisa menampilkan Hz yang salah",
+        "en": "Presets, undo and per-app rules store the right polling rate, and old presets keep the one they were saved with on the same mouse. Some MCHOSE mice and mice on a Vancer or Unius receiver could show the wrong Hz"
+      },
+      {
+        "id": "Pilihan polling mengikuti kabel atau receiver yang dipakai di AJAZZ AJ200P, Logitech, dan Incott. AJ200P dengan sensor PAW3311 tidak lagi menawarkan 4000 Hz (belum diverifikasi di mouse asli)",
+        "en": "Polling choices follow the cable or receiver in use on AJAZZ AJ200P, Logitech and Incott. An AJ200P with the PAW3311 sensor no longer offers 4000 Hz (not verified on a real mouse yet)"
+      },
+      {
+        "id": "2000 dan 4000 Hz yang tersembunyi di Fantech Helios II Pro dan Scyrox V8 (kabel) sekarang muncul (belum diverifikasi di mouse asli)",
+        "en": "2000 and 4000 Hz were hidden on the Fantech Helios II Pro and Scyrox V8 (cable) and now show up (not verified on a real mouse yet)"
+      },
+      {
+        "id": "Menu pilihan tidak lagi keluar dari tepi kanan jendela atau menutupi tombolnya saat terbuka ke atas",
+        "en": "Menus no longer run past the right edge of the window, or cover their own button when they open upwards"
+      },
+      {
+        "id": "Pilihan kecerahan lampu tidak lagi terpotong di jendela kecil (Razer Basilisk V3 dan Diamondback, SteelSeries Prime, Attack Shark V2 Air)",
+        "en": "Light brightness choices are no longer cut off in a small window (Razer Basilisk V3 and Diamondback, SteelSeries Prime, Attack Shark V2 Air)"
+      },
+      {
+        "id": "Beberapa fungsi tombol Dell MS900 masih berbahasa Indonesia saat bahasa Inggris dipilih",
+        "en": "Some Dell MS900 button actions were still in Indonesian with the app set to English"
+      }
+    ]
+  },
+  {
     "version": "1.0.7",
     "date": "2026-12-22",
     "added": [

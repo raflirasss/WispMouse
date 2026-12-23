@@ -542,7 +542,8 @@ impl Compx {
                     cid?;
                     ("Scyrox V8S".to_string(), kind(Enc::S3955, D_50K, 4000, 15, X_V8S))
                 } else {
-                    let max = if dongle { 4000 } else { 1000 };
+                    // type 3 is a cable that takes more than 1000 Hz (Scyrox's own type table)
+                    let max = if dongle || hs.is_some_and(|h| h.2 == 3) { 4000 } else { 1000 };
                     // V8 and V6 share the ids; the lift-off table and the long debounce only once the mouse is named
                     match hs.map(|h| h.1) {
                         Some(mid) => (format!("Scyrox V8/V6 (MID {mid})"), kind(Enc::Fifty, D_30K, max, 30, X_V8)),

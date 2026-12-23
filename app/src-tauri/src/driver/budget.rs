@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use super::{check_settings, Caps, Connect, Ctx, Driver, Onboard};
+use super::{check_settings, Caps, Connect, Ctx, Driver, Limits, Onboard};
 use crate::hid;
 use crate::protocol::{Battery, Firmware, Settings};
 
@@ -124,6 +124,10 @@ pub trait Proto: Send {
     fn read(&mut self, l: &mut dyn Link) -> Result<Settings, String>;
     /// Writes what differs between `cur` (just read) and `new` (checked against the caps).
     fn write(&mut self, l: &mut dyn Link, cur: &Settings, new: &Settings) -> Result<(), String>;
+    /// What this mouse takes over the link in use, once identified (`State.limits`); the engine refuses other rates.
+    fn limits(&self) -> Option<Limits> {
+        None
+    }
     fn battery(&mut self, _l: &mut dyn Link) -> Option<Battery> {
         None
     }
@@ -318,8 +322,12 @@ impl<P: Proto> Engine<P> {
     fn read_into(&mut self, cx: &Ctx) -> Result<Settings, String> {
         let s = self.with(|p, l| p.read(l)).ok_or("device belum dibuka")??;
         let s2 = s.clone();
+        let limits = self.proto.limits();
         cx.update(|st| {
             st.settings = Some(s2);
+            if limits.is_some() {
+                st.limits = limits;
+            }
             st.responding = true;
         });
         Ok(s)
@@ -476,6 +484,12 @@ impl<P: Proto> Driver for Engine<P> {
         }
         let cur = self.read_into(cx).map_err(|e| format!("baca setting gagal: {e}"))?;
         check_settings(caps, caps.dpi_max, &for_check(&new), &for_check(&cur))?;
+        if new.rate_idx != KEEP && new.rate_idx != cur.rate_idx {
+            let hz = caps.rates_hz.get(new.rate_idx as usize - 1).copied().unwrap_or(0);
+            if self.proto.limits().and_then(|l| l.rates_hz).is_some_and(|r| !r.contains(&hz)) {
+                return Err(format!("polling {hz} Hz tidak didukung receiver atau kabel ini"));
+            }
+        }
         let sent = self.with(|p, l| p.write(l, &cur, &new)).ok_or("device belum dibuka")?;
         let got = self.read_into(cx);
         let why = match (sent, &got) {

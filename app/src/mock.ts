@@ -2,6 +2,7 @@
 // URL options: ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
 import { rebaseSettings } from "./rebase";
 import { initDev, isUnknown } from "./devmode";
+import { DEV_MOUSE, devMouse } from "./devmouse";
 import type { UpdateInfo, AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "./types";
 import allCaps from "./mock-caps.json";
 // one row per driver (model null); variant rows hold one model's own caps, shown with ?model=<name>
@@ -27,7 +28,9 @@ const mouseQ = new URLSearchParams(location.search).get("mouse");
 type CapsRow = { caps: Caps; sample_settings: Settings | null; model?: string | null };
 const wantId = mouseQ === "pro" ? "spirit-pro" : mouseQ;
 // a model without its own row uses its driver's row, under its own name
-const pick = (allCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId && !!modelQ && d.model === modelQ) ?? (mockCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId);
+// ?mouse=dev-mouse: made up, every feature at once (devmouse.ts); not in the supported-mice list
+const devRow = devMouse(allCaps as unknown as CapsRow[]);
+const pick = wantId === DEV_MOUSE ? devRow : (allCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId && !!modelQ && d.model === modelQ) ?? (mockCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId);
 
 let dev: DevState = {
   connected: q !== "off" && q !== "official" && q !== "new",
@@ -309,8 +312,13 @@ let undo: Snap[] = [
 if (tryQ === "rates") {
   const n = dev.settings!;
   const on = (name: string, driver: string, rate_idx: number, rate_hz: number) => ({ name, driver, rate_hz, settings: { ...n, rate_idx }, buttons });
-  prefs = { ...prefs, presets: [on("ATK 2000", "atk-3395", 5, 2000), on("Razer 500", "razer", 2, 500), on("Razer 250", "razer", 0, 250), { ...on("Logi deb 99", "logitech", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 99 } }, { ...on("ATK deb 99", "atk-3395", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 99 } }, { ...on("ATK deb 255", "atk-3395", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 255 } }] };
-  undo = prefs.presets.map((p, i) => ({ t: nowS() - i * 600, driver: p.driver, rate_hz: p.rate_hz, settings: p.settings, buttons }));
+  prefs = { ...prefs, presets: [on("ATK 2000", "atk-3395", 5, 2000), on("Razer 500", "razer", 2, 500), on("Razer 250", "razer", 0, 250), { ...on("Razer 125, moved", "razer", 4, 125), own_rate: true }, { ...on("Razer 500, moved", "razer", 1, 500), own_rate: true }, { ...on("Logi deb 99", "logitech", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 99 } }, { ...on("ATK deb 99", "atk-3395", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 99 } }, { ...on("ATK deb 255", "atk-3395", 4, 1000), settings: { ...n, rate_idx: 4, debounce_ms: 255 } }] };
+  // a model with its own list (MCHOSE 500..4000): 1.0.7 stored the Hz of the brand's list next to the right index
+  if (dev.caps?.id === "mchose") {
+    dev = { ...dev, caps: { ...dev.caps, rates_hz: [500, 1000, 2000, 4000] }, settings: { ...n, rate_idx: 1 }, limits: null };
+    prefs.presets.unshift(on("old 1000", "mchose", 2, 500), { ...on("new 1000", "mchose", 2, 1000), own_rate: true }, { ...on("new 2000, moved", "mchose", 5, 2000), own_rate: true }, on("old 4000", "mchose", 4, 2000));
+  }
+  undo = prefs.presets.map((p, i) => ({ t: nowS() - i * 600, driver: p.driver, rate_hz: p.rate_hz, own_rate: p.own_rate, settings: p.settings, buttons }));
   if (new URLSearchParams(location.search).has("slow")) dev = { ...dev, limits: { rates_hz: [125, 250], dpi_ranges: null, debounce_opts: null } };
 }
 // Spirit Pro: history entries belong to an onboard profile
@@ -599,7 +607,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   delete_presets: () => (prefs = { ...prefs, presets: [], rules: [] }),
   preview_popup: ({ kind }) => (devMode.sample(kind as string), null), // the real one shows a popup on the desktop
   set_notify: ({ which, enabled }) => (prefs = { ...prefs, [which === "full" ? "notify_full" : "notify_low"]: enabled }),
-  save_preset: ({ name }) => (prefs = { ...prefs, presets: [...prefs.presets.filter((p) => p.name !== name), { name, driver: dev.caps?.id, rate_hz: dev.caps?.rates_hz[dev.settings!.rate_idx - 1], settings: dev.settings!, buttons: dev.buttons! }] }),
+  save_preset: ({ name }) => (prefs = { ...prefs, presets: [...prefs.presets.filter((p) => p.name !== name), { name, driver: dev.caps?.id, rate_hz: dev.caps?.rates_hz[dev.settings!.rate_idx - 1], own_rate: true, settings: dev.settings!, buttons: dev.buttons! }] }),
   delete_preset: ({ name }) => (prefs = { ...prefs, presets: prefs.presets.filter((p) => p.name !== name), rules: prefs.rules.filter((r) => r.preset !== name) }),
   apply_preset: async ({ name }) => {
     await wait(400);
@@ -714,7 +722,7 @@ export async function listen<T>(event: string, cb: (e: { payload: T }) => void) 
 const emit = (event: string, payload: unknown) => subs[event]?.forEach((cb) => cb({ payload: structuredClone(payload) }));
 if (modelQ && isUnknown(modelQ)) dev = { ...dev, unknown_model: true, firmware: dev.firmware && { ...dev.firmware, model: "WISPMOUSE" } };
 const devMode = initDev({
-  rows: allCaps as unknown as CapsRow[],
+  rows: [devRow, ...(allCaps as unknown as CapsRow[])],
   current: { id: pick?.caps.id ?? "spirit", model: modelQ },
   get: () => dev,
   set: (d) => ((dev = d), onbRev(), emit("state", dev)),

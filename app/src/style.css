@@ -140,9 +140,10 @@ main { position: relative; min-height: 0; overflow: auto; grid-row: 3; grid-colu
 .page { max-width: var(--col); margin-left: var(--gx); }
 /* the cover sits in the same grid cell as main, over every tab except Settings */
 body > .blocker { grid-row: 3; grid-column: 1; position: relative; inset: auto; z-index: 4; min-height: 0; }
-body[data-tab="settings"] > .blocker, body[data-tab="devices"] > .blocker, body[data-tab="cursor"] > .blocker { display: none; }
+body[data-tab="settings"] > .blocker, body[data-tab="devices"] > .blocker, body[data-tab="cursor"] > .blocker, body[data-tab="sens"] > .blocker { display: none; }
 /* detected-only mouse: stats, software autoclicker and battery work without settings */
 body[data-tab="stats"] > .blocker[data-why="detected"],
+body[data-tab="clicktest"] > .blocker[data-why="detected"],
 body[data-tab="autoclick"] > .blocker[data-why="detected"],
 body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
 .page[hidden] { display: none !important; } /* beats the display: grid of the mouse page */
@@ -190,6 +191,18 @@ body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
 .tabs button:hover { color: var(--text); }
 .tabs button.on { color: var(--text); }
 .tabs button.on::after { transform: scaleX(1); }
+/* second row: the pages of the open group, quieter than the tabs; none when there is only one page to show */
+.nav { min-width: 0; }
+.subtabs { display: flex; gap: 6px; padding: 8px calc(var(--gx) + 24px); border-bottom: 1px solid var(--line); }
+.subtabs[hidden], .subtabs:not(:has(button:not([hidden], .cap-off) ~ button:not([hidden], .cap-off))) { display: none; }
+.subtabs button { height: 28px; padding: 0 13px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--dim); font-size: 13px; white-space: nowrap; cursor: pointer; transition: color 0.2s, background-color 0.2s; }
+.subtabs button[hidden] { display: none; }
+.subtabs button:hover { color: var(--text); }
+.subtabs button.on { border-color: var(--line-2); background: var(--hover); color: var(--text); }
+/* the header numbers open their page */
+.readout[data-go] { cursor: pointer; }
+.readout .lbl { transition: color 0.2s; }
+.readout[data-go]:hover .lbl { color: var(--text); }
 
 .rows { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--line); }
 .rows li {
@@ -223,7 +236,7 @@ body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
 .add select { flex: 1; min-width: 220px; height: 32px; }
 .page[data-page="presets"] button,
 .page[data-page="settings"] button,
-.page[data-page="stats"] button,
+.page[data-page="clicktest"] button,
 .page[data-page="macro"] button,
 .page[data-page="autoclick"] button {
   height: 32px;
@@ -236,7 +249,7 @@ body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
 .page[data-page="presets"] button:hover:not(:disabled),
 .page[data-page="settings"] button:hover:not(:disabled),
 .page[data-page="macro"] button:hover:not(:disabled),
-.page[data-page="stats"] button:hover:not(:disabled) { border-color: var(--faint); }
+.page[data-page="clicktest"] button:hover:not(:disabled) { border-color: var(--faint); }
 .page[data-page="presets"] button:disabled,
 .page[data-page="macro"] button:disabled,
 .page[data-page="settings"] button:disabled { opacity: 0.4; cursor: default; }
@@ -306,7 +319,6 @@ body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
 .page[data-page="macro"] button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .page[data-page="macro"] .ac-actions { margin-top: 10px; }
 .page[data-page="macro"] .ac-actions button { white-space: nowrap; flex: none; }
-.page[data-page="stats"] .panel + .panel { border-top: 1px solid var(--line); }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
 .tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
@@ -512,20 +524,6 @@ body.no-motion .procons summary::before { transition: none; }
 .page[data-page="settings"] .s-danger .dz-btn:hover:not(:disabled) { background: var(--red); color: #1f0d0d; border-color: var(--red); }
 .s-danger li.flash { animation: dz-flash 1.4s ease-out; }
 @keyframes dz-flash { 0%, 40% { background: color-mix(in srgb, var(--red) 16%, transparent); } }
-.bar button.reset-link { color: color-mix(in srgb, var(--red) 70%, var(--text)); }
-.bar button.reset-link:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
-/* on hover "Go to Settings →" slides out next to the label: the button only leads to the Danger zone */
-.bar button.reset-link { display: inline-flex; align-items: center; white-space: nowrap; }
-.bar button.reset-link .go {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 0; overflow: hidden; opacity: 0; margin-left: 0;
-  padding-right: 4px; /* room for the arrow when it moves right, so it is never cut off */
-  font-size: 12px; color: var(--dim); transform: translateX(-6px);
-  transition: max-width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), margin-left 0.28s;
-}
-.bar button.reset-link .go i { font-style: normal; transition: transform 0.28s; }
-.bar button.reset-link:hover .go, .bar button.reset-link:focus-visible .go { max-width: 220px; opacity: 1; margin-left: 8px; transform: none; }
-.bar button.reset-link:hover .go i { transform: translateX(2px); }
-body.no-motion .bar button.reset-link .go, body.no-motion .bar button.reset-link .go i { transition: none; }
 .s-col { grid-area: left; display: flex; flex-direction: column; }
 .s-col.s-right { grid-area: right; border-left: 1px solid var(--line); }
 .s-col .panel + .panel { border-top: 1px solid var(--line); }
@@ -588,20 +586,39 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline
 .scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
 .locked { margin: 8px 0 0; font-size: 12px; color: var(--faint); cursor: help; }
 
-.btnmap { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; }
-#mouse-svg { width: 104px; height: auto; display: block; }
-#mouse-svg .body { fill: var(--m-body); stroke: var(--m-line); stroke-width: 1.2; }
-#mouse-svg .part { fill: var(--m-part); stroke: var(--m-edge); stroke-width: 1; cursor: pointer; transition: fill 0.12s, stroke 0.12s; }
-#mouse-svg .locked-part { cursor: default; fill: var(--m-body); stroke: var(--m-line); stroke-dasharray: 2 2; }
-#buttons .bname { white-space: nowrap; }
-#mouse-svg .part.hl { fill: rgba(var(--accent-rgb), 0.22); stroke: var(--accent); }
-#mouse-svg .seam { stroke: var(--m-line); stroke-width: 1; }
-#mouse-svg .tags circle { fill: var(--panel); stroke: var(--faint); stroke-width: 1; transition: fill 0.12s; }
-#mouse-svg .tags text { font: 700 8.5px var(--mono); fill: var(--dim); text-anchor: middle; pointer-events: none; }
+/* Tombol: a big drawing that stays in view, the list next to it */
+.page.btnmap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; min-height: 100%; }
+.bt-view { position: sticky; top: 0; display: grid; justify-items: center; gap: 18px; padding-top: 34px; }
+.bt-view .hint { margin: 0; text-align: center; }
+.bt-list { min-height: 100%; border-left: 1px solid var(--line); }
+.page.btnmap[inert] { opacity: 0.55; }
+#mouse-svg { width: 100%; height: clamp(200px, calc(100vh - 362px), 430px); display: block; overflow: visible; }
+#mouse-svg .body { fill: url(#ms-shade); filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.28)); }
+#mouse-svg .ms-s1 { stop-color: color-mix(in srgb, var(--m-part) 70%, var(--m-body)); }
+#mouse-svg .ms-s2 { stop-color: color-mix(in srgb, var(--m-body) 88%, #000); }
+#mouse-svg .ms-rim { fill: none; stroke: var(--m-edge); stroke-width: 1.3; pointer-events: none; }
+#mouse-svg .ms-line { fill: none; stroke: var(--m-line); stroke-width: 0.9; stroke-linecap: round; pointer-events: none; }
+#mouse-svg .part { fill: var(--m-part); stroke: var(--m-line); stroke-width: 0.9; cursor: pointer; transition: fill 0.15s, stroke 0.15s; }
+#mouse-svg .locked-part { cursor: default; }
+#mouse-svg .part.hl:not(.locked-part) { fill: color-mix(in srgb, var(--accent) 26%, var(--m-part)); stroke: var(--accent); }
+#mouse-svg .ms-slot { fill: var(--bg); stroke: var(--m-line); stroke-width: 0.8; }
+#mouse-svg .ms-wheel { stroke: var(--m-edge); }
+#mouse-svg .ms-ribs { stroke: var(--m-edge); stroke-width: 0.9; stroke-linecap: round; pointer-events: none; }
+#mouse-svg .ms-key { fill: var(--m-part); stroke: var(--m-line); stroke-width: 0.7; }
+#mouse-svg .ms-ball { fill: var(--m-edge); stroke: var(--m-line); stroke-width: 0.8; }
+#mouse-svg .ms-under { fill: transparent; stroke-dasharray: 2 1.6; stroke: var(--m-edge); }
+#mouse-svg .ms-holes { fill: url(#ms-hex); pointer-events: none; }
+#mouse-svg pattern path { fill: color-mix(in srgb, var(--bg) 70%, var(--m-body)); }
 #mouse-svg .tags g { cursor: pointer; }
-#mouse-svg .tags g.hl circle { fill: var(--accent); stroke: var(--accent); }
+#mouse-svg .tags .lead { fill: none; stroke: var(--faint); stroke-width: 0.8; stroke-linejoin: round; transition: stroke 0.15s; pointer-events: none; }
+#mouse-svg .tags .dot { fill: var(--dim); stroke: var(--m-body); stroke-width: 0.7; transition: fill 0.15s; pointer-events: none; }
+#mouse-svg .tags .num { fill: var(--panel); stroke: var(--faint); stroke-width: 1; transition: fill 0.15s, stroke 0.15s; }
+#mouse-svg .tags text { font: 700 9.5px var(--mono); fill: var(--dim); text-anchor: middle; pointer-events: none; }
+#mouse-svg .tags g:hover .lead, #mouse-svg .tags g.hl .lead { stroke: var(--accent); }
+#mouse-svg .tags g.hl .dot, #mouse-svg .tags g.hl .num { fill: var(--accent); stroke: var(--accent); }
 #mouse-svg .tags g.hl text { fill: var(--accent-ink); }
-#mouse-svg .cap { font: 600 7px var(--mono); letter-spacing: 0.3em; fill: var(--m-line); text-anchor: middle; }
+#mouse-svg .cap { font: 600 7px var(--mono); letter-spacing: 0.3em; fill: var(--m-edge); text-anchor: middle; pointer-events: none; }
+#buttons .bname { white-space: nowrap; }
 .tag {
   display: inline-grid;
   place-items: center;
@@ -679,8 +696,8 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline
 .bm-empty { margin: 4px 10px 8px; font-size: 12.5px; color: var(--faint); white-space: normal; }
 .bm-col .bm-link { margin-top: auto; color: var(--accent); font-size: 12.5px; }
 
-/* the footer belongs to the mouse tab; elsewhere it only shows up to carry a message */
-body:not([data-tab="mouse"]) .bar { display: none; }
+/* the footer sends the draft: DPI & co. on the Mouse tab, and what the buttons do */
+body:not([data-tab="mouse"], [data-tab="buttons"]) .bar { display: none; }
 
 .readout .note { contain: inline-size; grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: 2px; }
 .cells[data-level="charge"] i.on { animation: charge 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * 0.08s); }
@@ -785,6 +802,9 @@ select:focus { outline: none; border-color: var(--accent); }
 .extras { display: flex; flex-direction: column; gap: 8px; }
 .extras .extra { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .extras .extra > span { color: var(--dim); }
+.extras .seg { flex: none; }
+.extras .seg:has(button:nth-child(4)) button { min-width: 0; padding: 0 9px; } /* 4 or 5 choices: next to a long name they ran out of the window */
+.extras .extra .tip-hot { display: inline-block; } /* a name on two lines: the gap between them counts too */
 /* what the connected mouse cannot do (driver caps) is hidden, without touching other hidden logic */
 .cap-off { display: none !important; }
 /* unplugged: link to the Supported devices tab */
@@ -837,6 +857,17 @@ select:focus { outline: none; border-color: var(--accent); }
 }
 .bar button:hover:not(:disabled), .blocker button:hover { border-color: var(--faint); }
 .bar button:disabled { opacity: 0.4; cursor: default; }
+/* "more": import, export and reset are needed now and then, so they wait behind one button */
+.more { position: relative; }
+.bar #more-btn { width: 40px; padding: 0; display: grid; place-items: center; }
+#more-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.bar #more-btn[aria-expanded="true"] { border-color: var(--accent); }
+.more-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; display: grid; min-width: 190px; padding: 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.more-menu[hidden] { display: none; }
+.bar .more-menu button { padding: 0 10px; border: 0; border-radius: 5px; font-size: 13px; text-align: left; white-space: nowrap; }
+.bar .more-menu button:hover:not(:disabled) { background: var(--hover); }
+.bar .more-menu #to-reset { color: color-mix(in srgb, var(--red) 70%, var(--text)); }
+.more-menu i { font-style: normal; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 body.dirty .primary:not(:disabled) { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18); }
 body.busy { cursor: progress; }
@@ -876,8 +907,6 @@ button.primary:not(:disabled):hover { box-shadow: 0 0 14px rgba(var(--accent-rgb
 .msg:empty { opacity: 0; }
 select, input[type="number"], input[type="text"], input[type="time"], .bsel { transition: border-color 0.18s, box-shadow 0.18s; }
 select:focus, input[type="number"]:focus, input[type="text"]:focus { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
-#mouse-svg .part, #mouse-svg .tags circle { transition: fill 0.2s, stroke 0.2s, transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1); transform-box: fill-box; transform-origin: center; }
-#mouse-svg .tags g.hl circle { transform: scale(1.15); }
 
 body.no-motion *, body.no-motion *::before, body.no-motion *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
@@ -1233,9 +1262,9 @@ body.no-motion .modal-back, body.no-motion .modal { animation: none !important; 
 .tour-title { display: block; font-size: 14px; margin-bottom: 6px; }
 .tour-text { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--dim); }
 .tour-foot { display: flex; align-items: center; gap: 8px; }
-.tour-dots { display: flex; gap: 5px; margin-right: auto; }
-.tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
-.tour-dots i.on { background: var(--accent); }
+.tour-count { margin-right: auto; font: 500 12px var(--mono); color: var(--dim); }
+.tour-card .tour-back { width: 32px; padding: 0; }
+.tour-card button[hidden] { display: none; }
 .tour-card button { height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: var(--dim); cursor: pointer; font: inherit; font-size: 12.5px; }
 .tour-card button:hover { color: var(--text); }
 .tour-card button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -1344,16 +1373,17 @@ body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !impo
 #rate button:disabled.on { opacity: 0.7; }
 #sd-list li.det { color: var(--dim); }
 /* mouse without an onboard clicker: only one mode, so no mode picker and no mode comparison */
-.modes:has(> .mode.cap-off) { display: none; }
+.modes:has(> .mode.cap-off), .panel:has(> .modes > .mode.cap-off) { display: none; }
 .procons:has(ul.cap-off) { display: none; }
 
 /* ---- Kursor tab: set list | editor (same frame as the macro tab) */
-.page[data-page="cursor"]:not([hidden]) { display: grid; grid-template-columns: 230px 1fr; height: 100%; min-height: 0; }
+.page[data-page="cursor"]:not([hidden]) { display: grid; grid-template-columns: 252px 1fr; height: 100%; min-height: 0; }
 .page[data-page="cursor"] button { height: 32px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; cursor: pointer; }
 .page[data-page="cursor"] button:hover:not(:disabled) { border-color: var(--faint); }
 .page[data-page="cursor"] button:disabled { opacity: 0.4; cursor: default; }
 .page[data-page="cursor"] button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .cs-sets { display: flex; flex-direction: column; min-width: 0; padding: 16px 0 16px 16px; border-right: 1px solid var(--line); overflow: hidden auto; }
+.cs-sets > * { flex: none; } /* a long list scrolls instead of squashing the buttons below it */
 .cs-sets h2 { padding-left: 8px; }
 #cs-list { list-style: none; margin: 8px 0 0; padding: 0 12px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 #cs-list li { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
@@ -1414,7 +1444,13 @@ body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !impo
 .page[data-page="cursor"] .ac-actions { margin-top: auto; padding-top: 14px; }
 .page[data-page="cursor"] button.ghost { border-color: transparent; color: var(--faint); padding: 0 10px; }
 .page[data-page="cursor"] button.ghost:hover:not(:disabled) { color: var(--text); border-color: transparent; }
-.page[data-page="cursor"] #cs-del.ghost:hover:not(:disabled) { color: var(--red); }
+/* delete on each of the user's own sets: always there and red, easy to find */
+.page[data-page="cursor"] .cs-del {
+  flex: none; width: 26px; height: 26px; margin: 0 -2px 0 -4px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: none; color: var(--red); cursor: pointer; transition: background-color 0.15s;
+}
+.page[data-page="cursor"] .cs-del .ico { width: 15px; height: 15px; }
+.page[data-page="cursor"] .cs-del:hover { background: color-mix(in srgb, var(--red) 16%, transparent); }
 /* list groups: Bawaan Windows | Set Wispmouse | Set kamu */
 #cs-list li.cs-group { cursor: default; padding: 12px 8px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
 #cs-list li.cs-group:hover { background: none; }
@@ -1450,7 +1486,7 @@ body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !impo
 #profile-out, #lt-mode-out { color: var(--dim); }
 /* every action button the same width, a long label ("Kustom (c0 …)") is cut instead of pushing its row out */
 #buttons { min-width: 0; }
-#buttons .bsel { width: 134px; min-width: 0; flex: none; }
+#buttons .bsel { width: 190px; min-width: 0; flex: none; }
 .bm-col button + h6 { margin-top: 12px; }
 /* a long action list (Spirit Pro: 40) in three columns, groups kept together with their heading */
 .bm-col.wide { display: block; columns: 3; column-gap: 8px; column-rule: 1px solid var(--line); width: 580px; overflow-x: hidden; flex: none; }
@@ -1470,17 +1506,11 @@ body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !impo
 .page[data-page="mouse"] #profile, .page[data-page="mouse"] #rate { display: flex; }
 .page[data-page="mouse"] #profile button, .page[data-page="mouse"] #rate button { flex: 1; min-width: 0; padding: 0 2px; }
 /* long button names from a driver are cut, the action button keeps its place */
-.btnmap > div { min-width: 0; }
 #buttons .bname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #lt-h-stage[hidden], #lt-h-plain[hidden], .page[data-page="light"] .lt-modes[hidden], .locked[hidden] { display: none; }
 /* one colour for the whole light: no number in front */
 #lt-stages li:not(:has(.lt-num)) { grid-template-columns: 1fr auto; padding-left: 12px; }
 .extra .unk { font: 600 12px var(--mono); color: var(--faint); margin-left: 4px; }
-/* small window: a smaller drawing, so "Scroll atas" and "Scroll bawah" stay readable */
-@media (max-width: 960px) {
-  .btnmap { grid-template-columns: 86px 1fr; gap: 10px; }
-  #buttons .bsel { width: 124px; }
-}
 /* a mouse whose macros take keyboard keys only */
 .keys-only > #mc-add-mouse, .keys-only > .csel[data-for="mc-add-mouse"] { display: none; }
 #mc-note[hidden] { display: none; }
@@ -1647,3 +1677,45 @@ body.recording > main, body.recording > .blocker { grid-row: 4; }
 .modal.rec-result textarea { margin: 0 0 8px; }
 .modal .rec-note { min-height: 20px; margin: 0 0 10px; user-select: text; }
 .modal .rec-note.bad { color: var(--red); }
+
+/* ---------------------------------------------------------------- sensitivity calculator (sens.ts) */
+.page[data-page="sens"] .panel + .panel { border-top: 1px solid var(--line); }
+/* two mirrored halves with the swap button between them */
+.sn-conv { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; gap: 14px; margin-top: 14px; }
+.sn-side { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.sn-row { display: flex; gap: 12px; }
+.sn-row > * { flex: 1 1 0; }
+.sn-f { display: grid; gap: 5px; min-width: 0; }
+.sn-f[hidden] { display: none; }
+.sn-f > span { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; line-height: 16px; color: var(--dim); white-space: nowrap; }
+.sn-f em { font-style: normal; font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.sn-f em[hidden] { display: none; }
+.sn-f .csel { width: 100%; height: 36px; }
+.sn-f input, .sn-out {
+  width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg);
+  font: 600 18px var(--mono); font-variant-numeric: tabular-nums; text-align: left;
+}
+.sn-f input::placeholder { color: var(--dim); font-weight: 400; }
+.sn-f input:focus { outline: none; border-color: var(--accent); }
+.sn-f input:disabled { opacity: 0.4; }
+.sn-out { cursor: pointer; border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.08); color: var(--accent); }
+.sn-out:hover:not(:disabled) { border-color: var(--accent); }
+.sn-out:disabled { cursor: default; border-color: var(--line-2); background: var(--bg); color: var(--faint); }
+.sn-swap { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 50%; background: var(--panel); color: var(--dim); cursor: pointer; }
+.sn-swap:hover { color: var(--accent); border-color: var(--accent); }
+.sn-swap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sn-note { margin: 10px 0 0; min-height: 18px; max-width: none; } /* keeps its line, so nothing jumps while typing */
+#sn-tiles { margin-top: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#sn-dpis { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.page[data-page="sens"] button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.page[data-page="sens"] button.tile:hover { border-color: var(--faint); }
+.page[data-page="sens"] .tile { animation: none; } /* they are redrawn on every key */
+.page[data-page="sens"] .tile.on { border-color: rgba(var(--accent-rgb), 0.45); }
+.page[data-page="sens"] .tile span { letter-spacing: 0.02em; text-transform: none; }
+.sn-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 28px; margin: 6px 0 12px; }
+.sn-all button { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.sn-all button:hover:not(:disabled) { background: var(--hover); }
+.sn-all button:disabled { cursor: default; color: var(--faint); }
+.sn-all span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.sn-all b { font: 600 14px var(--mono); }
+.sn-all .on span, .sn-all .on b { color: var(--accent); }

@@ -16,7 +16,7 @@ Sent: 0x01 handshake (reply CID / MID), 0x03 online and host control, 0x04 batte
 DPI stages: Scyrox 5, Teevolution 4, others 8. An unlisted 3710 mouse needs a mouse collection, and its DPI is read-only. A Fantech-named mouse on F520 / F523 is left to fantech.rs.
 
 ## Not supported
-Buttons, macros, lighting, profiles, receiver LEDs, 8000 Hz, Scyrox 20K / angle tuning, Teevolution sensor mode and LCD clock. Scyrox V8S handshake CID is taken from the source's model table, not from a capture.
+Buttons, macros, lighting, profiles, receiver LEDs, 8000 Hz (no mouse of these was seen running at it), Scyrox 20K / angle tuning, Teevolution sensor mode and LCD clock. Scyrox V8S handshake CID is taken from the source's model table, not from a capture.
 
 ## Sources
 OpenMouse mouse-protocol @f9aa90b (AGPL-3.0): `src/lamzu/atlantis.ts`, `src/drivers/lamzu-atlantis/hid.ts`, and the `scyrox`, `zaopin`, `gravastar`, `pulsar`, `teevolution`, `vgn` modules and drivers.

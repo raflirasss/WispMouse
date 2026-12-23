@@ -19,8 +19,11 @@ import { initTooltips } from "./tooltip";
 import { initSmoothDetails } from "./details";
 import { initUpdate } from "./update";
 import { initRecord } from "./record";
+import { initSens, renderSens, setSensDpi } from "./sens";
 import { clearSetSearch, hideSetSearch, initSetSearch } from "./setsearch";
 import { initTimePickers } from "./timepick";
+import { EXPLAIN } from "./explain";
+import { mouseSvg, shapeFor, type Part, type Tag } from "./mouseshape";
 import { endTour, maybeStartTour, startTour } from "./tour";
 import { HID, comboName, isModifier, modsOf, usageOf } from "./keys";
 
@@ -91,6 +94,11 @@ const maxDpi = () => {
 };
 /** A polling rate this connection takes (e.g. over the cable some mice stay at 1000 Hz). */
 const rateOk = (hz: number) => limits()?.rates_hz == null || limits()!.rates_hz!.includes(hz);
+/** Why a grey polling rate can't be picked now, and what to do about it. */
+const rateWhy = (hz: number) =>
+  limits()?.rates_need_dongle?.includes(hz) ? (hz > 4000 ? "Colokkan dongle 8K dulu untuk memakai ini" : "Colokkan dongle 4K atau 8K dulu untuk memakai ini")
+  : dev?.cable && hz > Math.max(0, ...(limits()?.rates_hz ?? [])) ? "Tidak bisa lewat kabel: pakai dongle 2.4 GHz"
+  : "Tidak tersedia di koneksi ini";
 /** Fixed debounce values for this mouse: the per-mouse list wins (ATK models without 0). */
 const debOpts = () => limits()?.debounce_opts ?? caps()?.debounce_opts ?? [];
 /** A long list (Thermaltake Iris: 8..32 ms, Rapoo: 10..16 then every 2 up to 32) is a slider, not cramped buttons:
@@ -335,6 +343,7 @@ function renderHeader() {
   const shown = gone ? null : s;
   const v = shown ? shown.dpi[shown.active_stage - 1] ?? 0 : null; // stage 0 (unknown) → "?"
   setVal("dpi-val", v == null ? "–" : dpiText(v));
+  setSensDpi(v || 0, shown ? shown.dpi.slice(0, shown.dpi_count) : []);
   $("dpi-sub").textContent = shown && shown.dpi_count > 1 ? `stage ${stageText(shown)}/${shown.dpi_count}` : "";
   setVal("hz-val", shown ? String(rates()[shown.rate_idx - 1] ?? "?") : "–");
   // what the numbers mean, in the info box
@@ -349,6 +358,8 @@ let tourAsked = false;
 let lastExtras = "";
 let lastErr: string | null = null;
 
+/** The setting's name, with its explanation in the info box (dotted underline = there is one). */
+const extraName = (x: Extra) => (EXPLAIN[x.key] ? `<span class="tip-hot" data-tip="${esc(EXPLAIN[x.key])}">${esc(x.label)}</span>` : esc(x.label));
 /** Labels too long to sit next to each other as buttons. */
 const wordy = (x: Extra) => x.options.reduce((n, [, l]) => n + l.length, 0) > 22;
 const withUnit = (v: number | string, unit?: string | null) => `${v}${unit ? `${/^[°%]/.test(unit) ? "" : " "}${unit}` : ""}`;
@@ -451,7 +462,7 @@ function renderBody() {
   $("rate").innerHTML = rates().map((hz, i) =>
     rateOk(hz)
       ? `<button data-rate="${i + 1}" data-tip="${hzTip(hz)}" class="${s.rate_idx === i + 1 ? "on" : ""}">${hz}</button>`
-      : `<button disabled title="Tidak tersedia di koneksi ini" class="${s.rate_idx === i + 1 ? "on" : ""}">${hz}</button>`,
+      : `<button disabled title="${rateWhy(hz)}" class="${s.rate_idx === i + 1 ? "on" : ""}">${hz}</button>`,
   ).join("");
 
   // debounce: fixed values as a button row when the driver lists them, otherwise the free slider
@@ -492,6 +503,7 @@ function renderBody() {
   $("ro-note").hidden = !readOnly;
   $("stages").inert = readOnly;
   document.querySelector<HTMLElement>('.page[data-page="mouse"] .panel.side')!.inert = readOnly;
+  document.querySelector<HTMLElement>('.page[data-page="buttons"]')!.inert = readOnly;
   $("unk-note").hidden = !dev?.unknown_model;
   const unkText = readOnly
     ? "Wispmouse mengenali jenisnya, tapi model ini baru bisa dibaca. Kirim laporan mouse ke kami supaya didukung penuh."
@@ -517,14 +529,14 @@ function renderBody() {
       const k = x.kind;
       if (k?.type === "slider") {
         const v = cur ?? k.min;
-        return `<div class="extra slider"><span>${esc(x.label)}</span><input type="range" class="ex-range" data-extra-rng="${esc(x.key)}" min="${k.min}" max="${k.max}" step="${k.step}" value="${v}" aria-label="${esc(x.label)}" /><output data-extra-out="${esc(x.key)}">${cur === undefined ? "?" : esc(withUnit(v, k.unit))}</output></div>`;
+        return `<div class="extra slider"><span>${extraName(x)}</span><input type="range" class="ex-range" data-extra-rng="${esc(x.key)}" min="${k.min}" max="${k.max}" step="${k.step}" value="${v}" aria-label="${esc(x.label)}" /><output data-extra-out="${esc(x.key)}">${cur === undefined ? "?" : esc(withUnit(v, k.unit))}</output></div>`;
       }
       const steps = scaleOf(x);
       if (steps) {
         // many values in a row (an angle): a slider over them
         const at = steps.findIndex(([val]) => val === cur);
         const zero = Math.max(0, steps.findIndex(([, l]) => labelNum(l) === 0));
-        return `<div class="extra slider"><span>${esc(x.label)}</span><input type="range" class="ex-range" data-extra-opt="${esc(x.key)}" min="0" max="${steps.length - 1}" step="1" value="${at < 0 ? zero : at}" aria-label="${esc(x.label)}" /><output data-extra-out="${esc(x.key)}">${at < 0 ? "?" : esc(steps[at][1])}</output></div>`;
+        return `<div class="extra slider"><span>${extraName(x)}</span><input type="range" class="ex-range" data-extra-opt="${esc(x.key)}" min="0" max="${steps.length - 1}" step="1" value="${at < 0 ? zero : at}" aria-label="${esc(x.label)}" /><output data-extra-out="${esc(x.key)}">${at < 0 ? "?" : esc(steps[at][1])}</output></div>`;
       }
       // short lists as a button row, long ones (sleep timers) as a dropdown
       const ctl =
@@ -537,7 +549,7 @@ function renderBody() {
               .join("")}</div>`;
       // not readable from the mouse: "?" and nothing is sent for it until the user picks
       const unk = cur === undefined && x.options.length <= 5 && !wordy(x) ? ' <i class="unk" title="Tidak terbaca dari mouse; dibiarkan sampai kamu memilih">?</i>' : "";
-      return `<div class="extra"><span>${esc(x.label)}${unk}</span>${ctl}</div>`;
+      return `<div class="extra"><span>${extraName(x)}${unk}</span>${ctl}</div>`;
     })
     .join("");
   // rebuild only on a real change: a state event (battery poll) must not swap out an open dropdown or a held slider
@@ -565,7 +577,7 @@ function renderBody() {
       const b = shown[i];
       // short names here: the drawing next to the list shows which ones sit on the side
       const what = unreadable(b) ? "Fungsi tombol ini tidak bisa dibaca; dibiarkan seperti di mouse sampai kamu memilih yang lain" : actionLabel(b);
-      const short = own.length ? own[i] : ["", "Kanan", "Tengah", "Belakang", "Depan", "DPI"][i] ?? names[i];
+      const short = own.length ? own[i] : ["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "DPI"][i] ?? names[i];
       const name = `<span class="bname" title="${esc(names[i])}"><i class="tag">${n + 1}</i>${esc(short)}</span>`;
       return `<li data-slot="${i}">${name}<button class="bsel" data-btn="${i}" title="${esc(what)}"><span>${esc(actionLabel(b))}</span><i>▾</i></button></li>`;
     })
@@ -592,39 +604,37 @@ function renderStored(pn: number) {
 }
 const G_SHIFT: Button = [0xc0, 0x90, 0x0b, 0];
 
-/** The drawing: which part each button slot is (by slot, or by its label when the driver names the buttons itself) and
- *  where its number goes. A button without a place here is only in the list. */
-const PARTS: [part: string, slot: number, label: RegExp, x: number, y: number][] = [
-  ["left", 0, /^(klik )?kiri$/i, 48, 44],
-  ["right", 1, /^(klik )?kanan$/i, 96, 44],
-  ["middle", 2, /tengah/i, 72, 60],
-  ["front", 4, /depan|forward/i, 11, 83],
-  ["back", 3, /belakang|^back/i, 11, 106],
-  ["dpi", 5, /dpi/i, 54, 24],
-  ["up", 6, /scroll atas/i, 91, 22],
-  ["down", 7, /scroll bawah/i, 53, 47],
+/** The drawing: which part each button slot is (by slot, or by its label when the driver names the buttons itself).
+ *  A button without a place here is only in the list. */
+const PARTS: [part: Part, slot: number, label: RegExp][] = [
+  ["left", 0, /^(klik )?kiri$/i],
+  ["right", 1, /^(klik )?kanan$/i],
+  ["middle", 2, /tengah/i],
+  ["front", 4, /depan|forward/i],
+  ["back", 3, /belakang|^back/i],
+  ["dpi", 5, /dpi/i],
+  ["paddle", -1, /paddle/i],
+  ["up", 6, /scroll atas/i],
+  ["down", 7, /scroll bawah/i],
 ];
 let drawn = "";
 function drawMouse(names: string[], slots: number[], own: boolean) {
   const c = caps();
-  const key = JSON.stringify([c?.id, names, slots]);
+  const model = dev?.firmware?.model;
+  const key = JSON.stringify([c?.id, model, names, slots]);
   if (key === drawn) return; // unchanged: keep the hover highlight
   drawn = key;
-  const slotOf = new Map(PARTS.map(([part, slot, label]) => [part, own ? names.findIndex((n) => label.test(n)) : names[slot] ? slot : -1]));
-  document.querySelectorAll<SVGElement>("#mouse-svg [data-part]").forEach((el) => {
-    const slot = slotOf.get(el.dataset.part!) ?? -1;
-    if (slot < 0) el.removeAttribute("data-slot");
-    else el.dataset.slot = String(slot);
-    el.classList.toggle("locked-part", !slots.includes(slot));
-    // a side or DPI button this mouse does not have is not drawn
-    el.style.display = slot < 0 && ["front", "back", "dpi"].includes(el.dataset.part!) ? "none" : "";
-  });
-  $("mouse-tags").innerHTML = PARTS.map(([part, , , x, y]) => {
-    const n = slots.indexOf(slotOf.get(part) ?? -1);
-    return n < 0 ? "" : `<g data-slot="${slots[n]}"><circle cx="${x}" cy="${y}" r="7" /><text x="${x}" y="${y + 3.5}">${n + 1}</text></g>`;
-  }).join("");
+  const slotOf: Partial<Record<Part, number>> = {};
+  const tags: Tag[] = [];
+  for (const [part, slot, label] of PARTS) {
+    const at = own ? names.findIndex((n) => label.test(n)) : names[slot] ? slot : -1;
+    if (at < 0) continue;
+    slotOf[part] = at;
+    if (slots.includes(at)) tags.push({ part, slot: at, n: slots.indexOf(at) + 1 });
+  }
   const name = (c?.name ?? "").toUpperCase();
-  $("mouse-cap").textContent = name.length <= 10 ? name : "";
+  const shape = shapeFor([model, c?.models?.length === 1 ? c.models[0] : null, c?.name]);
+  $("mouse-svg").innerHTML = mouseSvg(shape, slotOf, tags, name.length <= 10 ? esc(name) : "");
 }
 
 function renderFooter() {
@@ -760,9 +770,9 @@ function fitIssue(p: Stored): string | null {
       if (d !== 0 && d !== has && !dpiValid(d)) return `DPI ${d} tidak didukung mouse ini`;
     }
   }
-  // from another model: the same Hz in this mouse's list; a rate it does not have is no problem, it keeps its own
-  const hz = other ? storedHz(p) : c.rates_hz[s.rate_idx - 1];
-  if (c.rates_hz.length && ((!other && s.rate_idx > c.rates_hz.length) || (hz && c.rates_hz.includes(hz) && !rateOk(hz))))
+  // a rate this mouse does not have is no problem, it keeps its own
+  const hz = storedHz(p);
+  if (c.rates_hz.length && ((!other && !p.own_rate && s.rate_idx > c.rates_hz.length) || (hz && c.rates_hz.includes(hz) && !rateOk(hz))))
     return "polling rate-nya tidak didukung mouse ini";
   if (c.debounce_max === 0) return null; // no debounce control on this mouse: the stored value is not used
   // from a model without debounce: this mouse keeps its own (unknown model: Rust decides and says why)
@@ -773,9 +783,12 @@ function fitIssue(p: Stored): string | null {
     return `debounce ${s.debounce_ms} ms tidak didukung mouse ini`;
   return null;
 }
-type Stored = Pick<Preset, "settings" | "driver" | "rate_hz">;
+type Stored = Pick<Preset, "settings" | "driver" | "rate_hz" | "own_rate">;
 /** Polling rate of a stored setup; null = unknown. Never read another model's index in this mouse's list. */
-const storedHz = (p: Stored) => p.rate_hz ?? (otherMouse(p.driver) ? null : rates()[p.settings.rate_idx - 1]) ?? null;
+function storedHz(p: Stored): number | null {
+  const here = otherMouse(p.driver) ? null : rates()[p.settings.rate_idx - 1];
+  return (p.own_rate ? p.rate_hz ?? here : here ?? p.rate_hz) ?? null;
+}
 /** Logitech on its onboard profile: the stages are shown but only "Dari PC" takes a DPI. That option's value, else null. */
 const pcMode = () => {
   const c = caps();
@@ -929,9 +942,10 @@ function applyCaps() {
   setDebounceAdvice(!c || c.debounce_max > 0);
   // the onboard clicker was picked on a mouse that had one: back to the software mode on a mouse without it
   if (c && !c.onboard_autoclick && document.querySelector('[data-ac-mode="onboard"].on')) showMode("soft");
-  // a hidden tab that is open (e.g. Macro on a mouse without macros) goes back to the Mouse tab
-  const tab = document.querySelector<HTMLElement>(`#tabs button[data-tab="${document.body.dataset.tab}"]`);
-  if (tab?.classList.contains("cap-off")) showTab("mouse");
+  // a hidden page that is open (e.g. Macro on a mouse without macros) goes to its neighbour, or back to the Mouse tab
+  document.querySelectorAll<HTMLElement>("#tabs [data-group]").forEach((b) => b.classList.toggle("cap-off", !groupPages(b.dataset.group!).length));
+  const tab = document.querySelector<HTMLElement>(`.nav button[data-tab="${document.body.dataset.tab}"]`);
+  if (tab?.classList.contains("cap-off")) tab.dataset.in ? openGroup(tab.dataset.in) : showTab("mouse");
 }
 
 let supported: Supported[] = [];
@@ -1353,8 +1367,10 @@ async function importProfile(file: File) {
   const fixed: string[] = [];
   // only report a change when the file carried a different value (0 = unknown on both sides is no fix)
   const sameModel = p.driver ? p.driver === c?.id : !!p.model && p.model === dev?.firmware?.model;
-  // polling goes by Hz, each mouse has its own list; a rate this mouse does not have is not rounded, it keeps its own
-  const hz = Number(p.rate_hz ?? fileRates(p.driver)[Number(s.rate_idx) - 1]);
+  // polling goes by Hz, each mouse has its own list; a rate this mouse does not have is not rounded, it keeps its own.
+  // before version 3 rate_hz could be from another list (as Preset.own_rate): on the very same model the index is right
+  const byIdx = Number(p.version ?? 1) < 3 && !!p.driver && p.driver === c?.id && !!p.model && p.model === dev?.firmware?.model ? rates()[Number(s.rate_idx) - 1] : null;
+  const hz = Number(byIdx ?? p.rate_hz ?? fileRates(p.driver)[Number(s.rate_idx) - 1]);
   const rateFits = rates().includes(hz) && rateOk(hz);
   const rate_idx = rateFits ? rates().indexOf(hz) + 1 : cs.rate_idx;
   if (!rateFits && rates().length && (hz ? hz !== rates()[cs.rate_idx - 1] : s.rate_idx != null && Number(s.rate_idx) !== cs.rate_idx)) fixed.push("polling");
@@ -1531,11 +1547,25 @@ function renderPrefsViews() {
   renderBody();
 }
 
+/** Pages of a main tab that has several (Tombol, Statistik, Alat), without those this mouse can't use. */
+const groupPages = (group: string) => [...document.querySelectorAll<HTMLElement>(`#subtabs [data-in="${group}"]:not(.cap-off)`)].map((b) => b.dataset.tab!);
+/** The main tab opens the page used last; the row under it switches. */
+function openGroup(group: string) {
+  const pages = groupPages(group);
+  const last = ui.sub?.[group];
+  showTab(last && pages.includes(last) ? last : (pages[0] ?? "mouse"));
+}
+
 function showTab(name: string) {
   if (name !== "settings") hideSetSearch(), clearSetSearch(); // the search belongs to Settings: leaving it starts fresh next time
   else $("set-search").classList.remove("out"); // back before the slide-out ended: slide in again
+  if (document.body.dataset.tab !== name) $("main").scrollTop = 0; // a new page starts at its top
   document.body.dataset.tab = name;
-  document.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (name === "devices" ? "settings" : name)));
+  const group = document.querySelector<HTMLElement>(`#subtabs [data-tab="${name}"]`)?.dataset.in;
+  if (group && ui.sub?.[group] !== name) (ui.sub = { ...ui.sub, [group]: name }), saveUi();
+  document.querySelectorAll<HTMLElement>("#tabs button").forEach((b) => b.classList.toggle("on", group ? b.dataset.group === group : b.dataset.tab === (name === "devices" ? "settings" : name)));
+  document.querySelectorAll<HTMLElement>("#subtabs button").forEach((b) => ((b.hidden = b.dataset.in !== group), b.classList.toggle("on", b.dataset.tab === name)));
+  $("subtabs").hidden = !group;
   document.querySelectorAll<HTMLElement>(".page").forEach((p) => (p.hidden = p.dataset.page !== name));
   if (name === "battery") loadBattery();
   if (name === "presets") loadApps();
@@ -1543,12 +1573,14 @@ function showTab(name: string) {
   if (name === "settings") loadUndo();
   if (name === "devices") renderDevices(), $("sd-search").focus();
   if (name === "cursor") loadCursors();
+  if (name === "sens") renderSens(); // numbers in the language chosen now
 }
 
 // ---------------------------------------------------------------- events
 
 /** mouse_report (Rust, read-only): everything about the mouse, for a message to us. Takes a few seconds, so the buttons wait. */
 initRecord(say);
+initSens(say);
 document.addEventListener("click", async (e) => {
   if (!(e.target as HTMLElement).closest(".mouse-report")) return;
   const all = document.querySelectorAll<HTMLButtonElement>(".mouse-report");
@@ -1570,10 +1602,22 @@ document.addEventListener("click", async (e) => {
   all.forEach((b) => (b.disabled = false));
 });
 
+// the numbers in the header lead to where they are set or explained
+$("readouts").addEventListener("click", (e) => {
+  const go = (e.target as HTMLElement).closest<HTMLElement>("[data-go]")?.dataset.go;
+  if (go) showTab(go);
+});
+// footer "more" menu: import, export, reset. Any click or Esc closes it.
+const moreMenu = $("more-menu");
+const showMore = (on: boolean) => ((moreMenu.hidden = !on), $("more-btn").setAttribute("aria-expanded", String(on)));
+document.addEventListener("click", (e) => showMore(moreMenu.hidden && !!(e.target as HTMLElement).closest("#more-btn")));
+document.addEventListener("keydown", (e) => e.key === "Escape" && showMore(false));
+
 document.addEventListener("click", (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>("button");
   if (!t || busy) return;
   if (t.dataset.tab) return showTab(t.dataset.tab);
+  if (t.dataset.group) return openGroup(t.dataset.group);
   if (t.dataset.sd != null) { sdBrand = t.dataset.sd; return renderDevices(); }
   if (t.dataset.profile) return void switchProfile(Number(t.dataset.profile));
   if (t.dataset.presetApply) {
@@ -1891,10 +1935,10 @@ function openMenu(anchor: HTMLButtonElement) {
   anchor.classList.add("open");
   // under the button, right edges aligned; flip above when there's no room below
   const r = anchor.getBoundingClientRect();
-  const m = menu.getBoundingClientRect();
-  const top = r.bottom + 4 + m.height > innerHeight - 8 ? Math.max(8, r.top - 4 - m.height) : r.bottom + 4;
+  const [mw, mh] = [menu.offsetWidth, menu.offsetHeight]; // not getBoundingClientRect: it opens at 96%, still growing
+  const top = r.bottom + 4 + mh > innerHeight - 8 ? Math.max(8, r.top - 4 - mh) : r.bottom + 4;
   menu.style.top = `${top}px`;
-  menu.style.left = `${Math.max(8, Math.min(r.right - m.width, innerWidth - m.width - 8))}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8))}px`;
 }
 
 function closeMenu() {
@@ -1970,9 +2014,9 @@ function captureKey(anchor: HTMLElement, done: (mods: number, usage: number) => 
     <small>${one ? "Mouse ini hanya bisa satu tombol, misalnya F5 atau Ctrl. Esc untuk batal." : "Contoh: F5, Ctrl+C, Alt+Tab. Esc untuk batal."}</small><button id="kb-cancel">Batal</button>`;
   kbBox.hidden = false;
   const r = anchor.getBoundingClientRect();
-  const m = kbBox.getBoundingClientRect();
-  kbBox.style.top = `${Math.min(r.bottom + 4, innerHeight - m.height - 8)}px`;
-  kbBox.style.left = `${Math.max(8, Math.min(r.right - m.width, innerWidth - m.width - 8))}px`;
+  const [bw, bh] = [kbBox.offsetWidth, kbBox.offsetHeight];
+  kbBox.style.top = `${Math.min(r.bottom + 4, innerHeight - bh - 8)}px`;
+  kbBox.style.left = `${Math.max(8, Math.min(r.right - bw, innerWidth - bw - 8))}px`;
   $("kb-cancel").onclick = () => endCapture();
 }
 function endCapture() {

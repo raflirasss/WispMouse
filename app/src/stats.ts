@@ -1,4 +1,4 @@
-// "Statistik & tes" tab: usage counters from the Rust side and a double-click (chatter) test.
+// Usage counters from the Rust side (Statistik > Pemakaian) and a double-click (chatter) test (Alat > Tes klik).
 import { numLocale } from "./i18n"; // numbers follow the chosen language
 import type { Usage } from "./types";
 

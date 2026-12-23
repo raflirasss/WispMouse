@@ -25,18 +25,18 @@
         <span class="unk-badge" id="unk-badge" hidden title="Wispmouse mengenali jenis mouse ini, tapi model persisnya belum ada di daftar. Hanya pengaturan dasar yang tampil.">model belum dikenal</span>
       </div>
       <div class="readouts" id="readouts">
-        <div class="readout" data-cap="battery">
+        <div class="readout" data-cap="battery" data-go="battery">
           <span class="lbl"><svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="11" height="7" rx="1.5" /><path d="M14 7v2" /></svg>Baterai</span>
           <span class="val" id="bat-val">–</span>
           <span class="cells" id="bat-cells"></span>
           <span class="note" id="bat-note"></span>
         </div>
-        <div class="readout" data-cap="settings">
+        <div class="readout" data-cap="settings" data-go="mouse">
           <span class="lbl"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" /><circle cx="8" cy="8" r="1.5" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2" /></svg>DPI aktif</span>
           <span class="val" id="dpi-val">–</span>
           <span class="sub" id="dpi-sub"></span>
         </div>
-        <div class="readout" data-cap="rates">
+        <div class="readout" data-cap="rates" data-go="mouse">
           <span class="lbl"><svg class="ico" viewBox="0 0 16 16"><path d="M1 8h3l2-5 4 10 2-5h3" /></svg>Polling</span>
           <span class="val" id="hz-val">–</span>
           <span class="sub">Hz</span>
@@ -44,20 +44,31 @@
       </div>
     </header>
 
+    <div class="nav">
     <nav class="tabs" id="tabs">
       <button data-tab="mouse" class="on">Mouse</button>
-      <button data-tab="presets">Preset &amp; aplikasi</button>
-      <button data-tab="autoclick">Autoclicker <i class="dot-on" id="ac-dot" hidden></i></button>
-      <button data-tab="macro" data-cap="macros">Macro</button>
+      <button data-group="buttons">Tombol</button>
       <button data-tab="light" data-cap="lighting">Lampu</button>
-      <button data-tab="battery" data-cap="battery">Baterai</button>
-      <button data-tab="stats">Statistik &amp; tes</button>
-      <button data-tab="cursor">Kursor</button>
+      <button data-tab="presets" title="Preset dan profil per aplikasi">Preset</button>
+      <button data-group="stats">Statistik</button>
+      <button data-group="tools">Alat <i class="dot-on ac-dot" hidden></i></button>
       <!-- Settings search: only shown while Settings is open (setsearch.ts) -->
       <label class="set-search" id="set-search" title="Cari pengaturan (Ctrl+F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg><input type="search" id="ss-input" placeholder="Cari pengaturan…" autocomplete="off" spellcheck="false" aria-label="Cari pengaturan" /><span class="ss-probe" id="ss-probe" aria-hidden="true"></span></label>
       <!-- always at the right end, whatever tabs the mouse has -->
       <button data-tab="settings" class="gear" title="Pengaturan" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.91-1.15l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.88 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" /></svg></button>
     </nav>
+    <!-- pages of the open group (data-in); a group with a single page shows no row. New tools go here, not in the row above -->
+    <nav class="subtabs" id="subtabs" hidden>
+      <button data-tab="buttons" data-in="buttons" data-cap="buttons">Fungsi tombol</button>
+      <button data-tab="macro" data-in="buttons" data-cap="macros">Macro</button>
+      <button data-tab="battery" data-in="stats" data-cap="battery">Baterai</button>
+      <button data-tab="stats" data-in="stats">Pemakaian</button>
+      <button data-tab="autoclick" data-in="tools">Autoclicker <i class="dot-on ac-dot" hidden></i></button>
+      <button data-tab="sens" data-in="tools">Sensitivitas</button>
+      <button data-tab="cursor" data-in="tools">Kursor</button>
+      <button data-tab="clicktest" data-in="tools">Tes klik</button>
+    </nav>
+    </div>
 
     <!-- on every tab while a problem is being recorded (record.ts) -->
     <div class="rec-bar" id="rec-bar" role="status" hidden>
@@ -106,41 +117,32 @@
             <div class="seg" id="deb-opts"></div>
           </div>
           <div class="field" data-cap="scroll">
-            <h2>Arah scroll</h2>
+            <h2>Arah scroll<small>Terbalik: roda diputar ke bawah, halaman naik</small></h2>
             <div class="seg" id="scroll"></div>
           </div>
           <div class="field" data-cap="extras">
             <h2>Sensor <small>pengaturan khusus mouse ini</small></h2>
             <div class="extras" id="extras"></div>
           </div>
-          <div class="field" data-cap="buttons">
-            <h2>Tombol <small>arahkan kursor ke baris atau gambar</small></h2>
-            <div id="layer-row" hidden><div class="seg" id="layer"><button data-layer="0">Utama</button><button data-layer="1">G-Shift</button></div></div>
-            <p class="hint" id="layer-note" hidden></p>
-            <div class="btnmap">
-              <!-- own drawing of the Spirit seen from above (not the product photo) -->
-              <svg id="mouse-svg" viewBox="0 0 132 214" role="img" aria-label="Tombol mouse dari atas">
-                <path class="body" d="M72 6C42 6 34 20 32 50L30 120C28 172 42 206 72 206C102 206 116 172 114 120L112 50C110 20 102 6 72 6Z" />
-                <path class="part locked-part" data-part="left" d="M70 8C46 9 36 20 34 48L33 72L70 80Z" />
-                <path class="part" data-part="right" d="M74 8C98 9 108 20 110 48L111 72L74 80Z" />
-                <rect class="part locked-part" data-part="dpi" x="68" y="11" width="8" height="3" rx="1.5" />
-                <rect class="part" data-part="middle" x="66" y="20" width="12" height="27" rx="6" />
-                <line class="seam" x1="72" y1="47" x2="72" y2="80" />
-                <rect class="part" data-part="front" x="25" y="74" width="7" height="19" rx="3" />
-                <rect class="part" data-part="back" x="25" y="96" width="7" height="19" rx="3" />
-                <g class="tags" id="mouse-tags"></g>
-                <text class="cap" id="mouse-cap" x="72" y="150" data-no-tr></text>
-              </svg>
-              <div>
-                <ul id="buttons"></ul>
-                <p class="locked" id="locked"></p>
-                <p class="locked" id="pc-note" hidden>Berlaku selama Wispmouse berjalan</p>
-              </div>
-            </div>
-          </div>
         </section>
         <p class="report-line"><span>Ada fitur yang kurang?</span> <button class="mouse-report">Salin laporan mouse</button> <button class="rec-start">Rekam masalah</button></p>
 
+      </div>
+
+      <!-- what each button does (part of the draft: the footer's Terapkan sends it) -->
+      <div class="page btnmap" data-page="buttons" hidden>
+        <section class="panel bt-view">
+          <!-- drawn by mouseshape.ts in the shape of the connected mouse -->
+          <svg id="mouse-svg" viewBox="0 0 200 212" role="img" aria-label="Tombol mouse dari atas"></svg>
+          <p class="hint">Klik tombol di gambar atau pilih dari daftar</p>
+        </section>
+        <section class="panel bt-list">
+          <div id="layer-row" hidden><div class="seg" id="layer"><button data-layer="0">Utama</button><button data-layer="1">G-Shift</button></div></div>
+          <p class="hint" id="layer-note" hidden></p>
+          <ul id="buttons"></ul>
+          <p class="locked" id="locked"></p>
+          <p class="locked" id="pc-note" hidden>Berlaku selama Wispmouse berjalan</p>
+        </section>
       </div>
 
       <div class="page" data-page="presets" hidden>
@@ -361,6 +363,9 @@
           <div class="tiles" id="usage-tiles"></div>
           <div class="bars" id="usage-bars"></div>
         </section>
+      </div>
+
+      <div class="page" data-page="clicktest" hidden>
         <section class="panel">
           <h2>Tes double-click <small>klik berkali-kali di kotak, normal saja seperti biasa</small></h2>
           <div class="tester">
@@ -372,6 +377,43 @@
               <div class="test-hist" id="test-hist"></div>
             </div>
           </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="sens" hidden>
+        <section class="panel">
+          <h2>Konversi sensitivitas <small>gerakan tangan tetap sama saat pindah game atau ganti DPI</small></h2>
+          <div class="sn-conv">
+            <div class="sn-side">
+              <label class="sn-f sn-game"><span>Dari</span><select id="sn-from"></select></label>
+              <div class="sn-row">
+                <label class="sn-f"><span id="sn-sens-lbl">Sensitivitas</span><input id="sn-sens" type="text" inputmode="decimal" maxlength="9" autocomplete="off" /></label>
+                <label class="sn-f"><span>DPI <em id="sn-from-mouse-a" hidden>dari mouse</em></span><input id="sn-dpi-a" type="text" inputmode="numeric" maxlength="6" autocomplete="off" /></label>
+                <label class="sn-f sn-fov" hidden><span>FOV</span><input id="sn-fov-a" type="text" inputmode="numeric" maxlength="4" autocomplete="off" /></label>
+              </div>
+            </div>
+            <button class="sn-swap" id="sn-swap" title="Tukar asal dan tujuan" aria-label="Tukar asal dan tujuan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h15M15.5 5 19 8.5 15.5 12M20 15.5H5M8.5 12 5 15.5 8.5 19" /></svg></button>
+            <div class="sn-side">
+              <label class="sn-f sn-game"><span>Ke</span><select id="sn-to"></select></label>
+              <div class="sn-row">
+                <div class="sn-f"><span id="sn-out-lbl">Sensitivitas</span><button class="sn-out" id="sn-out" title="Klik untuk menyalin" aria-live="polite">–</button></div>
+                <label class="sn-f"><span>DPI <em id="sn-from-mouse-b" hidden>dari mouse</em></span><input id="sn-dpi-b" type="text" inputmode="numeric" maxlength="6" autocomplete="off" /></label>
+                <label class="sn-f sn-fov" hidden><span>FOV</span><input id="sn-fov-b" type="text" inputmode="numeric" maxlength="4" autocomplete="off" /></label>
+              </div>
+            </div>
+          </div>
+          <p class="hint sn-note" id="sn-note"></p>
+          <div class="tiles" id="sn-tiles"></div>
+        </section>
+        <section class="panel">
+          <h2>Kalkulator DPI <small id="sn-dpi-now"></small></h2>
+          <p class="hint">Ganti DPI mouse? Pasang sensitivitas ini di game yang sama supaya rasanya tidak berubah.</p>
+          <div class="tiles" id="sn-dpis"></div>
+        </section>
+        <section class="panel">
+          <h2>Putaran yang sama di semua game <small id="sn-all-dpi"></small></h2>
+          <div class="sn-all" id="sn-all"></div>
+          <p class="hint">Untuk bidikan biasa (hipfire), bukan scope atau ADS. Matikan akselerasi mouse di game. Hasilnya titik awal yang pas, rasanya tetap bisa sedikit beda karena FOV.</p>
         </section>
       </div>
 
@@ -421,7 +463,6 @@
           <div class="ac-actions" id="cs-actions" hidden>
             <span class="hint" id="cs-dirty"></span>
             <button id="cs-copy">Buat salinan</button>
-            <button id="cs-del" class="ghost">Hapus set</button>
             <button id="cs-revert" class="ghost">Batalkan perubahan</button>
             <button id="cs-save">Simpan</button>
             <button id="cs-apply" class="primary">Terapkan ke Windows</button>
@@ -445,7 +486,7 @@
             <li><label>Cadangan pengaturan app<small>popup, notifikasi, preset, tema &amp; lainnya ke file JSON (setting mouse ada di tab Mouse)</small></label>
               <span class="inline"><button id="app-export">Ekspor</button><button id="app-import">Impor</button><input type="file" id="app-import-file" accept=".json,application/json" hidden /></span>
             </li>
-            <li><label>Tur singkat<small>4 langkah: status mouse, pengaturan, tray, dan notifikasi</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
+            <li><label>Tur singkat<small>keliling semua fitur yang didukung mouse-mu, langkah demi langkah</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
             <li><label data-find="lapor report bug tidak terdeteksi not detected">Laporan mouse<small>info mouse dan perangkat USB lain yang tercolok, untuk dikirim ke pembuat Wispmouse; hanya membaca, tanpa nomor seri atau nama pengguna</small></label><button class="mouse-report">Salin laporan mouse</button></li>
             <li><label data-find="rekam record recorder gagal fail bug lapor report">Rekam masalah<small>rekam komunikasi Wispmouse dengan mouse sambil mengulangi hal yang gagal, lalu kirim teksnya</small></label><button class="rec-start">Rekam masalah</button></li>
             <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
@@ -587,10 +628,15 @@
     <footer class="bar">
       <label class="chk auto-apply" title="Setiap perubahan langsung dikirim ke mouse setelah jeda singkat"><input type="checkbox" id="auto-apply" /> Terapkan otomatis</label>
       <div class="actions">
-        <button id="to-reset" class="reset-link" data-cap="reset" aria-label="Reset ke bawaan: buka Danger zone di Pengaturan">Reset ke bawaan<span class="go">Ke Pengaturan<i>→</i></span></button>
+        <div class="more">
+          <button id="more-btn" title="Opsi lain" aria-label="Opsi lain" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" /></svg></button>
+          <div class="more-menu" id="more-menu" role="menu" hidden>
+            <button id="import" role="menuitem">Impor dari file</button>
+            <button id="export" role="menuitem">Ekspor ke file</button>
+            <button id="to-reset" role="menuitem" data-cap="reset" title="Buka Danger zone di Pengaturan">Reset ke bawaan <i>→</i></button>
+          </div>
+        </div>
         <button id="save-perm" hidden title="Simpan setting yang sekarang ada di mouse supaya tetap ada setelah mouse dimatikan">Simpan permanen <i class="beta">beta</i></button>
-        <button id="import">Impor</button>
-        <button id="export">Ekspor</button>
         <button id="undo" disabled title="Kembalikan setting sebelum perubahan terakhir">↶ Urungkan</button>
         <button id="revert" disabled>Batal</button>
         <button id="apply" class="primary" disabled>Terapkan</button>

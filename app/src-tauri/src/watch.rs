@@ -341,7 +341,7 @@ pub fn driver_id(st: &State) -> String {
 /// `hz`: the polling stored with it (a rate its own driver no longer lists has no index any more).
 /// `own`: stored by a version that knew which values were the mouse's own (`Preset::own_buttons`).
 /// `light`: dropped for another model. Buttons the app did not know when it was stored stay as the mouse has them.
-pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mut Settings, b: &mut [Button; 8], light: &mut Option<Light>) -> Result<(), String> {
+pub fn fit_to_mouse(driver: &str, hz: Option<crate::driver::StoredHz>, own: bool, st: &State, s: &mut Settings, b: &mut [Button; 8], light: &mut Option<Light>) -> Result<(), String> {
     if !same_mouse(driver, st) {
         *light = None; // its levels and effects mean nothing here
     }
@@ -358,6 +358,11 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
             }
             (s.dpi_count, s.active_stage) = (cur.dpi_count, cur.active_stage);
         }
+    }
+    // one driver can give its models different rate lists, so the stored Hz counts, not the index. Files from before 1.0.8
+    // are the other way round: their Hz came from the wrong list, their index is into this mouse's own
+    if let (true, Some(h)) = (same_mouse(driver, st), hz.filter(|h| h.exact)) {
+        s.rate_idx = st.rate_idx_of(h.hz).unwrap_or(0);
     }
     // DPI the mouse cannot take (`dpi_readonly`: model with an unknown sensor): the preset keeps the mouse's own
     let pc = to_pc(driver, st, s);
@@ -387,7 +392,7 @@ pub fn fit_to_mouse(driver: &str, hz: Option<u16>, own: bool, st: &State, s: &mu
         s.extras = cur_s.extras.clone();
         *b = cur_b;
         // the same Hz in this mouse's list; a rate it does not have: it keeps its own
-        s.rate_idx = hz.or_else(|| crate::driver::rate_hz_of(driver, s.rate_idx)).and_then(|hz| st.rate_idx_of(hz)).unwrap_or(0);
+        s.rate_idx = hz.map(|h| h.hz).or_else(|| crate::driver::rate_hz_of(driver, s.rate_idx)).and_then(|hz| st.rate_idx_of(hz)).unwrap_or(0);
         // what the other mouse has no setting for was only a stand-in
         if let Some(from) = crate::driver::caps_of(driver) {
             if from.debounce_max == 0 || (s.debounce_ms == DEB_KEEP && driver.starts_with("noir-m1")) {
@@ -531,7 +536,7 @@ pub fn apply_preset(app: &AppHandle, preset: &Preset) -> Result<State, String> {
     let st = dev.snapshot();
     let mut preset = preset.clone();
     let mut light = preset.light.take();
-    fit_to_mouse(&preset.driver, preset.rate_hz, preset.own_buttons, &st, &mut preset.settings, &mut preset.buttons, &mut light)?;
+    fit_to_mouse(&preset.driver, preset.stored_hz(), preset.own_buttons, &st, &mut preset.settings, &mut preset.buttons, &mut light)?;
     let profile = st.profile;
     let remappable = st.remappable();
     let stages = st.caps.as_ref().is_some_and(|c| c.takes_stages(preset.settings.dpi_count));
@@ -638,6 +643,7 @@ pub fn start_app_rules(app: AppHandle) {
                                 p.rule_restore_profile = st.profile;
                                 p.rule_restore_own = true;
                                 p.rule_restore_hz = st.rate_hz();
+                                p.rule_restore_own_rate = true;
                             });
                         }
                     }
@@ -650,9 +656,10 @@ pub fn start_app_rules(app: AppHandle) {
                 None => {
                     if let Some((mut s, mut b)) = restore.clone() {
                         let saved = app.state::<Store>().get();
+                        let hz = saved.rule_restore_hz.map(|hz| crate::driver::StoredHz { hz, exact: saved.rule_restore_own_rate });
                         let drv = saved.rule_restore_driver;
                         let mut light = saved.rule_restore_light;
-                        if fit_to_mouse(&drv, saved.rule_restore_hz, saved.rule_restore_own, &st, &mut s, &mut b, &mut light).is_err() {
+                        if fit_to_mouse(&drv, hz, saved.rule_restore_own, &st, &mut s, &mut b, &mut light).is_err() {
                             continue; // no readings from this mouse yet: try again
                         }
                         let ready = crate::unbind_unsaved(&app, st.profile, &mut b);
@@ -671,6 +678,7 @@ pub fn start_app_rules(app: AppHandle) {
                             p.rule_restore_profile = None;
                             p.rule_restore_own = false;
                             p.rule_restore_hz = None;
+                            p.rule_restore_own_rate = false;
                         });
                         popup(&app, Msg::new(Kind::Info, t("Profil aplikasi"), t("Setting semula")));
                     }
@@ -792,7 +800,7 @@ mod tests {
     #[test]
     fn preset_stage_0_keeps_the_mouse_stage() {
         let cur = st(2, 4, None, false);
-        let mut p = Preset { name: "p".into(), settings: cur.settings.clone().unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new(), light: None, own_buttons: true, rate_hz: None };
+        let mut p = Preset { name: "p".into(), settings: cur.settings.clone().unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new(), light: None, own_buttons: true, rate_hz: None, own_rate: true };
         p.settings.active_stage = 0;
         let mut cs = cur.settings.clone().unwrap();
         cs.active_stage = 2;
@@ -812,7 +820,7 @@ mod tests {
         cur.settings = Some(s);
         cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
         // a preset saved on a Spirit (old file: no driver) with its own extras and buttons
-        let mut p = Preset { name: "p".into(), settings: st(1, 3, None, false).settings.unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new(), light: None, own_buttons: true, rate_hz: None };
+        let mut p = Preset { name: "p".into(), settings: st(1, 3, None, false).settings.unwrap(), buttons: [[0x20, 1, 0, 0]; 8], driver: String::new(), light: None, own_buttons: true, rate_hz: None, own_rate: true };
         p.settings.extras.insert("sleep".into(), 5);
         fit_to_mouse(&p.driver, None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
         let (s, b) = merge(&p, cur.settings.as_ref().unwrap(), cur.buttons.as_ref().unwrap(), &crate::protocol::REMAPPABLE, false);
@@ -885,7 +893,81 @@ mod tests {
     }
 
     fn preset(driver: &str, s: Settings) -> Preset {
-        Preset { name: "p".into(), settings: s, buttons: [[0x20, 1, 0, 0]; 8], driver: driver.into(), light: None, own_buttons: true, rate_hz: None }
+        Preset { name: "p".into(), settings: s, buttons: [[0x20, 1, 0, 0]; 8], driver: driver.into(), light: None, own_buttons: true, rate_hz: None, own_rate: true }
+    }
+
+    fn exact(hz: u16) -> crate::driver::StoredHz {
+        crate::driver::StoredHz { hz, exact: true }
+    }
+
+    /// 1.0.7 stored the Hz of the driver's static list next to the index into the list of the mouse. The files it wrote for
+    /// an MCHOSE without 125 Hz and a Vancer still give the polling they were saved with: preset, history and per-app rule.
+    #[test]
+    fn polling_saved_by_1_0_7() {
+        // (caps id, list of the mouse, saved index, Hz 1.0.7 wrote, real Hz)
+        let vancer: &'static [u16] = &[500, 1000, 2000, 4000, 8000];
+        let mchose: &'static [u16] = &[500, 1000, 2000, 4000, 8000];
+        for (id, list, idx, wrote, real) in [
+            ("mchose", mchose, 3u8, 1000u16, 2000u16), ("mchose", mchose, 1, 125, 500), ("mchose", mchose, 4, 2000, 4000),
+            ("lamzu", vancer, 2, 250, 1000), ("lamzu", vancer, 4, 1000, 4000),
+        ] {
+            assert_eq!(crate::driver::rate_hz_of(id, idx), Some(wrote), "{id}: what 1.0.7 wrote");
+            let mut cur = st(2, 1, Some(50), false);
+            cur.buttons = Some([[0x20, 1, 0, 0]; 8]);
+            let mut c = cur.caps.clone().unwrap();
+            (c.id, c.rates_hz) = (id, list);
+            cur.caps = Some(c);
+            let set = Settings { rate_idx: idx, ..cur.settings.clone().unwrap() };
+            let b = [[0x20, 1, 0, 0]; 8];
+            let old = serde_json::json!({
+                "presets": [{ "name": "p", "settings": set, "buttons": b, "driver": id, "own_buttons": true, "rate_hz": wrote }],
+                "rule_restore": [set, b], "rule_restore_driver": id, "rule_restore_own": true, "rule_restore_hz": wrote,
+            });
+            let hz_after = |h: Option<crate::driver::StoredHz>, s: &Settings| {
+                let (mut s, mut b) = (s.clone(), b);
+                fit_to_mouse(id, h, true, &cur, &mut s, &mut b, &mut None).unwrap();
+                cur.hz_of(s.rate_idx)
+            };
+            // loaded, saved and loaded again
+            let mut p: crate::prefs::Prefs = serde_json::from_value(old).unwrap();
+            for _ in 0..2 {
+                p.update_loaded();
+                assert_eq!(hz_after(p.presets[0].stored_hz(), &p.presets[0].settings), Some(real), "{id} preset");
+                assert!(!p.rule_restore_own_rate);
+                let r = p.rule_restore_hz.map(|hz| crate::driver::StoredHz { hz, exact: p.rule_restore_own_rate });
+                assert_eq!(hz_after(r, &p.rule_restore.as_ref().unwrap().0), Some(real), "{id} rule");
+                p = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
+            }
+            let path = std::env::temp_dir().join(format!("wispmouse-undo107-{}-{id}-{idx}.json", std::process::id()));
+            let h = serde_json::json!([{ "t": 1, "settings": set, "buttons": b, "driver": id, "own_buttons": true, "rate_hz": wrote }]);
+            std::fs::write(&path, h.to_string()).unwrap();
+            let u = crate::undo::Undo::load(path.clone()).get(0).unwrap();
+            let _ = std::fs::remove_file(&path);
+            assert_eq!(hz_after(u.stored_hz(), &u.settings), Some(real), "{id} history");
+
+            // saved now at 8000 Hz, which the driver's static list may not have: survives a restart
+            let new = Preset { settings: Settings { rate_idx: 5, ..set.clone() }, rate_hz: cur.hz_of(5), ..preset(id, set.clone()) };
+            let mut q = crate::prefs::Prefs { presets: vec![new], ..Default::default() };
+            for _ in 0..2 {
+                q = serde_json::from_value(serde_json::to_value(&q).unwrap()).unwrap();
+                q.update_loaded();
+            }
+            assert_eq!(hz_after(q.presets[0].stored_hz(), &q.presets[0].settings), Some(8000));
+        }
+    }
+
+    /// Same mouse, another list (its model or receiver changed): the stored Hz counts, not the position in the list.
+    #[test]
+    fn stored_hz_beats_the_index() {
+        let mut cur = st(2, 1, Some(50), false);
+        cur.caps.as_mut().unwrap().rates_hz = &[500, 1000, 2000];
+        let fit = |idx, hz: Option<u16>| {
+            let mut s = Settings { rate_idx: idx, ..cur.settings.clone().unwrap() };
+            let mut b = [[0x20, 1, 0, 0]; 8];
+            fit_to_mouse("spirit", hz.map(exact), true, &cur, &mut s, &mut b, &mut None).map(|_| s.rate_idx)
+        };
+        assert_eq!(fit(4, Some(1000)), Ok(2));
+        assert_ne!(fit(7, Some(8000)), Ok(7), "never the position");
     }
 
     #[test]
@@ -1001,7 +1083,7 @@ mod tests {
         }
         let put = |driver: &str, hz: Option<u16>, s: Settings| {
             let mut p = preset(driver, s);
-            fit_to_mouse(driver, hz, true, &cur, &mut p.settings, &mut p.buttons, &mut None).map(|_| p.settings)
+            fit_to_mouse(driver, hz.map(exact), true, &cur, &mut p.settings, &mut p.buttons, &mut None).map(|_| p.settings)
         };
         let base = Settings { rate_idx: 0, debounce_ms: 0, scroll_reversed: false, ..cur.settings.clone().unwrap() };
         let got = put("razer", Some(250), base.clone()).unwrap();

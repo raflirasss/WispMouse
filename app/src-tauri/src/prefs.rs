@@ -33,6 +33,15 @@ pub struct Preset {
     /// `settings.rate_idx` in Hz (missing in old files, see `driver::loaded_rate`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_hz: Option<u16>,
+    /// `rate_hz` was read from the mouse's own rate list (1.0.8 and newer), see `driver::StoredHz`.
+    #[serde(default)]
+    pub own_rate: bool,
+}
+
+impl Preset {
+    pub fn stored_hz(&self) -> Option<crate::driver::StoredHz> {
+        self.rate_hz.map(|hz| crate::driver::StoredHz { hz, exact: self.own_rate })
+    }
 }
 
 /// While `exe` is the foreground app, `preset` is applied.
@@ -119,6 +128,8 @@ pub struct Prefs {
     pub rule_restore_own: bool,
     /// As `Preset::rate_hz`.
     pub rule_restore_hz: Option<u16>,
+    /// As `Preset::own_rate`.
+    pub rule_restore_own_rate: bool,
     /// Evening reminder to charge when the battery is low.
     pub remind: bool,
     /// Reminder time, minutes since midnight.
@@ -244,6 +255,7 @@ impl Default for Prefs {
             rule_restore_profile: None,
             rule_restore_own: false,
             rule_restore_hz: None,
+            rule_restore_own_rate: false,
             remind: true,
             remind_at: 21 * 60,
             stats: true,
@@ -351,7 +363,7 @@ mod tests {
         };
         let f = serde_json::json!({ "presets": [
             p("razer", 1, None), p("razer", 2, None), p("razer", 3, None), p("razer", 4, None), p("razer", 0, None), // old files
-            p("razer", 4, Some(2000)), p("razer", 2, Some(1000)), // the Hz counts
+            p("razer", 4, Some(2000)), p("razer", 2, Some(1000)), // with a Hz nothing moves
             p("spirit", 3, None), p("", 4, None), p("atk-3395", 4, None), p("gone", 2, None),
         ], "rule_restore": [Settings { rate_idx: 4, ..d.clone() }, b], "rule_restore_driver": "razer" });
         let mut x: Prefs = serde_json::from_value(f).unwrap();
@@ -360,7 +372,7 @@ mod tests {
         // 250 Hz is gone: 0 = keep what the mouse has
         let want = vec![
             (1, Some(125)), (0, Some(250)), (2, Some(500)), (3, Some(1000)), (0, None),
-            (4, Some(2000)), (3, Some(1000)),
+            (4, Some(2000)), (2, Some(1000)),
             (3, Some(500)), (4, Some(1000)), (4, Some(1000)), (2, None),
         ];
         assert_eq!(got(&x), want);

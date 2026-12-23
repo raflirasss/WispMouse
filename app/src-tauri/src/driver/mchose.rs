@@ -9,11 +9,12 @@
 //!   Every write echoes the block just read with only the changed bytes patched.
 //!
 //! Never sent: reset (0x0B / 0x0105), profile switch, buttons, macros, names, light, firmware update (the 0xFF0B
-//! collection is never opened), 8000 Hz. Lift-off is left out where the sources disagree on its codes.
+//! collection is never opened). 8000 Hz (mchose only) goes over the cable and the 8K receiver 0x1020, not over 0x100B,
+//! which nothing shows it on. Lift-off is left out where the sources disagree on its codes.
 //! Left out: the first A5 (VID 0x2023; its feature report id cannot be read from here), the MagDock (not a mouse).
 
 use super::budget::{gap, wait_for, Engine, Ident, Link, Proto, Spec, Xfer, KEEP, MODE_CABLE, MODE_DONGLE};
-use super::{Caps, Extra, Onboard};
+use super::{Caps, Extra, Limits, Onboard};
 use crate::protocol::{Battery, Firmware, Settings, STAGES};
 use std::collections::BTreeMap;
 
@@ -99,9 +100,13 @@ const RY_BLOCK: u8 = 0x67;
 const BLOCK: usize = 63;
 const RY_DPI_TOP: u16 = 42000;
 
-/// Block write: 125..4000. Single command 0x41: index 0 means "unchanged", so 125 Hz cannot be asked for.
-const RATES_BLOCK: [u16; 5] = [125, 500, 1000, 2000, 4000];
-const RATES_SINGLE: [u16; 4] = [500, 1000, 2000, 4000];
+/// Block write: 125..8000. Single command 0x41: index 0 means "unchanged", so 125 Hz cannot be asked for.
+const RATES_BLOCK: [u16; 6] = [125, 500, 1000, 2000, 4000, 8000];
+const RATES_SINGLE: [u16; 5] = [500, 1000, 2000, 4000, 8000];
+/// Hz of each polling index.
+const RY_HZ: [u16; 6] = [125, 500, 1000, 2000, 4000, 8000];
+/// The receiver of the family that is not the 8K one.
+const RY_PLAIN_RECEIVER: u16 = 0x100B;
 
 /// (VID, PID) of the receivers the whole family shares.
 const RY_RECEIVERS: [(u16, u16); 3] = [(VID, 0x100B), (VID, 0x1020), (VID_RT, 0x1020)];
@@ -177,8 +182,8 @@ fn ry_allowed(x: &Xfer) -> bool {
     match (*id, d.len()) {
         (RY_SHORT, 20) => match t[0] {
             RY_VERSION | RY_BATTERY => zero(1),
-            // one link at a time, never index 5 (8000 Hz)
-            RY_POLL => zero(3) && (t[1] == 0) != (t[2] == 0) && t[1] <= 4 && t[2] <= 4,
+            // one link at a time
+            RY_POLL => zero(3) && (t[1] == 0) != (t[2] == 0) && t[1] <= 5 && t[2] <= 5,
             RY_DEBOUNCE => t[1] <= 20 && zero(2),
             // lift-off alone: every toggle and the mode stay "unchanged"
             RY_PERF => t[1] <= 2 && zero(2),
@@ -239,6 +244,8 @@ fn ry_info(l: &mut dyn Link) -> Option<(u16, u8, bool)> {
 pub struct Ry {
     model: Option<&'static RyModel>,
     wireless: bool,
+    /// On the receiver that is not the 8K one.
+    plain: bool,
 }
 
 impl Ry {
@@ -295,7 +302,7 @@ impl Ry {
         for (i, d) in dpi.iter_mut().take(N).enumerate() {
             *d = u16le(b, 4 + i * 2);
         }
-        let hz = [125u16, 500, 1000, 2000, 4000, 8000].get(rate as usize);
+        let hz = RY_HZ.get(rate as usize);
         let mut extras = BTreeMap::new();
         let code = (b[17] & 3) as u16;
         if m.caps.extras.iter().any(|e| e.accepts(code)) {
@@ -369,10 +376,21 @@ impl Proto for Ry {
             None => RY_TABLE.iter().find(|m| names(name, m.name))?,
         };
         self.wireless = RY_RECEIVERS.contains(&(vid, pid));
+        self.plain = pid == RY_PLAIN_RECEIVER;
         self.model = Some(model);
         ry_block(l).ok()?;
         let (mode, cable) = if self.wireless { (MODE_DONGLE, false) } else { (MODE_CABLE, true) };
         Some(Ident { model: format!("MCHOSE {}", model.name), caps: model.caps, known: true, mode, cable })
+    }
+
+    fn limits(&self) -> Option<Limits> {
+        let rates = self.model?.caps.rates_hz;
+        Some(if self.plain {
+            let now = rates.iter().copied().filter(|&r| r < 8000).collect();
+            Limits { rates_hz: Some(now), rates_need_dongle: Some(vec![8000]), ..Default::default() }
+        } else {
+            Limits { rates_hz: Some(rates.to_vec()), ..Default::default() }
+        })
     }
 
     fn read(&mut self, l: &mut dyn Link) -> Result<Settings, String> {
@@ -389,7 +407,10 @@ impl Proto for Ry {
         let rate = new.rate_idx != cur.rate_idx && new.rate_idx != KEEP;
         let debounce = new.debounce_ms != cur.debounce_ms;
         let hz = rate.then(|| m.caps.rates_hz.get(new.rate_idx as usize - 1).copied().ok_or("polling di luar batas")).transpose()?;
-        let code = hz.map(|hz| [125u16, 500, 1000, 2000, 4000].iter().position(|&r| r == hz).unwrap_or(0) as u8);
+        if self.plain && hz == Some(8000) {
+            return Err("polling 8000 Hz butuh receiver 8K".into());
+        }
+        let code = hz.map(|hz| RY_HZ.iter().position(|&r| r == hz).unwrap_or(0) as u8);
 
         // the stored X table with the changed stages
         let mut x: Vec<u16> = (0..N).map(|i| u16le(&b, 4 + i * 2)).collect();
@@ -924,6 +945,8 @@ mod tests {
         assert_eq!(x(RY_LONG, &[RY_BLOCK]), wire("98", 64));
         assert_eq!(x(RY_SHORT, &[RY_POLL, 2, 0]), wire("be fd", 20)); // 09-polling-1000
         assert_eq!(x(RY_SHORT, &[RY_POLL, 0, 4]), wire("be ff fb", 20)); // 19-wireless-4000hz
+        assert_eq!(x(RY_SHORT, &[RY_POLL, 5, 0]), wire("be fa", 20)); // 11-polling-8000
+        assert_eq!(x(RY_SHORT, &[RY_POLL, 0, 5]), wire("be ff fa", 20)); // 20-wireless-8000hz
         assert_eq!(x(RY_SHORT, &[RY_DEBOUNCE, 1]), wire("bc fe", 20)); // 14-debounce-1ms
         assert_eq!(x(RY_SHORT, &[RY_PERF, 2]), wire("bd fd", 20)); // 12-lod-2mm
         // 21-2stage-1600dpi, first write
@@ -938,7 +961,7 @@ mod tests {
     fn ry_whitelist_refuses_the_rest() {
         let ok = |id, t: &[u8]| ry_allowed(&ry_frame(id, t));
         assert!(ok(RY_SHORT, &[RY_POLL, 4, 0]));
-        assert!(!ok(RY_SHORT, &[RY_POLL, 5, 0])); // 8000 Hz
+        assert!(ok(RY_SHORT, &[RY_POLL, 5, 0]) && !ok(RY_SHORT, &[RY_POLL, 6, 0]));
         assert!(!ok(RY_SHORT, &[RY_POLL, 0, 0]));
         assert!(!ok(RY_SHORT, &[0x0B, 0xAA, 0])); // reset
         assert!(!ok(RY_SHORT, &[0x58, 1])); // profile
@@ -987,6 +1010,23 @@ mod tests {
         let after = m.lock().unwrap().block.clone();
         let changed: Vec<usize> = (0..BLOCK).filter(|&i| before[i] != after[i]).collect();
         assert_eq!((changed, after[2]), (vec![2], 0x10));
+    }
+
+    #[test]
+    fn ry_8000_hz_on_the_cable_and_the_8k_receiver() {
+        for (mouse, vid, pid, at) in [(0x4015, VID, 0x4015, 1), (0x4015, VID_RT, 0x1020, 2), (0x4021, VID, 0x1020, 2), (0x4021, VID, 0x100B, 2), (0x4015, VID, 0x100B, 2)] {
+            let (mut e, m) = ry_engine(mouse, vid, pid, "x");
+            let (cx, st) = testkit::ctx();
+            e.read_all(&cx);
+            let ok = pid != 0x100B;
+            let l = st.lock().unwrap().limits.clone().unwrap();
+            assert_eq!((l.rates_hz.unwrap().contains(&8000), l.rates_need_dongle), (ok, (!ok).then(|| vec![8000])));
+            let before = m.lock().unwrap().block[at];
+            let mut new = st.lock().unwrap().settings.clone().unwrap();
+            new.rate_idx = e.caps().rates_hz.iter().position(|&r| r == 8000).unwrap() as u8 + 1;
+            assert_eq!(e.apply_settings(&cx, new).is_ok(), ok);
+            assert_eq!(m.lock().unwrap().block[at] >> 4, if ok { 5 } else { before >> 4 });
+        }
     }
 
     #[test]

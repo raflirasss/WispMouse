@@ -271,5 +271,5 @@ export function setRunning(running: boolean, enabled: boolean) {
   s.textContent = running ? "BERJALAN" : enabled ? "SIAGA" : "OFF";
   s.classList.toggle("on", running);
   s.classList.toggle("ready", !running && enabled);
-  $("ac-dot").hidden = !running;
+  document.querySelectorAll<HTMLElement>(".ac-dot").forEach((d) => (d.hidden = !running)); // on Alat and on Autoclicker
 }

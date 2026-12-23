@@ -11,11 +11,11 @@ Page 0xFFA0 usage 2; output report 0x0B (127 bytes `cmd len payload`), reply in 
 changed, are read back, and the old block is written again on a mismatch.
 
 ## Offered
-DPI per stage (X = Y; PAW3955 1..65000 step 1, others step 50), active stage, polling 125..4000 (cable and receiver have
+DPI per stage (X = Y; PAW3955 1..65000 step 1, others step 50), active stage, polling 125..8000 (per product and link, from the AJAZZ catalogue) (cable and receiver have
 their own byte), debounce 0..20, LOD, motion sync, angle snapping, battery.
 
 ## Never sent / left out
-Key map and macros, profile change, lighting, colours, stage count, ripple strength, sleep, firmware, 8000 Hz.
+Key map and macros, profile change, lighting, colours, stage count, ripple strength, sleep, firmware.
 DPI above 65000 (the window uses 16 bit). No family match: only the listed ids.
 Not ported: AJ139 V2 MC over Bluetooth (OpenMouse only detects it, no settings); NJ07 / NJ08 (VID A8A4/A8A5, which the
 Spirit driver takes).

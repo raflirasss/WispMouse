@@ -12,13 +12,13 @@
 //! Models in this file:
 //! - [`PROVEN`] (DeathAdder V4 Pro, its Carbon Fiber edition, Viper V4 Pro, DeathAdder V4 HyperSpeed), [`VIPER_HS`]
 //!   (Viper V4 HyperSpeed) and [`BASILISK`] (Basilisk V4 Pro): the six mice whose configurator was read. Each has
-//!   exactly what its configurator offers: DPI stages, 125..4000 Hz, sleep, low power limit, lift-off distance and
+//!   exactly what its configurator offers: DPI stages, 125..8000 Hz (the two HyperSpeed mice 4000), sleep, low power limit, lift-off distance and
 //!   buttons; the Basilisk also onboard profiles, lighting, macros and its scroll wheel.
 //! - [`OTHER`]: every other Razer mouse, PIDs from openrazer (Linux) only. Detected only: nothing is sent to them, not
 //!   even a firmware read (openrazer is a cross-check, not proof for a mouse).
 //!
 //! What we send to a proven mouse is limited by `allowed()`, per model. Never firmware/DFU, pairing, device-mode
-//! changes, serial numbers, 8000 Hz, or creating, deleting and resetting onboard profiles (nor the macro "defrag", which
+//! changes, serial numbers, or creating, deleting and resetting onboard profiles (nor the macro "defrag", which
 //! is a reset). Writes need a fresh GET_MODE answer that is not 3 (driver mode, which is how Synapse Web itself tells that
 //! the desktop app is using the mouse), are read back, and are undone when they fail half way.
 
@@ -128,10 +128,13 @@ const fn sized(c: Cmd, n: usize) -> Cmd {
 }
 
 /// `Settings.rate_idx` = index + 1. Every one of the six configurators lists 125, 500, 1000, 2000, 4000 and 8000 Hz for
-/// the cable and for its dongle (no 250 Hz; `isDongleHyperpollingDevice` is true for all of them). 8000 Hz stays out.
-const RATES_HZ: [u16; 5] = [125, 500, 1000, 2000, 4000];
+/// the cable and for its dongle (no 250 Hz; `isDongleHyperpollingDevice` is true for all of them).
+const RATES_HZ: [u16; 6] = [125, 500, 1000, 2000, 4000, 8000];
+const RATES_4K: [u16; 5] = [125, 500, 1000, 2000, 4000];
+/// The two HyperSpeed mice stop at 4000: nothing shows that the receiver in their box really runs at 8000 Hz.
+const NO_8K: [u16; 2] = [0xB005, 0xB007];
 /// High-speed wire codes per rate (Synapse `Mt`: 8000 Hz 1, 4000 2, 2000 4, 1000 8, 500 16, 250 32, 125 64).
-const RATE_CODE_HS: [u8; 5] = [64, 16, 8, 4, 2];
+const RATE_CODE_HS: [u8; 6] = [64, 16, 8, 4, 2, 1];
 const DPI_MIN: u16 = 100;
 const MAX_STAGES: usize = 5;
 
@@ -448,22 +451,24 @@ const fn caps(
     }
 }
 
-pub static CAPS: Caps = caps(
-    "razer",
-    "Razer",
-    &[
-        "Razer DeathAdder V4 Pro",
-        "Razer Viper V4 Pro",
-        "Razer DeathAdder V4 Pro Carbon Fiber Edition",
-        "Razer DeathAdder V4 HyperSpeed",
-    ],
-    50000,
-    &EXTRAS,
-    ONBOARD,
-    &PROVEN_IDS,
-);
-pub static CAPS_VIPER_HS: Caps =
-    caps("razer-viper-hs", "Razer Viper V4 HyperSpeed", &["Razer Viper V4 HyperSpeed"], 33000, &EXTRAS_VIPER_HS, ONBOARD, &VIPER_HS_IDS);
+const CAPS_MODELS: &[&str] = &[
+    "Razer DeathAdder V4 Pro",
+    "Razer Viper V4 Pro",
+    "Razer DeathAdder V4 Pro Carbon Fiber Edition",
+    "Razer DeathAdder V4 HyperSpeed",
+];
+pub static CAPS: Caps = caps("razer", "Razer", CAPS_MODELS, 50000, &EXTRAS, ONBOARD, &PROVEN_IDS);
+/// `CAPS` of the DeathAdder V4 HyperSpeed (`NO_8K`): the same but the polling list.
+static CAPS_DA_HS: Caps = {
+    let mut c = caps("razer", "Razer", CAPS_MODELS, 50000, &EXTRAS, ONBOARD, &PROVEN_IDS);
+    c.rates_hz = &RATES_4K;
+    c
+};
+pub static CAPS_VIPER_HS: Caps = {
+    let mut c = caps("razer-viper-hs", "Razer Viper V4 HyperSpeed", &["Razer Viper V4 HyperSpeed"], 33000, &EXTRAS_VIPER_HS, ONBOARD, &VIPER_HS_IDS);
+    c.rates_hz = &RATES_4K;
+    c
+};
 pub static CAPS_BASILISK: Caps =
     caps("razer-basilisk", "Razer Basilisk V4 Pro", &["Razer Basilisk V4 Pro"], 50000, &EXTRAS_BASILISK, ONBOARD_BASILISK, &BASILISK_IDS);
 
@@ -580,10 +585,11 @@ pub struct Gate<'a> {
     pub regions: &'a [u8],
     /// Puts back exactly what was read moments ago, when a change failed half way (`UNDO`).
     pub undo: Option<[u8; LEN]>,
+    /// 8000 Hz may be set (every proven mouse but `NO_8K`).
+    pub eight_k: bool,
 }
 
 /// Commands that may put back a value the app itself would not write (a Synapse macro on a button, asymmetric lift-off).
-/// Not the polling rate: 8000 Hz is never written.
 const UNDO: [Cmd; 12] = [
     SET_SLEEP, SET_LOW_POWER, SET_LEDS, SET_DIMMING, SET_TRACKING, SET_LIFT, SET_ANGLE, SET_WHEEL_MODE, SET_WHEEL_ACCEL,
     SET_SMART_REEL, SET_BUTTON, SET_EFFECT,
@@ -614,7 +620,7 @@ pub fn allowed(f: &[u8; LEN], g: &Gate) -> bool {
     match cmd {
         GET_FIRMWARE | GET_MODE => zero_from(0),
         GET_RATE_HS | GET_STAGES => per_profile && zero_from(1),
-        SET_RATE_HS => per_profile && RATE_CODE_HS.contains(&a[1]) && zero_from(2),
+        SET_RATE_HS => per_profile && RATE_CODE_HS.contains(&a[1]) && (a[1] != 1 || g.eight_k) && zero_from(2),
         GET_BATTERY | GET_CHARGING => a[0] == BATTERY_ID && zero_from(1),
         SET_DPI => per_profile && dpi_ok(1) && dpi_ok(3) && zero_from(5),
         (_, 0x04, 0x06) => {
@@ -721,7 +727,7 @@ pub fn parse_battery(level: &[u8], charging: Option<&[u8]>) -> Battery {
     Battery { percent, charging }
 }
 
-/// High-speed wire code -> rate index (0 = not one of ours, e.g. 8000 / 250 Hz).
+/// High-speed wire code -> rate index (0 = not one of ours, e.g. 250 Hz).
 pub fn rate_idx(code: u8) -> u8 {
     RATE_CODE_HS.iter().position(|&c| c == code).map_or(0, |i| i as u8 + 1)
 }
@@ -891,7 +897,7 @@ pub fn settings_of(c: &Caps, h: &Held) -> Settings {
         }
     }
     Settings {
-        rate_idx: h.rate.map_or(0, rate_idx),
+        rate_idx: h.rate.map(rate_idx).filter(|&i| i as usize <= c.rates_hz.len()).unwrap_or(KEEP),
         dpi_count: h.stages.list.len() as u8,
         active_stage: h.stages.active,
         dpi,
@@ -910,8 +916,8 @@ pub struct Step {
 
 /// Decides what to write. `new` is a full target (window Apply, preset, undo, per-app profile, or the worker's
 /// one-field change built on fresh_settings) and is written as given; `h` is what the mouse said in this same apply.
-/// A setting is written only when `new` differs from the mouse: one that is equal is neither checked nor written (so an
-/// 8000 Hz rate or an off-step DPI left by Synapse does not block changing another one). `rate_idx` 0 in `new` is `KEEP`
+/// A setting is written only when `new` differs from the mouse: one that is equal is neither checked nor written (so a
+/// 250 Hz rate or an off-step DPI left by Synapse does not block changing another one). `rate_idx` 0 in `new` is `KEEP`
 /// (the window shows an unknown rate as 0), and an extra missing in `new` is left as it is.
 pub fn plan(c: &Caps, max_dpi: u16, profile: u8, new: &Settings, h: &Held) -> Result<Vec<Step>, String> {
     let cur = settings_of(c, h);
@@ -1310,6 +1316,10 @@ impl Razer {
         t
     }
 
+    fn eight_k(&self) -> bool {
+        self.mouse.is_some_and(|m| !NO_8K.contains(&m.pid))
+    }
+
     fn max_dpi(&self) -> u16 {
         match self.mouse {
             Some(m) if m.max_dpi > 0 => m.max_dpi,
@@ -1325,6 +1335,7 @@ impl Razer {
             profiles: &self.profiles,
             regions: &self.regions,
             undo: self.undo,
+            eight_k: self.eight_k(),
         };
         allowed(q, &g)
     }
@@ -1716,7 +1727,7 @@ impl Razer {
 
 impl Driver for Razer {
     fn caps(&self) -> &'static Caps {
-        self.model.caps
+        if self.mouse.is_some_and(|m| m.pid == 0xB007) { &CAPS_DA_HS } else { self.model.caps }
     }
 
     /// Cable before dongle (Synapse Web ignores the dongle while the cable is in). The control collection is a
@@ -1851,7 +1862,7 @@ impl Driver for Razer {
         let max_dpi = self.max_dpi();
         let ok = got.is_some();
         let profile = self.model.full.then(|| self.profiles.iter().position(|p| *p == self.profile)).flatten();
-        let set = got.map(|h| settings_of(self.model.caps, &h));
+        let set = got.map(|h| settings_of(self.caps(), &h));
         cx.update(|s| {
             s.firmware = Some(Firmware { name: model.clone(), receiver, mouse: fw.unwrap_or_default(), model, max_dpi });
             if bat.is_some() {
@@ -1904,7 +1915,7 @@ impl Driver for Razer {
         self.same_profile(cx)?;
         self.last_dpi_check = Some(Instant::now());
         let h = self.read_held(cx, true).map_err(|_| "Mouse tidak menjawab; tidak ada yang ditulis".to_string())?;
-        let fresh = settings_of(self.model.caps, &h);
+        let fresh = settings_of(self.caps(), &h);
         let old = cx.state().settings;
         if old.as_ref() != Some(&fresh) {
             let live = |s: &Settings| (s.active_stage, s.dpi[crate::device::State::stage_index(s)]);
@@ -1942,8 +1953,12 @@ impl Driver for Razer {
             return Err("Mouse Razer ini belum mendukung atur DPI/polling di Wispmouse (terdeteksi saja).".into());
         }
         self.same_profile(cx)?;
-        let c = self.model.caps;
+        let c = self.caps();
         let h = self.read_held(cx, true).map_err(|e| format!("{}; tidak ada yang ditulis", err_text(e, "baca setting")))?;
+        let hz = (new.rate_idx as usize).checked_sub(1).and_then(|i| c.rates_hz.get(i));
+        if hz == Some(&8000) && !self.eight_k() && h.rate != Some(1) {
+            return Err("polling 8000 Hz tidak didukung receiver ini".into());
+        }
         let steps = plan(c, self.max_dpi(), self.profile, &new, &h)?;
         if steps.is_empty() {
             // the mouse already has the target: show what it has
@@ -2209,7 +2224,7 @@ mod tests {
     }
 
     fn gate(model: &'static Model) -> Gate<'static> {
-        Gate { model, max_dpi: model.mice[0].max_dpi, profile: 1, profiles: &[1, 2, 4], regions: &[1, 10], undo: None }
+        Gate { model, max_dpi: model.mice[0].max_dpi, profile: 1, profiles: &[1, 2, 4], regions: &[1, 10], undo: None, eight_k: !NO_8K.contains(&model.mice[0].pid) }
     }
 
     /// First 10 bytes + crc of frames built the way Synapse Web's rzDevice25 builds them (`_createDataSend`:
@@ -2313,9 +2328,10 @@ mod tests {
         };
         assert!(st(5, 5, 5) && st(1, 1, 1));
         assert!(!st(6, 1, 6) && !st(0, 0, 0) && !st(5, 0, 5) && !st(5, 6, 5) && !st(4, 1, 5) && !st(5, 1, 4));
-        // polling: 125, 500, 1000, 2000, 4000; never 8000 (code 1) nor 250 (not listed by Synapse)
+        // polling: 125, 500, 1000, 2000, 4000, 8000 (code 1, not on the HyperSpeed mice); never 250 (not listed by Synapse)
         for c in 0..=255 {
-            assert_eq!(p(SET_RATE_HS, &[1, c]), [64, 16, 8, 4, 2].contains(&c), "{c}");
+            assert_eq!(p(SET_RATE_HS, &[1, c]), [64, 16, 8, 4, 2, 1].contains(&c), "{c}");
+            assert_eq!(ok(&VIPER_HS, SET_RATE_HS, &[1, c]), [64, 16, 8, 4, 2].contains(&c), "{c}");
         }
         // settings: exactly Synapse's ranges
         for s in 0..=1000u16 {
@@ -2381,7 +2397,7 @@ mod tests {
         let g = Gate { undo: Some(frame(0, SET_BUTTON, &btn(4, 0, &[3, 3, 1, 2, 1]))), ..gate(&BASILISK) };
         assert!(allowed(&frame(9, SET_BUTTON, &btn(4, 0, &[3, 3, 1, 2, 1])), &g));
         assert!(!allowed(&frame(9, SET_BUTTON, &btn(4, 0, &[3, 3, 1, 2, 2])), &g));
-        let never: [(Cmd, &[u8]); 4] = [(SET_RATE_HS, &[1, 1]), (DELETE_MACRO, &[0, 1]), ((1, 5, 3), &[2]), ((2, 0, 4), &[3, 0])];
+        let never: [(Cmd, &[u8]); 4] = [(SET_RATE_HS, &[1, 32]), (DELETE_MACRO, &[0, 1]), ((1, 5, 3), &[2]), ((2, 0, 4), &[3, 0])];
         for (c, a) in never {
             assert!(!allowed(&frame(0, c, a), &Gate { undo: Some(frame(0, c, a)), ..gate(&BASILISK) }), "{c:02X?}");
         }
@@ -2433,8 +2449,8 @@ mod tests {
         assert_eq!(parse_battery(&[0, 2], None).percent, Some(0));
         assert_eq!(parse_battery(&[0], None).percent, None);
         // rate codes
-        assert_eq!([64, 16, 8, 4, 2].map(rate_idx), [1, 2, 3, 4, 5]);
-        assert_eq!([1, 32, 0].map(rate_idx), [0; 3]); // 8000 and 250 Hz: shown as unknown
+        assert_eq!([64, 16, 8, 4, 2, 1].map(rate_idx), [1, 2, 3, 4, 5, 6]);
+        assert_eq!([32, 0].map(rate_idx), [0; 2]); // 250 Hz: shown as unknown
         for (hz, code) in RATES_HZ.iter().zip(RATE_CODE_HS) {
             assert_eq!(*hz as u32 * code as u32, 8000);
         }
@@ -2532,7 +2548,7 @@ mod tests {
             assert_eq!(Group::LowPower.parse(&[vec![percent_raw(*p)]]), [Some(*p)]);
         }
         // values the app has no choice for are left out: 90 s, asymmetric lift-off, smart tracking off
-        let mut h = held(&[800], 1, 1);
+        let mut h = held(&[800], 1, 32);
         h.groups = vec![(Group::Sleep, vec![vec![0, 90]]), (Group::Lift, vec![vec![0, 4, 1], vec![0, 4, 4, 1]])];
         assert!(settings_of(&CAPS, &h).extras.is_empty());
         assert_eq!(settings_of(&CAPS, &h).rate_idx, 0);
@@ -2569,8 +2585,8 @@ mod tests {
             (SET_LEDS, vec![2, 0, 3]),
         ];
         assert_eq!(writes(&n, &h).unwrap(), want);
-        // what the mouse has but the app cannot name stays: 8000 Hz, off-step stage, X != Y, missing extras
-        let mut h = held(&[1234, 800], 2, 1);
+        // what the mouse has but the app cannot name stays: 250 Hz, off-step stage, X != Y, missing extras
+        let mut h = held(&[1234, 800], 2, 32);
         h.stages.list[0].2 = 900;
         let mut n = settings_of(&CAPS, &h);
         assert_eq!(n.rate_idx, KEEP);
@@ -2579,7 +2595,7 @@ mod tests {
         let w = writes(&n, &h).unwrap();
         assert_eq!(w[1].1, hex("01 02 02 00 04 D2 03 84 00 00 01 06 40 06 40 00 00"));
         assert_eq!(w.len(), 2);
-        // a rate is written over 8000 Hz, but 8000 Hz is never put back
+        // a rate is written over 250 Hz, but 250 Hz is never put back
         n.rate_idx = 1;
         let steps = plan(&CAPS, 50000, 1, &n, &h).unwrap();
         assert_eq!(steps[1], Step { write: vec![(SET_RATE_HS, vec![1, 64])], undo: vec![] });
@@ -2622,7 +2638,7 @@ mod tests {
         bad(&|n| n.dpi[1] = 825);
         bad(&|n| n.dpi[1] = 50);
         bad(&|n| n.dpi[1] = 33050);
-        bad(&|n| n.rate_idx = 6);
+        bad(&|n| n.rate_idx = 7);
         bad(&|n| n.scroll_reversed = true);
         bad(&|n| n.debounce_ms = 4);
         bad(&|n| n.extras.extend([("sleep".to_string(), 90)]));
@@ -3252,7 +3268,7 @@ mod tests {
     fn caps_match_the_models() {
         for m in [&PROVEN, &VIPER_HS, &BASILISK] {
             let c = m.caps;
-            assert_eq!((c.rates_hz, c.max_stages), (&[125, 500, 1000, 2000, 4000][..], 5));
+            assert_eq!((c.rates_hz, c.max_stages), (if std::ptr::eq(m, &VIPER_HS) { &RATES_4K[..] } else { &RATES_HZ[..] }, 5));
             // every extra is written by exactly one group, and the other way round
             let mut keys: Vec<&str> = m.groups.iter().flat_map(|g| g.keys()).copied().collect();
             let mut x: Vec<&str> = c.extras.iter().map(|x| x.key).collect();
@@ -3286,6 +3302,19 @@ mod tests {
         for (v, label) in &ANGLE[1..] {
             let deg = if *v > 44 { *v as i32 - 256 } else { *v as i32 };
             assert_eq!(*label, format!("{deg}°"));
+        }
+    }
+
+    /// The DeathAdder V4 HyperSpeed shares everything with the other mice of its group but 8000 Hz.
+    #[test]
+    fn deathadder_hyperspeed_has_no_8000_hz() {
+        let mut d = Razer::new(&PROVEN);
+        for m in &PROVEN_MICE {
+            d.mouse = Some(m);
+            let c = d.caps();
+            assert_eq!((c.id, c.rates_hz.contains(&8000)), ("razer", m.pid != 0xB007), "{}", m.name);
+            assert_eq!(d.eight_k(), m.pid != 0xB007);
+            assert_eq!((c.dpi_max, c.extras.len(), c.models, c.usb_ids), (CAPS.dpi_max, CAPS.extras.len(), CAPS.models, CAPS.usb_ids));
         }
     }
 

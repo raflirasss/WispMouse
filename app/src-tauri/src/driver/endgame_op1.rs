@@ -17,7 +17,7 @@
 //!   stage is active, so `active_stage` is always 1 and never written.
 //!
 //! Sent: 0x12, 0x02 (firmware), 0x0E (mouse info), the store / block writes of the fields above with values the
-//! official tools offer. Never: factory reset (0x13), firmware, glass mode, 8000 Hz (capped at 4000), buttons,
+//! official tools offer. Never: factory reset (0x13), firmware, glass mode, buttons,
 //! SPDT / multiclick / handedness, angle tuning, LED, profiles.
 
 use std::thread::sleep;
@@ -119,8 +119,10 @@ fn model(pid: u16) -> Option<&'static Model> {
 
 // ---------- caps ----------
 
-/// Wired 8K: every 8000 / divider rate the tools list, capped below 8000.
-const RATES_8K: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+/// Wired 8K: every 8000 / divider rate the tools list.
+const RATES_8K: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+/// These two cannot run motion sync at 8000 Hz (`motionSyncAt8k` false in OpenMouse).
+const NO_SYNC_AT_8K: [u16; 2] = [0x1964, 0x1966];
 /// `EGG_4K_V1_POLLING_RATES` / `EGG_4K_POLLING_RATES` (125 = the v2's "Office Mode", divider 0x40).
 const RATES_4K: [u16; 3] = [1000, 2000, 4000];
 const RATES_4K_V2: [u16; 4] = [125, 1000, 2000, 4000];
@@ -363,6 +365,9 @@ fn patch(g: &Group, m: &Model, cfg: &[u8], cur: &Settings, new: &Settings) -> Re
     }
     if let Some(v) = changed("motion_sync") {
         out[O_SYNC] = v as u8;
+    }
+    if NO_SYNC_AT_8K.contains(&m.pid) && out[O_DIVIDER] == 1 && out[O_SYNC] != 0 && (out[O_DIVIDER], out[O_SYNC]) != (cfg[O_DIVIDER], cfg[O_SYNC]) {
+        return Err("Motion sync tidak bisa jalan di 8000 Hz pada mouse ini. Matikan motion sync dulu, atau pilih polling lain.".into());
     }
     if let Some(v) = changed("angle_snap") {
         out[O_SNAP] = v as u8;
@@ -966,11 +971,18 @@ pub(crate) mod tests {
         let (cx, st) = ctx();
         let mut sim = Sim::new(false);
         sim.blob[0x05] = 1; // 8000 Hz
+        sim.blob[O_SYNC - BLOB] = 0;
         let mut d = driver(&EGG_8K, 0x1964, sim);
         d.read_all(&cx);
         let s = st.lock().unwrap().settings.clone().unwrap();
-        assert_eq!(s.rate_idx, KEEP, "8000 Hz is not offered: kept as is");
+        assert_eq!(s.rate_idx, 7);
+        // no motion sync at 8000 Hz on this one
         let mut new = s.clone();
+        new.extras.insert("motion_sync".into(), 1);
+        assert!(d.apply_settings(&cx, new).unwrap_err().contains("8000"));
+        assert_eq!(d.sim.as_ref().unwrap().stores, 0);
+        let mut new = s.clone();
+        new.rate_idx = 6;
         new.dpi_count = 2;
         new.dpi[1] = 3200;
         new.extras.insert("motion_sync".into(), 1);
@@ -979,14 +991,21 @@ pub(crate) mod tests {
         d.apply_settings(&cx, new).unwrap();
         let b = &d.sim.as_ref().unwrap().blob;
         assert_eq!((b[O_LEVELS - BLOB], b[O_SYNC - BLOB], b[O_FILTER - BLOB] & 1, b[O_LOD - BLOB]), (2, 1, 0, 2));
-        assert_eq!(b[O_DIVIDER - BLOB], 1, "the rate stays untouched");
+        assert_eq!(b[O_DIVIDER - BLOB], 2);
         assert_eq!(d.sim.as_ref().unwrap().stores, 1);
+        // now motion sync is on: 8000 Hz is refused until it is off
+        let mut fast = st.lock().unwrap().settings.clone().unwrap();
+        fast.rate_idx = 7;
+        assert!(d.apply_settings(&cx, fast.clone()).is_err());
+        fast.extras.insert("motion_sync".into(), 0);
+        d.apply_settings(&cx, fast).unwrap();
+        assert_eq!(d.sim.as_ref().unwrap().blob[O_DIVIDER - BLOB], 1);
         // a mouse that keeps its old config: the write is reported, State shows what the mouse has
         d.sim.as_mut().unwrap().keep = true;
         let mut again = st.lock().unwrap().settings.clone().unwrap();
         again.rate_idx = 4;
         assert!(d.apply_settings(&cx, again).is_err());
-        assert_eq!(st.lock().unwrap().settings.as_ref().unwrap().rate_idx, KEEP);
+        assert_eq!(st.lock().unwrap().settings.as_ref().unwrap().rate_idx, 7);
     }
 
     #[test]
@@ -1001,7 +1020,7 @@ pub(crate) mod tests {
         base[O_GLASS] = 0;
         let mut n = base.clone();
         n[O_DIVIDER] = 1; // 8000 Hz
-        assert!(!diff_ok(&EGG_8K_V2, m, &base, &n));
+        assert!(diff_ok(&EGG_8K_V2, m, &base, &n) && !diff_ok(&EGG_4K_V2, m, &base, &n));
         n[O_DIVIDER] = 2; // 4000 Hz
         assert!(diff_ok(&EGG_8K_V2, m, &base, &n));
         n[O_GLASS] = 1;
@@ -1014,7 +1033,7 @@ pub(crate) mod tests {
         assert!(Kind::El1.dpi_ok(40_000, 1_603) && !Kind::El1.dpi_ok(40_000, 40_001));
         assert!(!Kind::V1.dpi_ok(26_000, 30_000));
         for c in [&CAPS_8K, &CAPS_8K_V2, &CAPS_EL1, &CAPS_4K, &CAPS_4K_V2] {
-            assert!(c.rates_hz.iter().all(|&r| r < 8000), "{}", c.id);
+            assert_eq!(c.rates_hz.contains(&8000), c.id.contains("8k") || c.id == "egg-el1", "{}", c.id);
             assert!(!c.verified && !c.buttons && !c.onboard.save_permanent);
         }
         assert_eq!(firmware_version(&[0u8; 20]), None);

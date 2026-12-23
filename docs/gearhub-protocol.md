@@ -27,5 +27,6 @@ AJ159 Apex, AJ179 PRO, Lingbao M5 Pro, Attack Shark R2 / R3 / X3 Pro, XINMENG M3
 only (DPI max 26000). Unknown RY6601 id: read-only (OpenMouse refuses writes too).
 
 ## Never sent / left out
-Key matrix writes (buttons), sleep, stage count, colours, profile change, reset, pairing, firmware, 8000 Hz.
+Key matrix writes (buttons), sleep, stage count, colours, profile change, reset, pairing, firmware. 8000 Hz (code 129) only for R2 (1893) and AJ179 PRO (1851) on receiver 402D, both
+seen on a real mouse, and AJ159 Apex (1755) on 5007, read at 8000.
 Bluetooth (0x402C, 0x503C; input/output report 6) is not handled.

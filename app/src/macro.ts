@@ -150,7 +150,7 @@ export function initMacro(d: Deps) {
   });
   // leaving the tab (tab buttons, or any other way main.ts switches) or the window ends the capture
   document.addEventListener("click", (e) => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>("#tabs button[data-tab]");
+    const t = (e.target as HTMLElement).closest<HTMLElement>(".nav button, [data-go]");
     if (t && t.dataset.tab !== "macro") cancelCapture();
   }, true);
   window.addEventListener("blur", cancelCapture);
@@ -242,7 +242,7 @@ export function initMacro(d: Deps) {
 async function removeSlot(i: number) {
   const m = draft[i];
   if (!m || recording) return;
-  const used = onSave() ? (boundTo(i).length ? "\n\nIsinya tetap ada di mouse sampai tombolnya diganti di tab Mouse." : "") : boundTo(i).length ? "\n\nTombol yang memakai macro ini kembali ke fungsi aslinya." : "";
+  const used = onSave() ? (boundTo(i).length ? "\n\nIsinya tetap ada di mouse sampai tombolnya diganti di Fungsi tombol." : "") : boundTo(i).length ? "\n\nTombol yang memakai macro ini kembali ke fungsi aslinya." : "";
   if (!(await ask(`Hapus macro "${m.name || `Macro ${i + 1}`}"?${used}`, { title: "Hapus macro", ok: "Hapus", danger: true }))) return;
   draft[i] = null;
   sel = i;
@@ -283,7 +283,7 @@ async function save(auto: boolean) {
     if (editedMeanwhile) (draft = keep), render(); // auto save picks those up next
     if (onSave()) {
       const on = saved[sel] && boundTo(sel).length;
-      return deps.say(on ? "Macro tersimpan di aplikasi. Tekan Simpan permanen di tab Mouse supaya isinya masuk ke mouse." : "Macro tersimpan di aplikasi. Pasang ke tombol, lalu Simpan permanen di tab Mouse.", "ok");
+      return deps.say(on ? "Macro tersimpan di aplikasi. Tekan Simpan permanen di Fungsi tombol supaya isinya masuk ke mouse." : "Macro tersimpan di aplikasi. Pasang ke tombol, lalu Simpan permanen di Fungsi tombol.", "ok");
     }
     deps.say(auto ? "Macro tersimpan otomatis ke mouse." : `${n} macro tersimpan di mouse.${saved[sel] && !boundTo(sel).length ? " Pasang ke tombol supaya bisa dipakai." : ""}`, "ok");
   }
@@ -297,12 +297,12 @@ async function bind() {
   const count = v === "cn" ? Math.max(2, Math.min(maxCount(), Math.round(Number($<HTMLInputElement>("mc-times").value) || 2))) : 1;
   if (onSave()) {
     deps.onBind?.(button, [0x70, sel, count, mode]);
-    return deps.say(`"${saved[sel]!.name}" dipasang di tombol ${btn(button)}. Tekan Simpan permanen di tab Mouse supaya masuk ke mouse.`, "ok");
+    return deps.say(`"${saved[sel]!.name}" dipasang di tombol ${btn(button)}. Tekan Simpan permanen di Fungsi tombol supaya masuk ke mouse.`, "ok");
   }
   const st = await deps.run("Memasang macro…", () => invokeAsking<DevState>("bind_macro", { button, slot: sel, mode, count }));
   if (st) {
     deps.onDev(st);
-    deps.say(`"${saved[sel]!.name}" terpasang di tombol ${btn(button)}. Kembalikan lewat tab Mouse atau Urungkan.`, "ok");
+    deps.say(`"${saved[sel]!.name}" terpasang di tombol ${btn(button)}. Kembalikan lewat Fungsi tombol atau Urungkan.`, "ok");
   }
 }
 
@@ -391,7 +391,7 @@ function renderNote() {
   const own = !!dev?.caps?.macro_slot_is_button;
   if (onSave()) {
     $("mc-note").hidden = false;
-    $("mc-note").textContent = "Macro disimpan di aplikasi. Macro masuk ke mouse lewat Simpan permanen di tab Mouse, bersama tombolnya.";
+    $("mc-note").textContent = "Macro disimpan di aplikasi. Macro masuk ke mouse lewat Simpan permanen di Fungsi tombol, bersama tombolnya.";
     return;
   }
   $("mc-note").hidden = !b && !own && !dev?.caps?.macro_needs_button;
@@ -480,7 +480,7 @@ function renderBind() {
   const taken = (dev?.buttons ?? []).filter((b, i) => b[0] === 0x70 && i !== Number(pick.value)).length;
   const full = max > 0 && taken >= max;
   $<HTMLButtonElement>("mc-bind").disabled = !ok || full || !usable(sel);
-  $("mc-bind").title = !usable(sel) ? "Tidak ada tombol untuk slot ini. Pakai slot lain." : full ? `Maksimal ${max} tombol macro di mouse ini. Lepas satu dulu di tab Mouse.` : ok ? "" : online() ? (onSave() ? "Simpan macro ini dulu" : "Simpan macro ini ke mouse dulu") : "Mouse tidak terhubung";
+  $("mc-bind").title = !usable(sel) ? "Tidak ada tombol untuk slot ini. Pakai slot lain." : full ? `Maksimal ${max} tombol macro di mouse ini. Lepas satu dulu di Fungsi tombol.` : ok ? "" : online() ? (onSave() ? "Simpan macro ini dulu" : "Simpan macro ini ke mouse dulu") : "Mouse tidak terhubung";
 }
 
 const totalMs = (ev: MacroEvent[]) => ev.reduce((s, e) => s + e.delay, 0);

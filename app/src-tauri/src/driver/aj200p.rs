@@ -8,7 +8,10 @@
 //! - `17`/`18` settings block, `19`/`1A` DPI table. A write sends the block as read with only the offered bytes changed,
 //!   then reads it back; a mismatch writes the old block again.
 //!
-//! Never sent: key map, profile change, lighting, stage count, sleep, macros, firmware, 8000 Hz.
+//! Never sent: key map, profile change, lighting, stage count, sleep, macros, firmware.
+//!
+//! Polling per product and link is AJAZZ's own catalogue (2.2.5): PAW3311 stops at 1000 Hz; the others take 8000 Hz on
+//! the cable, and over 2.4 GHz only the mice whose receiver the catalogue lists at 8000.
 
 use std::collections::BTreeMap;
 use std::thread::sleep;
@@ -33,7 +36,9 @@ const WAIT: Duration = Duration::from_millis(2000);
 const SETTLE: Duration = Duration::from_millis(250);
 const RATE_HZ: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
 const RATE_CODE: [u8; 7] = [8, 4, 2, 1, 16, 32, 64];
-const RATES: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+const RATES_1K: [u16; 4] = [125, 250, 500, 1000];
+/// The caps of every mouse but the PAW3311 ones: 8000 Hz on the cable (all) or over 2.4 GHz (see `Product::rates`).
+const RATES: [u16; 7] = RATE_HZ;
 const KEEP: u8 = 0;
 // settings block offsets
 const S_WIRELESS_RATE: usize = 0;
@@ -54,16 +59,45 @@ pub enum Sensor {
 }
 use Sensor::{S3311, S3395, S3950, S3955};
 
+/// Fastest 2.4 GHz polling in the catalogue.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Air {
+    /// The sensor's default: 1000 Hz on the PAW3311, 4000 Hz on the others.
+    Default,
+    /// 125..8000 Hz.
+    Fast,
+    /// 250..8000 Hz.
+    FastNo125,
+}
+
 struct Product {
     pid: u16,
     name: &'static str,
     sensor: Sensor,
     max_dpi: u16,
     flywheel: bool,
+    air: Air,
+}
+
+impl Product {
+    /// What the mouse takes over the link in use.
+    fn rates(&self, wireless: bool) -> &'static [u16] {
+        match (self.sensor, self.air) {
+            (S3311, _) => &RATES_1K,
+            _ if !wireless => &RATES,
+            (_, Air::Default) => &RATES[..6],
+            (_, Air::Fast) => &RATES,
+            (_, Air::FastNo125) => &RATES[1..],
+        }
+    }
 }
 
 const fn p(pid: u16, name: &'static str, sensor: Sensor, max_dpi: u16, flywheel: bool) -> Product {
-    Product { pid, name, sensor, max_dpi, flywheel }
+    Product { pid, name, sensor, max_dpi, flywheel, air: Air::Default }
+}
+const fn air(mut x: Product, air: Air) -> Product {
+    x.air = air;
+    x
 }
 
 // PAW3955 goes to 80000 DPI; the window's numbers are 16 bit, so it is capped at 65000.
@@ -78,18 +112,18 @@ static PRODUCTS: [Product; 22] = [
     p(0xED09, "AJAZZ AJ200P NL AI ULTRA", S3950, 42000, false),
     p(0xED0A, "AJAZZ AJ200P NL AI ULTRA", S3950, 42000, false),
     p(0xFC0A, "AJAZZ AJ200P NL AI ULTRA", S3950, 42000, false),
-    p(0xED0B, "AJAZZ AJ200P NL AI ULTRA+", S3950, 42000, true),
-    p(0xED0C, "AJAZZ AJ200P NL AI ULTRA+", S3950, 42000, true),
-    p(0xFC0C, "AJAZZ AJ200P NL AI ULTRA+", S3950, 42000, true),
+    air(p(0xED0B, "AJAZZ AJ200P NL AI ULTRA+", S3950, 42000, true), Air::FastNo125),
+    air(p(0xED0C, "AJAZZ AJ200P NL AI ULTRA+", S3950, 42000, true), Air::FastNo125),
+    air(p(0xFC0C, "AJAZZ AJ200P NL AI ULTRA+", S3950, 42000, true), Air::FastNo125),
     p(0xED1D, "AJAZZ AJ200P NL AI ULTRA-3955", S3955, 65000, false),
     p(0xED1E, "AJAZZ AJ200P NL AI ULTRA-3955", S3955, 65000, false),
-    p(0xFC1E, "AJAZZ AJ200P NL AI ULTRA", S3955, 65000, false),
-    p(0xED1B, "AJAZZ AJ200P AI MASTER", S3955, 65000, true),
-    p(0xED1C, "AJAZZ AJ200P AI MASTER", S3955, 65000, true),
-    p(0xFC1C, "AJAZZ AJ200P AI MASTER", S3955, 65000, true),
-    p(0xED25, "AJAZZ AJ200P NL AI S ULTRA", S3955, 65000, false),
-    p(0xED26, "AJAZZ AJ200P NL AI S ULTRA", S3955, 65000, false),
-    p(0xFC26, "AJAZZ AJ200P NL AI S ULTRA", S3955, 65000, false),
+    air(p(0xFC1E, "AJAZZ AJ200P NL AI ULTRA", S3955, 65000, false), Air::Fast),
+    air(p(0xED1B, "AJAZZ AJ200P AI MASTER", S3955, 65000, true), Air::Fast),
+    air(p(0xED1C, "AJAZZ AJ200P AI MASTER", S3955, 65000, true), Air::Fast),
+    air(p(0xFC1C, "AJAZZ AJ200P AI MASTER", S3955, 65000, true), Air::Fast),
+    air(p(0xED25, "AJAZZ AJ200P NL AI S ULTRA", S3955, 65000, false), Air::Fast),
+    air(p(0xED26, "AJAZZ AJ200P NL AI S ULTRA", S3955, 65000, false), Air::Fast),
+    air(p(0xFC26, "AJAZZ AJ200P NL AI S ULTRA", S3955, 65000, false), Air::Fast),
 ];
 
 const USB_IDS: [(u16, u16); 22] = [
@@ -112,7 +146,7 @@ static EXTRAS_C: [Extra; 3] = [
     Extra { key: "angle_snap", label: "Angle snapping", options: TOGGLE },
 ];
 
-const fn caps(extras: &'static [Extra], dpi_min: u16, dpi_max: u16, dpi_step: u16) -> Caps {
+const fn caps(extras: &'static [Extra], dpi_min: u16, dpi_max: u16, dpi_step: u16, rates: &'static [u16]) -> Caps {
     Caps {
         id: "ajazz-aj200p",
         name: "AJAZZ AJ200P",
@@ -122,7 +156,7 @@ const fn caps(extras: &'static [Extra], dpi_min: u16, dpi_max: u16, dpi_step: u1
         dpi_min,
         dpi_max,
         dpi_step,
-        rates_hz: &RATES,
+        rates_hz: rates,
         debounce_max: 20,
         debounce_opts: &[],
         dpi_ranges: &[],
@@ -142,10 +176,10 @@ const fn caps(extras: &'static [Extra], dpi_min: u16, dpi_max: u16, dpi_step: u1
     }
 }
 
-pub static CAPS: Caps = caps(&EXTRAS_C, 50, 42000, 50);
-static CAPS_3311: Caps = caps(&EXTRAS_A, 50, 26000, 50);
-static CAPS_3395: Caps = caps(&EXTRAS_B, 50, 32000, 50);
-static CAPS_3955: Caps = caps(&EXTRAS_C, 1, 65000, 1);
+pub static CAPS: Caps = caps(&EXTRAS_C, 50, 42000, 50, &RATES);
+static CAPS_3311: Caps = caps(&EXTRAS_A, 50, 26000, 50, &RATES_1K);
+static CAPS_3395: Caps = caps(&EXTRAS_B, 50, 32000, 50, &RATES);
+static CAPS_3955: Caps = caps(&EXTRAS_C, 1, 65000, 1, &RATES);
 
 // ---------- codec ----------
 
@@ -217,7 +251,8 @@ pub fn patch_stage(table: &mut [u8], s: usize, dpi: u16) -> Result<(), String> {
 }
 
 /// What may be sent: the reads, and a settings / DPI block that differs from the one read only in offered bytes.
-pub fn allowed(f: &[u8; BODY], settings: Option<&[u8]>, dpi: Option<&[u8]>) -> bool {
+/// A new polling must be in the product's list for that link (`wired`, `air`).
+pub fn allowed(f: &[u8; BODY], rates: (&[u16], &[u16]), settings: Option<&[u8]>, dpi: Option<&[u8]>) -> bool {
     let len = f[1] as usize;
     if len + 2 > BODY || f[2 + len..].iter().any(|&b| b != 0) {
         return false;
@@ -230,7 +265,8 @@ pub fn allowed(f: &[u8; BODY], settings: Option<&[u8]>, dpi: Option<&[u8]>) -> b
                 && (0..len).all(|i| {
                     data[i] == old[i]
                         || match i {
-                            S_WIRELESS_RATE | S_WIRED_RATE => hz_of(data[i]).is_some_and(|h| h != 8000),
+                            S_WIRED_RATE => hz_of(data[i]).is_some_and(|h| rates.0.contains(&h)),
+                            S_WIRELESS_RATE => hz_of(data[i]).is_some_and(|h| rates.1.contains(&h)),
                             S_ACTIVE => data[i] < old[S_COUNT],
                             S_LOD => data[i] <= 2,
                             S_DEBOUNCE => data[i] <= 20,
@@ -325,7 +361,8 @@ impl Aj200p {
     fn exchange(&mut self, cmd: u8, payload: &[u8]) -> Result<Vec<u8>, String> {
         let f = request(cmd, payload);
         let (settings, dpi) = self.raw.as_ref().map_or((None, None), |r| (Some(r.settings.clone()), Some(r.dpi.clone())));
-        if !allowed(&f, settings.as_deref(), dpi.as_deref()) {
+        let rates = (self.product.rates(false), self.product.rates(true));
+        if !allowed(&f, rates, settings.as_deref(), dpi.as_deref()) {
             return Err("perintah AJ200P tidak ada di whitelist".into());
         }
         #[cfg(test)]
@@ -386,11 +423,12 @@ impl Aj200p {
 
     fn publish(&self, cx: &Ctx, raw: &Raw, ev: Event) {
         let set = self.settings_of(raw);
+        let limits = Limits { rates_hz: Some(self.product.rates(self.wireless).to_vec()), ..Default::default() };
         let (battery, charging) = (self.battery, self.charging);
         cx.update_event(
             |s| {
                 s.settings = Some(set);
-                s.limits = Some(Limits::default());
+                s.limits = Some(limits);
                 if battery.is_some() {
                     s.battery = Some(Battery { percent: battery, charging });
                 }
@@ -531,6 +569,9 @@ impl Driver for Aj200p {
         settings[S_ACTIVE] = new.active_stage - 1;
         if new.rate_idx != cur.rate_idx && new.rate_idx != KEEP {
             let hz = RATES[new.rate_idx as usize - 1];
+            if !self.product.rates(self.wireless).contains(&hz) {
+                return Err(format!("polling {hz} Hz tidak didukung receiver atau kabel ini"));
+            }
             let code = RATE_CODE[RATE_HZ.iter().position(|&h| h == hz).ok_or("polling rate tidak valid")?];
             settings[if self.wireless { S_WIRELESS_RATE } else { S_WIRED_RATE }] = code;
         }
@@ -631,6 +672,9 @@ pub(crate) mod tests {
         }
     }
 
+    const R4: (&[u16], &[u16]) = (&RATES, &RATE_HZ_4K);
+    const RATE_HZ_4K: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+
     fn sim(len: usize) -> Sim {
         let mut settings = vec![0u8; if len == 48 { 31 } else { 39 }];
         (settings[0], settings[1], settings[S_COUNT], settings[S_ACTIVE], settings[S_DEBOUNCE], settings[S_LOD]) = (1, 1, 3, 1, 4, 1);
@@ -679,18 +723,23 @@ pub(crate) mod tests {
     #[test]
     fn whitelist_blocks_the_rest() {
         let s = sim(48);
-        assert!(!allowed(&request(0x16, &[0; 21]), Some(&s.settings), Some(&s.dpi)));
-        assert!(!allowed(&request(0x21, &[1]), None, None));
-        assert!(!allowed(&request(C_SET_SETTINGS, &s.settings), None, None));
+        assert!(!allowed(&request(0x16, &[0; 21]), R4, Some(&s.settings), Some(&s.dpi)));
+        assert!(!allowed(&request(0x21, &[1]), R4, None, None));
+        assert!(!allowed(&request(C_SET_SETTINGS, &s.settings), R4, None, None));
         let mut fast = s.settings.clone();
-        fast[0] = 64;
-        assert!(!allowed(&request(C_SET_SETTINGS, &fast), Some(&s.settings), None));
+        fast[S_WIRELESS_RATE] = 64;
+        assert!(!allowed(&request(C_SET_SETTINGS, &fast), R4, Some(&s.settings), None), "8000 Hz over a 4K link");
+        assert!(allowed(&request(C_SET_SETTINGS, &fast), (&RATES, &RATES), Some(&s.settings), None));
+        fast[S_WIRELESS_RATE] = 1;
+        fast[S_WIRED_RATE] = 64;
+        assert!(allowed(&request(C_SET_SETTINGS, &fast), R4, Some(&s.settings), None));
+        assert!(!allowed(&request(C_SET_SETTINGS, &fast), (&RATES_1K, &RATES_1K), Some(&s.settings), None));
         let mut count = s.settings.clone();
         count[S_COUNT] = 4;
-        assert!(!allowed(&request(C_SET_SETTINGS, &count), Some(&s.settings), None));
+        assert!(!allowed(&request(C_SET_SETTINGS, &count), R4, Some(&s.settings), None));
         let mut colour = s.dpi.clone();
         colour[5] = 1;
-        assert!(!allowed(&request(C_SET_DPI, &colour), None, Some(&s.dpi)));
+        assert!(!allowed(&request(C_SET_DPI, &colour), R4, None, Some(&s.dpi)));
     }
 
     #[test]
@@ -723,11 +772,40 @@ pub(crate) mod tests {
         }
     }
 
+    /// AJAZZ's catalogue (OpenMouse aj200p-products.ts).
+    #[test]
+    fn rates_per_product_and_link() {
+        for p in &PRODUCTS {
+            let (cable, air) = (p.rates(false), p.rates(true));
+            match p.pid {
+                0xED03 | 0xED05 | 0xED06 | 0xED00 => assert_eq!((cable, air), (&RATES_1K[..], &RATES_1K[..])),
+                0xED0B | 0xED0C | 0xFC0C => assert_eq!((cable, air), (&RATE_HZ[..], &[250, 500, 1000, 2000, 4000, 8000][..])),
+                0xFC1E | 0xED1B | 0xED1C | 0xFC1C | 0xED25 | 0xED26 | 0xFC26 => assert_eq!((cable, air), (&RATE_HZ[..], &RATE_HZ[..])),
+                _ => assert_eq!((cable, air), (&RATE_HZ[..], &RATE_HZ_4K[..]), "{:04X}", p.pid),
+            }
+        }
+    }
+
+    #[test]
+    fn eight_k_only_where_the_receiver_takes_it() {
+        let cx = ctx();
+        for (pid, len, ok) in [(0xED0A, 31, false), (0xED1C, 39, true)] {
+            let mut d = driver(pid);
+            d.sim.as_mut().unwrap().settings.resize(len, 0);
+            d.read_all(&cx);
+            assert_eq!(cx.state().limits.unwrap().rates_hz.unwrap().contains(&8000), ok);
+            let mut s = cx.state().settings.unwrap();
+            s.rate_idx = 7;
+            assert_eq!(d.apply_settings(&cx, s).is_ok(), ok);
+            assert_eq!(d.sim.as_ref().unwrap().settings[S_WIRELESS_RATE], if ok { 64 } else { 1 });
+        }
+    }
+
     #[test]
     fn caps_and_ids_agree() {
         let listed = PRODUCTS.iter().map(|p| p.pid).collect::<Vec<_>>();
         assert_eq!(listed, USB_IDS.iter().map(|i| i.1).collect::<Vec<_>>());
-        assert!(!CAPS.verified && !CAPS.rates_hz.contains(&8000));
+        assert!(!CAPS.verified && !CAPS_3311.rates_hz.contains(&2000));
     }
 
     /// Stage 1 has another DPI on Y than on X: a failed change puts both back after the new table was read.

@@ -442,10 +442,13 @@ const MODEL_NAMES: [&str; LISTED + 1] = {
     names
 };
 
-/// Report rates by 0x8061 code (0 = 125 Hz .. 5 = 4 kHz): `Settings.rate_idx` = code + 1. Code 6 (8 kHz) is never
-/// offered or written (project rule); a mouse already at 8 kHz reads as rate 0 (unknown, kept).
-const RATES_HZ: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
-const MAX_RATE_CODE: u8 = 5;
+/// Report rates by 0x8061 code (0 = 125 Hz .. 6 = 8 kHz): `Settings.rate_idx` = code + 1. 8 kHz is in the caps
+/// only of a listed mouse whose own rate list for the link in use has it (`Can::fast`); elsewhere it reads as 0 (kept).
+const RATES_HZ: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+const RATES_4K: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+const MAX_RATE_CODE: u8 = 6;
+/// Rate index of 8 kHz.
+const RATE_8K: u8 = 7;
 /// `rate_idx` 0 in a request: leave the report rate as the mouse has it (the window shows an unknown rate as 0).
 const KEEP: u8 = 0;
 /// The mouse sent no answer at all (asleep, switched off, out of range of its receiver).
@@ -461,7 +464,7 @@ pub static CAPS: Caps = Caps {
     dpi_min: 100,
     dpi_max: 25600,
     dpi_step: 50,
-    rates_hz: &RATES_HZ,
+    rates_hz: &RATES_4K,
     debounce_max: 0,
     debounce_opts: &[],
     // per mouse: the ranges it reports go to State.limits (see `limits_of`)
@@ -640,10 +643,9 @@ pub fn allowed(f: &[u8], ft: &Feats) -> bool {
         };
     }
     if ft.is(fi, F_RATE_EXT) {
-        // getActualReportRateList / getReportRate(wired or wireless) / setReportRate(code 0..6)
+        // rate lists (0, 1) and getReportRate, each for the cable (0) or the receiver (1) / setReportRate(code 0..6)
         return match func {
-            1 => zero_from(0),
-            2 => p[0] <= 1 && zero_from(1),
+            0..=2 => p[0] <= 1 && zero_from(1),
             3 => p[0] <= MAX_RATE_CODE && zero_from(1),
             _ => false,
         };
@@ -900,6 +902,8 @@ pub struct Can {
     pub profiles: u8,
     /// The stored-profile mouse takes macros (macro format 1).
     pub macros: bool,
+    /// 8 kHz is in the rate list the mouse gave for this link.
+    pub fast: bool,
 }
 
 /// `Can.keys` from the controls the mouse listed. A button that only takes its own function has nothing to choose.
@@ -992,6 +996,7 @@ pub fn caps_for(can: Can) -> &'static Caps {
         }
     }
     let caps: &'static Caps = Box::leak(Box::new(Caps {
+        rates_hz: if can.fast { &RATES_HZ } else { &RATES_4K },
         max_stages: if can.staged { STAGE_SLOTS as u8 } else { 1 },
         macros: stored && can.macros,
         scroll_reverse: can.invert,
@@ -2251,13 +2256,37 @@ impl Logitech {
         if self.receiver.is_some_and(|r| r != MODE_BLUETOOTH) { 1 } else { 0 }
     }
 
+    /// Rate index of a 0x8061 code; 8 kHz only where `rates` has it (the caps list it only then).
+    fn shown_rate(&self, code: u8, rates: &[u8]) -> u8 {
+        if code + 1 < RATE_8K || (code + 1 == RATE_8K && rates.contains(&RATE_8K)) { code + 1 } else { 0 }
+    }
+
     /// Current rate index (0 = unknown) and the supported ones.
     fn read_rate(&mut self, cx: &Ctx) -> (u8, Vec<u8>) {
         if self.feats.rate_ext != 0 {
             let fi = self.feats.rate_ext;
-            let list = self.call(cx, fi, 1, &[]).map(|r| rates_from_ext_list(u16::from_be_bytes([r[4], r[5]])));
-            let cur = self.call(cx, fi, 2, &[self.conn_type()]).map(|r| if r[4] <= MAX_RATE_CODE { r[4] + 1 } else { 0 });
-            return (cur.unwrap_or(0), list.unwrap_or_default());
+            let conn = self.conn_type();
+            let bits = |r: Vec<u8>| rates_from_ext_list(u16::from_be_bytes([r[4], r[5]]));
+            // Lightspeed (1) has its own list: without the parameter the mouse gives the cable's, up to 1 kHz
+            let mut list = match self.call(cx, fi, 1, &[conn]) {
+                Err(XErr::Hidpp(_)) if conn != 0 => self.call(cx, fi, 1, &[]),
+                r => r,
+            }
+            .map(bits)
+            .unwrap_or_default();
+            if conn == 1 && list.iter().all(|&i| i <= 4) {
+                // some mice give the Lightspeed list through function 0 only
+                if let Ok(more) = self.call(cx, fi, 0, &[conn]).map(bits) {
+                    if more.iter().any(|&i| i > 4) {
+                        list = more;
+                    }
+                }
+            }
+            if self.unknown {
+                list.retain(|&i| i != RATE_8K);
+            }
+            let cur = self.call(cx, fi, 2, &[conn]).map(|r| self.shown_rate(r[4], &list)).unwrap_or(0);
+            return (cur, list);
         }
         if self.feats.rate != 0 {
             let fi = self.feats.rate;
@@ -2621,7 +2650,7 @@ impl Logitech {
         let save = self.staged && self.writable();
         let profiles = if save { self.directory.len() as u8 } else { 0 };
         let macros = save && self.macro_format == MACRO_FORMAT;
-        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, save, profiles, macros, ..can }));
+        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, save, profiles, macros, fast: self.rates.contains(&RATE_8K), ..can }));
         self.publish_caps(cx);
         self.scroll = wheel.map_or(self.scroll, |w| w[0] & WHEEL_INVERT != 0);
         let scroll_reversed = self.scroll;
@@ -2690,7 +2719,7 @@ impl Logitech {
                 Event::DpiButton(1),
             );
         } else if self.feats.is(fi, F_RATE_EXT) && r.len() >= 6 && r[4] == self.conn_type() && r[5] <= 6 {
-            let idx = if r[5] <= MAX_RATE_CODE { r[5] + 1 } else { 0 };
+            let idx = self.shown_rate(r[5], &self.rates);
             cx.update(|s| {
                 if let Some(st) = s.settings.as_mut() {
                     st.rate_idx = idx;
@@ -3607,12 +3636,13 @@ mod tests {
         assert_eq!(l.rates_hz, Some(vec![1000, 2000]));
         assert_eq!(l.dpi_ranges, None);
         assert_eq!(limits_of(&rates_from_ms_list(0b1000_1011), &[]).rates_hz, Some(vec![125, 250, 500, 1000]));
-        assert_eq!(limits_of(&rates_from_ext_list(0x003F), &[]).rates_hz, Some(RATES_HZ.to_vec()));
+        assert_eq!(limits_of(&rates_from_ext_list(0x003F), &[]).rates_hz, Some(RATES_4K.to_vec()));
         assert_eq!(limits_of(&[], &[]).rates_hz, Some(vec![]));
         // every Hz published is one of the caps' rates, at the index validate() takes
         for i in rates_from_ext_list(0x007F) {
-            assert_eq!(CAPS.rates_hz[i as usize - 1], RATES_HZ[i as usize - 1]);
+            assert_eq!(caps_for(Can { fast: true, ..Default::default() }).rates_hz[i as usize - 1], RATES_HZ[i as usize - 1]);
         }
+        assert!(!CAPS.rates_hz.contains(&8000) && CAPS.rates_hz == &RATES_HZ[..6]);
         assert_eq!(CAPS.max_stages, 1);
     }
 
@@ -3853,7 +3883,7 @@ mod tests {
     #[test]
     fn caps_follow_the_mouse() {
         assert!(std::ptr::eq(caps_for(Can::default()), &CAPS));
-        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false, save: true, profiles: 5, macros: true };
+        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false, save: true, profiles: 5, macros: true, fast: true };
         let c = caps_for(can);
         assert!(std::ptr::eq(c, caps_for(can)), "built once");
         assert_eq!((c.id, c.scroll_reverse, c.buttons, c.verified, c.macros), ("logitech", true, true, false, false));
@@ -3921,6 +3951,9 @@ mod tests {
         info: Vec<u8>,
         /// what it calls itself (empty = that is not answered)
         name: &'static str,
+        /// 0x8061 rate masks of the Lightspeed link: function 1, and function 0 (None = refused); None = as the cable
+        air: Option<(u16, Option<u16>)>,
+        rate_calls: Vec<u8>,
     }
 
     /// A real PRO X SUPERLIGHT (C094) profile, format 4: one 800 DPI stage (OpenMouse issue #159).
@@ -4028,7 +4061,7 @@ mod tests {
         // the profile is read once; a later change does not read the memory again
         lg.fake.as_mut().unwrap().asked = 0;
         lg.fresh_settings(&c).unwrap();
-        assert!(lg.fake.as_ref().unwrap().asked < 12, "{}", lg.fake.as_ref().unwrap().asked);
+        assert!(lg.fake.as_ref().unwrap().asked < 13, "{}", lg.fake.as_ref().unwrap().asked);
 
         // to "Dari PC": one DPI again (the sensor's), and it can be changed
         edit(&mut lg, &c, |s| s.extras.insert(X_PROFILE.into(), MODE_HOST as u16).map(|_| ()).unwrap_or(())).unwrap();
@@ -5133,7 +5166,7 @@ mod tests {
 
     impl Fake {
         fn new() -> Self {
-            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], writing: None, mem: BTreeMap::new(), current: 1, bad_writes: 0, bad_after: None, gone_after: None, macro_format: 1, doze: None, deaf: 0, left: usize::MAX, asked: 0, writes: vec![], info: vec![], name: "" }
+            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], writing: None, mem: BTreeMap::new(), current: 1, bad_writes: 0, bad_after: None, gone_after: None, macro_format: 1, doze: None, deaf: 0, left: usize::MAX, asked: 0, writes: vec![], info: vec![], name: "", air: None, rate_calls: Vec::new() }
         }
         /// Profile memory as it stands: profile 1, the directory or a blank sector.
         pub(super) fn memory(&self, sector: u8) -> Vec<u8> {
@@ -5190,7 +5223,16 @@ mod tests {
                     (self.dpi, self.lod) = ([p[1], p[2]], p[5]);
                     p[..6].to_vec()
                 }
-                (5, 1) => vec![0, 0x0F],
+                (5, 0 | 1) => {
+                    self.rate_calls.push(func);
+                    let mask = match (self.air, p[0], func) {
+                        (Some((_, more)), 1, 0) => more.ok_or(XErr::Hidpp(7))?,
+                        (_, _, 0) => return Err(XErr::Hidpp(7)),
+                        (Some((air, _)), 1, _) => air,
+                        _ => 0x0F,
+                    };
+                    mask.to_be_bytes().to_vec()
+                }
                 (5, 2) => vec![self.rate],
                 (5, 3) => {
                     self.rate = p[0];
@@ -5311,6 +5353,47 @@ mod tests {
     }
     fn writes(lg: &mut Logitech) -> Vec<String> {
         std::mem::take(&mut lg.fake.as_mut().unwrap().writes)
+    }
+
+    fn rates_over(receiver: Option<&'static str>, air: Option<(u16, Option<u16>)>, unknown: bool) -> (Logitech, Ctx) {
+        let mut lg = Logitech { ix: 1, receiver, unknown, feats: MX, fake: Some(Fake::new()), ..Default::default() };
+        lg.fake.as_mut().unwrap().air = air;
+        let c = cx();
+        lg.read_all(&c);
+        (lg, c)
+    }
+
+    /// OpenMouse hidpp.test.ts: the cable's list and the Lightspeed one are two lists of function 1.
+    #[test]
+    fn rates_are_read_for_the_link_in_use() {
+        let shown = |c: &Ctx| c.state().limits.unwrap().rates_hz.unwrap();
+        let (mut lg, c) = rates_over(Some("Lightspeed"), Some((0x7F, None)), false);
+        assert_eq!((shown(&c), &lg.fake.as_ref().unwrap().rate_calls[..]), (RATES_HZ.to_vec(), &[1][..]));
+        assert_eq!(c.state().caps.unwrap().rates_hz, RATES_HZ);
+        writes(&mut lg);
+        edit(&mut lg, &c, |s| s.rate_idx = RATE_8K).unwrap();
+        assert_eq!((lg.fake.as_ref().unwrap().rate, c.state().rate_hz()), (6, Some(8000)));
+        let (mut lg, c) = rates_over(None, Some((0x7F, None)), false);
+        assert_eq!((shown(&c), lg.conn_type()), (vec![125, 250, 500, 1000], 0));
+        assert_eq!(c.state().caps.unwrap().rates_hz, RATES_4K);
+        assert!(edit(&mut lg, &c, |s| s.rate_idx = RATE_8K).is_err());
+        assert_eq!(lg.fake.as_ref().unwrap().rate, 3);
+    }
+
+    /// OpenMouse hidpp.test.ts: a mouse whose function 1 stops at 1000 Hz may list the receiver's rates in function 0.
+    #[test]
+    fn lightspeed_rates_from_the_device_list() {
+        let shown = |c: &Ctx| c.state().limits.unwrap().rates_hz.unwrap();
+        let (lg, c) = rates_over(Some("Lightspeed"), Some((0x0F, Some(0x7F))), false);
+        assert_eq!((shown(&c), &lg.fake.as_ref().unwrap().rate_calls[..]), (RATES_HZ.to_vec(), &[1, 0][..]));
+        // refused, or no more than the first list: the first list stays
+        for more in [None, Some(0x08)] {
+            let (_, c) = rates_over(Some("Lightspeed"), Some((0x0F, more)), false);
+            assert_eq!(shown(&c), [125, 250, 500, 1000]);
+        }
+        // not in the model table: 8000 Hz stays out
+        let (_, c) = rates_over(Some("Lightspeed"), Some((0x7F, None)), true);
+        assert_eq!((shown(&c), c.state().caps.unwrap().rates_hz), (RATES_4K.to_vec(), &RATES_4K[..]));
     }
 
     #[test]

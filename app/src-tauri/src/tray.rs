@@ -134,7 +134,7 @@ fn preset_fits(presets: &[crate::prefs::Preset], st: &State) -> Vec<bool> {
         .iter()
         .map(|p| {
             let (mut s, mut b) = (p.settings.clone(), p.buttons);
-            can && crate::watch::fit_to_mouse(&p.driver, p.rate_hz, p.own_buttons, st, &mut s, &mut b, &mut p.light.clone()).is_ok()
+            can && crate::watch::fit_to_mouse(&p.driver, p.stored_hz(), p.own_buttons, st, &mut s, &mut b, &mut p.light.clone()).is_ok()
         })
         .collect()
 }
@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn presets_only_for_a_mouse_that_takes_them() {
-        let p = |driver: &str, s: crate::protocol::Settings| crate::prefs::Preset { name: "p".into(), settings: s, buttons: crate::protocol::DEFAULT_BUTTONS, driver: driver.into(), light: None, own_buttons: true, rate_hz: None };
+        let p = |driver: &str, s: crate::protocol::Settings| crate::prefs::Preset { name: "p".into(), settings: s, buttons: crate::protocol::DEFAULT_BUTTONS, driver: driver.into(), light: None, own_buttons: true, rate_hz: None, own_rate: true };
         let ok = p("spirit", crate::protocol::DEFAULT_SETTINGS);
         let three = p("spirit", crate::protocol::Settings { dpi_count: 3, ..crate::protocol::DEFAULT_SETTINGS });
         assert_eq!(preset_fits(&[ok.clone(), three], &mouse()), vec![true, false]);

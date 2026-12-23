@@ -4,7 +4,7 @@
 
 ## What Wispmouse does with it
 
-`driver/dareu.rs`. Polling (up to 4000 Hz on receiver / Wing; the cable PRO Mg stops at 1000 Hz), DPI stage values (legacy ids), active stage, all with read-back. 8000 Hz (id 64), buttons, DPI LED, sleep and profile switching are not whitelisted. Receiver 1154 must report CID 10 / MID 13.
+`driver/dareu.rs`. Polling (up to 4000 Hz on the receiver, 8000 Hz on the A950 Wing, seen on the real mouse; the cable PRO Mg stops at 1000 Hz), DPI stage values (legacy ids), active stage, all with read-back. Buttons, DPI LED, sleep and profile switching are not whitelisted. Receiver 1154 must report CID 10 / MID 13.
 
 ## Sources (OpenMouse mouse-protocol, AGPL-3.0, commit 7f0c253)
 

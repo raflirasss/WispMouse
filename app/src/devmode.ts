@@ -2,6 +2,7 @@
 // Only mock.ts imports this file, and the mock is only loaded in dev outside Tauri (api.ts): it never gets into a build.
 import "./devmode.css";
 import { brandOf } from "./brands";
+import { DEV_MOUSE } from "./devmouse";
 import type { Caps, DevState, Prefs, Settings } from "./types";
 
 type Row = { caps: Caps; sample_settings: Settings | null; model?: string | null };
@@ -84,6 +85,7 @@ export function initDev(ctl: Ctl) {
     sim.readonly = !!base.caps?.read_only;
   }
   const hasBattery = !!base.caps?.battery;
+  const hasOnboard = !!base.caps && (base.caps.id.startsWith("logitech") || base.caps.id === DEV_MOUSE); // profiles in the mouse, G-Shift
   // what comes back when a change is switched off again
   let kept = { settings: base.settings, buttons: base.buttons, light: base.light, firmware: base.firmware };
   let known: { rate_idx: number; dpi: number[] } | null = null;
@@ -102,7 +104,7 @@ export function initDev(ctl: Ctl) {
     d.battery_none = sim.pct === -1 || base.battery_none;
     d.error = sim.error ? "Mouse tidak menjawab (contoh error dari dev mode)." : null;
     d.unknown_model = sim.unknown || base.unknown_model;
-    d.limits = sim.slow ? { rates_hz: (base.caps?.rates_hz ?? []).filter((r) => r <= 1000), dpi_ranges: null, debounce_opts: null } : base.limits;
+    d.limits = sim.slow ? { rates_hz: (base.caps?.rates_hz ?? []).filter((r) => r <= 1000), dpi_ranges: null, debounce_opts: null, rates_need_dongle: d.cable ? null : (base.caps?.rates_hz ?? []).filter((r) => r > 1000) } : base.limits;
     const key = `${seen}${sim.unknown}${sim.readonly}`;
     if (key !== capsKey) {
       capsKey = key;
@@ -273,8 +275,9 @@ export function initDev(ctl: Ctl) {
     .filter((m) => !seenModel.has(`${m.id}|${m.model}`) && !!seenModel.add(`${m.id}|${m.model}`))
     .map((m) => ({ ...m, brand: isUnknown(m.model) ? UNKNOWN : brandOf(m.id) }))
     .map((m) => ({ ...m, brand: m.brand === "Lainnya" ? UNKNOWN : m.brand, shown: isUnknown(m.model) ? UNKNOWN : m.model, sub: isUnknown(m.model) ? `mirip ${m.id}` : m.id }))
-    .sort((a, b) => byName(a.brand, b.brand) || byName(a.shown, b.shown) || byName(a.id, b.id));
-  const brands = new Set(mice.map((m) => m.brand)).size;
+    .map((m) => (m.id === DEV_MOUSE ? { ...m, brand: "Semua fitur", sub: "bukan mouse asli" } : m))
+    .sort((a, b) => Number(b.id === DEV_MOUSE) - Number(a.id === DEV_MOUSE) || byName(a.brand, b.brand) || byName(a.shown, b.shown) || byName(a.id, b.id));
+  const brands = new Set(mice.map((m) => m.brand)).size - 1; // without DEV MOUSE
   const firstOf = ctl.rows.find((r) => r.caps.id === ctl.current.id && !r.model)?.caps.models[0];
   const curModel = ctl.current.model ?? firstOf;
   const at = Math.max(0, mice.findIndex((m) => m.id === ctl.current.id && m.model === curModel));
@@ -303,7 +306,7 @@ export function initDev(ctl: Ctl) {
   panel.innerHTML = `
     <div class="dv-head">
       <div class="dv-title"><b>Dev mode</b>${btn("prev", "‹", "Mouse sebelumnya")}${btn("next", "›", "Mouse berikutnya")}${btn("close", "×", "Tutup panel")}</div>
-      <div class="dv-now"><strong>${esc(cur.shown)}</strong><small>${esc(cur.brand)} · ${at + 1} dari ${mice.length} mouse, ${brands} merek</small></div>
+      <div class="dv-now"><strong>${esc(cur.shown)}</strong><small>${esc(cur.brand)} · ${cur.id === DEV_MOUSE ? "bukan mouse asli" : `${at} dari ${mice.length - 1} mouse, ${brands} merek`}</small></div>
       <input type="search" placeholder="Cari merek atau model" aria-label="Cari merek atau model" spellcheck="false">
     </div>
     <div class="dv-list"></div>
@@ -366,7 +369,7 @@ export function initDev(ctl: Ctl) {
     for (const k of ["unknown", "readonly", "reject", "unread", "slow", "error"] as const) on[`t:${k}`] = sim[k];
     const off: Record<string, boolean> = {
       stage: !live || s!.dpi_count < 2, "dpi:-1": !live, "dpi:1": !live, rate: !live || rates().length < 2, profile: !live || ctl.profiles() < 2 || !d.profile,
-      onboard: !base.caps?.id.startsWith("logitech"), "onboard-save": !base.caps?.id.startsWith("logitech"), swap: !live, run: !hasBattery || !seen || sim.pct == null || sim.pct === -1, "plug:dock": !hasBattery,
+      onboard: !hasOnboard, "onboard-save": !hasOnboard, swap: !live, run: !hasBattery || !seen || sim.pct == null || sim.pct === -1, "plug:dock": !hasBattery,
       "t:slow": !base.caps || base.caps.rates_hz.every((r) => r <= 1000), "t:readonly": !base.settings, "t:unread": !base.settings, "t:reject": !base.settings,
     };
     panel.querySelectorAll<HTMLButtonElement>(".dv-ctl [data-act]").forEach((b) => {

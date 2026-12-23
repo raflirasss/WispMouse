@@ -30,8 +30,8 @@
 //!
 //! On a Fantech mouse Wispmouse writes only polling (125..1000 Hz), active stage and DPI records, each as the official
 //! app's frame, and only after two reads of the image in the same apply agree. Never pairing, factory reset (0x09),
-//! VID/PID or descriptor writes (0x0B/0x0C), update mode (0x0D), MTK mode (0x11), long range (0x16), or a polling
-//! above 1000 Hz. The Aria E dongle (3554:F5D5) is the Press Play Spirit Pro dongle PID (compx.rs) and is not claimed.
+//! VID/PID or descriptor writes (0x0B/0x0C), update mode (0x0D), MTK mode (0x11) or long range (0x16). 2000 / 4000 Hz
+//! only on a Helios II Pro whose handshake names a link that takes them (`link_max_hz`, from OpenMouse). The Aria E dongle (3554:F5D5) is the Press Play Spirit Pro dongle PID (compx.rs) and is not claimed.
 //!
 //! The Noir groups also have what Noir's own two packages write for these models (`Group::noir`): number of stages,
 //! debounce, the sensor switches (M1 Nex only), DPI light, buttons, macros and the profile switch (0x0F).
@@ -861,8 +861,25 @@ const fn fantech_full(
         ..*base
     }
 }
-static CAPS_FT_HELIOS2PRO: Caps = fantech_full(&CAPS_3395, "Fantech Helios II Pro", &["Fantech Helios II Pro"], 4, false, true, ACTIONS_FT_3395, sensor_page!(3395, PERF_OLD), RANGES_3395, PROFILES);
-static CAPS_FT_HELIOS2PRO_SINGLE: Caps = fantech_full(&CAPS_3395, "Fantech Helios II Pro", &["Fantech Helios II Pro"], 4, false, true, ACTIONS_FT_3395, sensor_page!(3395, PERF_OLD), RANGES_3395, 0);
+/// The ids OpenMouse (AGPL-3.0, fantech/index.ts @f9aa90b) lists the Helios II Pro's 2000 / 4000 Hz on.
+const FAST_PIDS: [u16; 2] = [0xF521, 0xF523];
+const RATES_4K: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+
+/// Fastest polling of a link, from the type byte of the CheckPsd reply (OpenMouse pulsar-hid.ts readDeviceInfo).
+fn link_max_hz(t: u8) -> u16 {
+    match t {
+        1 | 3 | 5 => 4000,
+        4 => 2000,
+        _ => 1000,
+    }
+}
+
+const fn with_4k(c: Caps) -> Caps {
+    Caps { rates_hz: &RATES_4K, ..c }
+}
+
+static CAPS_FT_HELIOS2PRO: Caps = with_4k(fantech_full(&CAPS_3395, "Fantech Helios II Pro", &["Fantech Helios II Pro"], 4, false, true, ACTIONS_FT_3395, sensor_page!(3395, PERF_OLD), RANGES_3395, PROFILES));
+static CAPS_FT_HELIOS2PRO_SINGLE: Caps = with_4k(fantech_full(&CAPS_3395, "Fantech Helios II Pro", &["Fantech Helios II Pro"], 4, false, true, ACTIONS_FT_3395, sensor_page!(3395, PERF_OLD), RANGES_3395, 0));
 static FT_HELIOS2PRO: Group = Group {
     caps: &CAPS_FT_HELIOS2PRO,
     brand: Brand::Fantech,
@@ -1133,13 +1150,15 @@ fn is_reply(r: &[u8], cmd: u8) -> bool {
     r.len() >= LEN && r[0] == RID && r[1] == cmd && r[16] == check(&r[..16])
 }
 
-/// REPORT_RATE code -> 1-based index into [125, 250, 500, 1000].
+/// REPORT_RATE code -> 1-based index into `RATES_4K`.
 fn rate_idx(code: u8) -> Option<u8> {
     match code {
         8 => Some(1),
         4 => Some(2),
         2 => Some(3),
         1 => Some(4),
+        16 => Some(5),
+        32 => Some(6),
         _ => None,
     }
 }
@@ -1180,7 +1199,7 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
             }
             match (addr, len) {
                 // polling 125..1000 Hz only
-                (A_RATE, 2) => d[1] == check(&d[..1]) && rate_idx(d[0]).is_some(),
+                (A_RATE, 2) => d[1] == check(&d[..1]) && rate_idx(d[0]).is_some_and(|i| i <= 4),
                 (A_STAGE, 2) => d[1] == check(&d[..1]) && (d[0] as usize) < SLOTS,
                 // one DPI record of the 8 slots, x = y as the app writes it, with its own check byte
                 (a, 4) if (A_DPI..dpi_addr(SLOTS)).contains(&a) && (a - A_DPI) % 4 == 0 => {
@@ -1248,6 +1267,11 @@ impl Group {
     pub fn allows(&self, f: &[u8; LEN]) -> bool {
         (allowed(f) && (f[1] != FLASH_WRITE || f[5] != 4 || self.decode_dpi(&f[6..10]).is_some()))
             || (self.full() && self.noir_allows(f))
+            || [16, 32].iter().any(|&c| self.four_k() && *f == req_write(A_RATE, &[c, check(&[c])]))
+    }
+
+    fn four_k(&self) -> bool {
+        self.caps.rates_hz.len() > 4
     }
 
     /// A Fantech / Noir mouse of an unknown model (`FANTECH_BASIC` / `NOIR_BASIC`).
@@ -1457,7 +1481,7 @@ impl Group {
             *d = self.decode_dpi(&img[a..a + 4]).unwrap_or(KEEP as u16);
         }
         Settings {
-            rate_idx: pair(img, A_RATE).and_then(rate_idx).unwrap_or(KEEP),
+            rate_idx: pair(img, A_RATE).and_then(rate_idx).filter(|&i| i as usize <= self.caps.rates_hz.len()).unwrap_or(KEEP),
             dpi_count,
             active_stage: pair(img, A_STAGE).filter(|&v| v < dpi_count).map_or(KEEP, |v| v + 1),
             dpi,
@@ -1489,7 +1513,7 @@ impl Group {
         }
         if new.rate_idx != KEEP {
             let hz = *self.caps.rates_hz.get(new.rate_idx as usize - 1).ok_or("polling rate tidak valid")?;
-            let code = (1000 / hz) as u8;
+            let code = if hz > 1000 { (hz / 125) as u8 } else { (1000 / hz) as u8 };
             if pair(img, A_RATE) != Some(code) {
                 put_pair(&mut out, A_RATE, code);
             }
@@ -1561,8 +1585,12 @@ impl Group {
         fields.into_iter().filter(|&(a, n)| old[a..a + n] != new[a..a + n]).map(|(a, n)| (a, new[a..a + n].to_vec())).collect()
     }
 
-    /// DPI steps of the identified mouse (Aria II / Aria II Pro stop at 26000).
-    pub fn limits(&self, mouse: &Mouse) -> Option<Limits> {
+    /// DPI steps of the identified mouse (Aria II / Aria II Pro stop at 26000), and what its link takes of its rates.
+    pub fn limits(&self, mouse: &Mouse, max_hz: u16) -> Option<Limits> {
+        if self.four_k() {
+            let (now, more): (Vec<u16>, Vec<u16>) = RATES_4K.iter().partition(|&&r| r <= max_hz);
+            return Some(Limits { rates_hz: Some(now), rates_need_dongle: Some(more), ..Limits::default() });
+        }
         (self.sensor == Sensor::P3395 && mouse.max_dpi == 26000)
             .then(|| Limits { dpi_ranges: Some(vec![RANGES_3395[0]]), ..Limits::default() })
     }
@@ -1647,6 +1675,8 @@ pub struct Fantech {
     seed: u32,
     /// Opened through a receiver, not a cable.
     dongle: bool,
+    /// Fastest polling of the link in use.
+    max_hz: u16,
     /// The mouse said it has no onboard profiles (Noir).
     single: bool,
     /// Button records State.buttons was decoded from (Noir); empty = decode again.
@@ -1698,6 +1728,7 @@ impl Fantech {
             resync: None,
             seed: 0x1234_5678,
             dongle: false,
+            max_hz: 1000,
             single: false,
             keys: Vec::new(),
             saved: Vec::new(),
@@ -1821,6 +1852,15 @@ impl Fantech {
         let id = if self.online(QUICK) { self.ask_cidmid(QUICK) } else { None };
         IDENT.lock().unwrap().push((path.to_string(), id, now));
         id
+    }
+
+    /// Fastest polling of the link in use, for the group that has more than 1000 Hz.
+    fn ask_max_hz(&mut self, pid: u16) -> u16 {
+        if !self.group.four_k() || !FAST_PIDS.contains(&pid) {
+            return 1000;
+        }
+        let c = self.challenge();
+        self.xfer_with(&req_check_psd(c), QUICK).map_or(1000, |r| link_max_hz(r[12]))
     }
 
     /// Still the mouse connect() identified? None = no answer. Another mouse releases the device.
@@ -2195,7 +2235,8 @@ impl Driver for Fantech {
                         self.status = 0;
                         self.fresh = None;
                         self.resync = None;
-                        let limits = self.group.limits(mouse);
+                        self.max_hz = self.ask_max_hz(pid);
+                        let limits = self.group.limits(mouse, self.max_hz);
                         let battery_none = !self.group.caps.battery;
                         cx.update(|s| {
                             s.limits = limits;
@@ -2345,6 +2386,9 @@ impl Driver for Fantech {
         let img = self.fresh_image(cx)?;
         let cur = g.parse(&img);
         check_settings(g.caps, mouse.max_dpi, &for_check(&new, g.caps), &for_check(&cur, g.caps))?;
+        if new.rate_idx != KEEP && new.rate_idx != cur.rate_idx && g.caps.rates_hz.get(new.rate_idx as usize - 1).is_some_and(|&h| h > self.max_hz) {
+            return Err("polling ini tidak didukung receiver atau kabel yang terpasang".into());
+        }
         let want = g.patch(&img, &new, mouse)?;
         let mode = |i: &[u8]| i[A_SENSOR_MODE..A_SENSOR_MODE + 2].to_vec();
         if g.full() && mode(&want) != mode(&img) && (!self.dongle || pair(&img, A_RATE).is_none_or(|r| r >= 16)) {
@@ -2614,7 +2658,7 @@ mod tests {
         new.dpi[2] = 32000;
         assert!(g.patch(&img, &new, aria2).is_err());
         assert!(g.patch(&img, &new, g.mouse(13, 1).unwrap()).is_ok());
-        assert!(g.limits(aria2).is_some() && g.limits(g.mouse(13, 1).unwrap()).is_none());
+        assert!(g.limits(aria2, 1000).is_some() && g.limits(g.mouse(13, 1).unwrap(), 1000).is_none());
     }
 
     #[test]
@@ -3396,6 +3440,27 @@ mod tests {
         let all = model_caps();
         assert_eq!(all.len(), 11);
         assert!(all.iter().all(|(n, c)| c.id.starts_with("fantech-") && c.name == *n && c.onboard.profiles == PROFILES));
+    }
+
+    /// OpenMouse: Helios II Pro (F521 / F523), its rates cut by the link type of the handshake.
+    #[test]
+    fn helios_pro_polling_follows_the_link() {
+        assert_eq!([0, 1, 2, 3, 4, 5, 0xFF].map(link_max_hz), [1000, 4000, 1000, 4000, 2000, 4000, 1000]);
+        let (mut d, cx) = fantech_model(&FANTECH_3395, 13, 1);
+        assert_eq!(d.ask_max_hz(0xF520), 1000, "not in the source's list");
+        let l = d.group.limits(d.mouse.unwrap(), 2000).unwrap();
+        assert_eq!((l.rates_hz.unwrap().last(), l.rates_need_dongle), (Some(&2000), Some(vec![4000])));
+        let mut s = cx.state().settings.unwrap();
+        s.rate_idx = 6;
+        assert!(d.apply_settings(&cx, s.clone()).is_err());
+        assert!(written(&mut d).is_empty());
+        d.max_hz = 4000;
+        d.apply_settings(&cx, s).unwrap();
+        assert_eq!(written(&mut d), [(A_RATE, vec![32, check(&[32])])]);
+        assert_eq!(cx.state().rate_hz(), Some(4000));
+        // the other models keep 1000, and nobody writes 8000
+        assert!(!FT_HELIOS2.allows(&req_write(A_RATE, &[32, check(&[32])])));
+        assert!(!FT_HELIOS2PRO.allows(&req_write(A_RATE, &[64, check(&[64])])));
     }
 
     #[test]

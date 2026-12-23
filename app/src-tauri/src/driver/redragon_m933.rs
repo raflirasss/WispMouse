@@ -3,7 +3,7 @@
 //!
 //! Only the 2.4 GHz receiver 3554:FB35 is opened, and only after cmd 0x01 answers CID 0x17 / MID 0x2F. The ids are also
 //! the Vortex Ignix Xtreme's and the Press Play AERO's, and the cable (3554:FB36) does not answer cmd 0x01, so nothing
-//! proven tells what is on it: it is never claimed. Settings: polling to 4000 Hz (never 8000), 5 DPI stages, active
+//! proven tells what is on it: it is never claimed. Settings: polling to 8000 Hz, 5 DPI stages, active
 //! stage, lift-off, debounce, motion sync, angle snapping, ripple, sensor performance, sleep. No buttons, macros,
 //! profiles, pairing or reset.
 
@@ -36,8 +36,8 @@ const DEBOUNCE_MAX: u8 = 15;
 /// (extras key, address) of the one-byte fields; the first five are inside the 169..179 block with the debounce.
 const PAIRS: &[(&str, u16)] =
     &[("motion_sync", 171), ("sleep", 173), ("angle_snap", 175), ("ripple", 177), ("lod", A_LOD), ("performance", 185)];
-static RATES_HZ: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
-const RATE_CODES: [u8; 6] = [8, 4, 2, 1, 16, 32];
+static RATES_HZ: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+const RATE_CODES: [u8; 7] = [8, 4, 2, 1, 16, 32, 64];
 
 /// Sleep in steps of 10 s: the configurator's list and the 3 minutes seen on hardware.
 const SLEEP: &[(u16, &str)] =
@@ -412,20 +412,20 @@ mod tests {
         assert_eq!(new.extras.get("sleep"), Some(&18));
         new.dpi[1] = 45000;
         new.active_stage = 3;
-        new.rate_idx = 6;
+        new.rate_idx = 7;
         new.debounce_ms = 10;
         new.extras.insert("lod".into(), 2);
         e.apply_settings(&cx, new).unwrap();
         let m = img.lock().unwrap();
-        assert_eq!((m[0], m[4], m[10], m[169]), (32, 2, 2, 10));
+        assert_eq!((m[0], m[4], m[10], m[169]), (64, 2, 2, 10));
         assert_eq!(&m[16..20], &[0xE1, 0xE1, 0x33, 0x60]);
     }
 
     #[test]
     fn whitelist_and_caps() {
         assert!(!allowed(&Xfer::Output(8, frame(0x09, 0, 0, &[])))); // factory reset
-        assert!(!allowed(&Xfer::Output(8, frame(WRITE, 0, 2, &sealed(&[64]))))); // 8000 Hz
+        assert!(!allowed(&Xfer::Output(8, frame(WRITE, 0, 2, &sealed(&[128])))));
         assert!(!allowed(&Xfer::Output(8, frame(WRITE, A_COUNT, 2, &sealed(&[3])))));
-        assert!(CAPS.rates_hz.iter().all(|&r| r < 8000) && !CAPS.verified && !CAPS.buttons);
+        assert!(!CAPS.verified && !CAPS.buttons);
     }
 }

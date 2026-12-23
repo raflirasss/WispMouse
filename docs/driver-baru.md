@@ -74,6 +74,9 @@ saver (kalau mouse punya 1000 dan 500 Hz), tray, autoclicker software, tes doubl
 ## Aturan keamanan (wajib)
 
 - Jangan kirim command yang belum terbukti dari capture atau kode software resmi.
+- Polling: `caps.rates_hz` = yang terbaik yang bisa dipakai modelnya, `limits.rates_hz` = yang bisa sekarang (kabel / receiver ini),
+  `limits.rates_need_dongle` = yang baru bisa dengan receiver 4K/8K-nya (`None` kalau tidak tahu). 8000 Hz ditulis paling
+  belakang di daftar dan hanya untuk model yang penulisannya terbukti; driver sendiri menolak rate di luar batas itu.
 - Jangan pernah kirim firmware/DFU/flash, pairing dongle, factory reset firmware, atau mode 8K yang belum terbukti.
 - Fase identifikasi read-only. Sebelum write pertama ke mouse baru, tunjukkan byte persis dan minta konfirmasi.
 - Catat setting lama sebelum mengubah (read-back + riwayat undo sudah otomatis lewat worker).

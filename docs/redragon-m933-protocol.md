@@ -27,7 +27,7 @@ OM76 DPI: 10..10000 step 10, 10100..30000 step 100, 30200..45000 step 200.
 
 ## What Wispmouse does with it
 
-Reads and writes the fields above, reads back, rolls back on mismatch. Not offered: 8000 Hz, buttons, macros, lighting,
+Reads and writes the fields above, reads back, rolls back on mismatch. 8000 Hz (code 0x40) was seen on the real mouse. Not offered: buttons, macros, lighting,
 profiles, lift-off code 3 (height unknown), angle tuning, pairing, reset.
 
 ## Sources

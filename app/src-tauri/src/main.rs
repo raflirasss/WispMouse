@@ -152,14 +152,17 @@ fn export_profile(app: AppHandle, dev: Dev) -> Result<String, String> {
     let st = dev.snapshot();
     let driver = watch::driver_id(&st);
     let model = st.firmware.as_ref().map(|_| st.model_name().to_string());
+    let rate_hz = st.rate_hz();
     let (Some(settings), Some(buttons)) = (st.settings, st.buttons) else {
         return Err("Belum ada data dari mouse untuk diekspor.".into());
     };
     let profile = Profile {
         format: "wispmouse-profile",
-        version: 2, // 1 could hold a stand-in button table of a mouse whose buttons were not read
+        // 1 could hold a stand-in button table of a mouse whose buttons were not read; up to 2 `rate_hz` could be wrong for
+        // the same mouse (`driver::StoredHz`)
+        version: 3,
         model,
-        rate_hz: driver::rate_hz_of(&driver, settings.rate_idx),
+        rate_hz,
         driver,
         settings,
         buttons,
@@ -628,6 +631,7 @@ fn reset_app(app: AppHandle) -> PrefsView {
             rule_restore_profile: keep.rule_restore_profile,
             rule_restore_own: keep.rule_restore_own,
             rule_restore_hz: keep.rule_restore_hz,
+            rule_restore_own_rate: keep.rule_restore_own_rate,
             autostart_initialized: keep.autostart_initialized,
             lang: keep.lang, // the window resets the language itself
             ..d
@@ -653,7 +657,7 @@ fn apply_prefs_runtime(app: &AppHandle) {
 }
 
 /// Prefs that describe this PC / this mouse, not the user's taste: never exported or imported.
-const LOCAL_PREFS: [&str; 13] = [
+const LOCAL_PREFS: [&str; 14] = [
     "macros",
     "macros_by",
     "macro_slots_ok",
@@ -665,6 +669,7 @@ const LOCAL_PREFS: [&str; 13] = [
     "rule_restore_profile",
     "rule_restore_own",
     "rule_restore_hz",
+    "rule_restore_own_rate",
     "autostart_initialized",
     "weekly_shown",
 ];
@@ -801,7 +806,7 @@ async fn undo_restore(app: AppHandle, index: usize) -> Result<device::State, Str
         let dev = app.state::<Handle>().inner().clone();
         // an entry from another mouse model: this mouse keeps its own extras and buttons
         let st = dev.snapshot();
-        watch::fit_to_mouse(&snap.driver, snap.rate_hz, snap.own_buttons, &st, &mut snap.settings, &mut snap.buttons, &mut snap.light)?;
+        watch::fit_to_mouse(&snap.driver, snap.stored_hz(), snap.own_buttons, &st, &mut snap.settings, &mut snap.buttons, &mut snap.light)?;
         // each onboard profile has its own values: never put one profile's back into another
         if let (Some(p), true) = (snap.profile, watch::driver_id(&st) == snap.driver && st.profile != snap.profile) {
             return Err(format!("Riwayat ini dari profil {p}. Pindah ke profil {p} dulu."));
@@ -1124,14 +1129,14 @@ fn save_preset(app: AppHandle, name: String) -> Result<PrefsView, String> {
     }
     let st = app.state::<Handle>().snapshot();
     let driver = watch::driver_id(&st);
+    let rate_hz = st.rate_hz();
     let light = st.light;
     let (Some(settings), Some(buttons)) = (st.settings, st.buttons) else {
         return Err("Belum ada data dari mouse.".into());
     };
     app.state::<Store>().update(|p| {
         let buttons = driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), buttons);
-        let rate_hz = driver::rate_hz_of(&driver, settings.rate_idx);
-        let preset = Preset { name: name.clone(), settings, buttons, driver, light, own_buttons: true, rate_hz };
+        let preset = Preset { name: name.clone(), settings, buttons, driver, light, own_buttons: true, rate_hz, own_rate: true };
         match p.presets.iter_mut().find(|x| x.name == name) {
             Some(x) => *x = preset,
             None => p.presets.push(preset),
@@ -1389,7 +1394,7 @@ fn main() {
                     h.state::<History>().record(b.percent, st.charging(), &watch::driver_id(st));
                 }
                 if let device::Event::Wrote(s, b, l, p) = &ev {
-                    h.state::<undo::Undo>().push(s.clone(), driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), *b), l.clone(), *p, &watch::driver_id(st));
+                    h.state::<undo::Undo>().push(s.clone(), st.hz_of(s.rate_idx), driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), *b), l.clone(), *p, &watch::driver_id(st));
                 }
                 if let Some(dpi) = st.settings.as_ref().and_then(stats::known_dpi) {
                     stats::DPI.store(dpi, std::sync::atomic::Ordering::Relaxed);

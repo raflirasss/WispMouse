@@ -10,7 +10,7 @@
 //!   interval code (0 = 8000, 1 = 4000, 2 = 2000, 3 = 1000 Hz), 13 USB High-speed, 14 angle snapping, 15 primary
 //!   button right. A write is `[lo, hi, 0, 0]`; the second word 0x0000 = apply (0xFFFF would be factory reset).
 //!
-//! Sent: GET feature 2 / 3, SET feature 3 with control word 0. Never: the factory-reset sentinel, 8000 Hz, a switch of
+//! Sent: GET feature 2 / 3, SET feature 3 with control word 0. Never: the factory-reset sentinel, a switch of
 //! the USB speed (the mouse re-enumerates; at Full-speed only 1000 Hz is offered), the primary-button bit (kept as read).
 //! VID 0x0483 is STMicroelectronics' and used by many unrelated devices, so there is no `family()`: only the two ids.
 
@@ -28,8 +28,8 @@ const RID_CONFIG: u8 = 3;
 const FIRMWARE_MARKER: &str = "parawizard new v0.8";
 const MODE_CABLE: &str = "Kabel USB";
 
-/// The polling rates offered (8000 Hz never), in `rate_idx` order.
-const RATES: [u16; 3] = [1000, 2000, 4000];
+/// The polling rates offered, in `rate_idx` order.
+const RATES: [u16; 4] = [1000, 2000, 4000, 8000];
 /// Interval code -> Hz (the word's bits 11..12).
 const CODE_HZ: [u16; 4] = [8000, 4000, 2000, 1000];
 
@@ -186,13 +186,11 @@ impl Model {
         Ok(w)
     }
 
-    /// Whitelist for a SET feature 3: control word 0 (never the reset sentinel), a word this model takes, the same
-    /// USB speed and primary button as the mouse has, and never the 8000 Hz interval code on High-speed unless the
-    /// mouse already runs it (`cur`).
+    /// Whitelist for a SET feature 3: control word 0 (never the reset sentinel), a word this model takes, and the same
+    /// USB speed and primary button as the mouse has.
     fn allowed(&self, cur: Word, w: Word) -> bool {
         let same = BIT_HIGH_SPEED | BIT_PRIMARY_RIGHT;
-        let eight_k = w.high_speed() && w.code() == 0 && !(cur.high_speed() && cur.code() == 0);
-        self.valid(w) && w.0 & same == cur.0 & same && !eight_k
+        self.valid(w) && w.0 & same == cur.0 & same
     }
 
     fn limits(&self, w: Word) -> Limits {
@@ -464,8 +462,7 @@ pub(crate) mod tests {
         assert_eq!(s.extras["angle_snap"], 0);
         assert!(w.high_speed());
         assert_eq!(w.hz(), 8000);
-        // 8000 Hz is not offered: rate_idx 0 keeps it
-        assert_eq!(s.rate_idx, KEEP);
+        assert_eq!(s.rate_idx, 4);
         // M2K: [3, 0x0F, 0x84] = 1600 DPI, LOD 2 mm, primary right
         let w = decode_word(&[3, 0x0F, 0x84]).unwrap();
         let s = M2K.parse(w);
@@ -505,19 +502,23 @@ pub(crate) mod tests {
         let mut m2 = M2K.parse(Word(0x840F));
         m2.dpi[0] = 150;
         assert!(M2K.patch(Word(0x840F), &m2).is_err());
-        // never the reset sentinel, never a USB speed or primary-button flip, never a new 8000 Hz
+        // never the reset sentinel, never a USB speed or primary-button flip
         assert!(!M3K.allowed(cur, Word(cur.0 ^ BIT_HIGH_SPEED)));
         assert!(!M3K.allowed(cur, Word(cur.0 ^ BIT_PRIMARY_RIGHT)));
         let at_1k = Word((cur.0 & !(3 << 11)) | 3 << 11);
-        assert!(!M3K.allowed(at_1k, Word(at_1k.0 & !(3 << 11))));
+        let mut fast = M3K.parse(at_1k);
+        fast.rate_idx = 4;
+        assert_eq!(M3K.patch(at_1k, &fast).unwrap(), cur, "8000 Hz = interval code 0");
         assert!(M3K.allowed(cur, cur));
         // Full-speed: only 1000 Hz, interval bits kept
         let full = Word(0x020F);
         let mut f = M3K.parse(full);
         assert_eq!(f.rate_idx, 1);
         assert_eq!(M3K.limits(full).rates_hz, Some(vec![1000]));
-        f.rate_idx = 3;
-        assert!(M3K.patch(full, &f).is_err());
+        for i in 2..=4 {
+            f.rate_idx = i;
+            assert!(M3K.patch(full, &f).is_err(), "Full-speed");
+        }
         f.rate_idx = 1;
         assert_eq!(M3K.patch(full, &f).unwrap(), full);
         let mut keep = s.clone();
@@ -554,7 +555,7 @@ pub(crate) mod tests {
     #[test]
     fn caps_are_consistent() {
         for c in [&CAPS_M3K, &CAPS_M2K] {
-            assert!(!c.verified && c.settings && !c.rates_hz.contains(&8000));
+            assert!(!c.verified && c.settings);
             assert_eq!(c.onboard.lighting, None);
         }
         assert_eq!(CAPS_M3K.usb_ids, &[(0x0483, 0xA462)]);

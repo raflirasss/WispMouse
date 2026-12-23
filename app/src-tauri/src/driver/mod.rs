@@ -328,11 +328,24 @@ pub fn rate_hz_of(driver: &str, rate_idx: u8) -> Option<u16> {
     rates_of(driver).get((rate_idx as usize).checked_sub(1)?).copied()
 }
 
+/// The polling stored with a setup. `exact`: it was read from the list of the mouse itself (1.0.8 and newer). Without it
+/// the Hz may be wrong for the same mouse, and the index into that mouse's own list counts, as it did in 1.0.7.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StoredHz {
+    pub hz: u16,
+    pub exact: bool,
+}
+
 /// The index in today's list of a setup loaded from a file, and its Hz. Files without `hz` mean the list the driver had
 /// then. 0 (keep what the mouse has) when the driver no longer offers that rate: never the nearest one.
+/// With `hz` nothing moves: up to 1.0.7 that Hz came from the driver's static list, which is not the list of every model
+/// (MCHOSE without 125 Hz, Vancer), so only the index is right there; see `StoredHz`.
 pub fn loaded_rate(driver: &str, rate_idx: u8, hz: Option<u16>) -> (u8, Option<u16>) {
     let then: &[u16] = if driver == "razer" { &[125, 250, 500, 1000] } else { rates_of(driver) };
-    let Some(hz) = hz.or_else(|| then.get((rate_idx as usize).checked_sub(1)?).copied()) else { return (rate_idx, None) };
+    if hz.is_some() {
+        return (rate_idx, hz);
+    }
+    let Some(hz) = (rate_idx as usize).checked_sub(1).and_then(|i| then.get(i)).copied() else { return (rate_idx, None) };
     (rates_of(driver).iter().position(|&r| r == hz).map_or(0, |i| i as u8 + 1), Some(hz))
 }
 
@@ -434,6 +447,8 @@ pub fn dpi_valid(c: &Caps, ranges: &[DpiRange], max_dpi: u16, v: u16) -> bool {
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Limits {
     pub rates_hz: Option<Vec<u16>>,
+    /// Rates of the caps this mouse takes with its 4K / 8K receiver but not over the link in use. None = not known.
+    pub rates_need_dongle: Option<Vec<u16>>,
     pub dpi_ranges: Option<Vec<DpiRange>>,
     pub debounce_opts: Option<Vec<u8>>,
     /// Button slots this model remaps, when fewer than `Onboard::remappable`.

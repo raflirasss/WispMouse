@@ -258,7 +258,7 @@ function openPicker(i: number, anchor: HTMLElement) {
   pop.innerHTML = `<div class="lt-pal">${PALETTE.map((c) => `<button type="button" data-c="${c}" style="--c:${c}" class="${c === col?.toLowerCase() ? "on" : ""}" aria-label="${c}"></button>`).join("")}</div>
     <label class="lt-hex"><i style="--c:${col ?? "transparent"}"></i><input id="lt-hex" maxlength="7" spellcheck="false" placeholder="#RRGGBB" value="${col?.toUpperCase() ?? ""}" /></label>`;
   pop.hidden = false;
-  const p = pop.getBoundingClientRect();
+  const p = { width: pop.offsetWidth, height: pop.offsetHeight };
   const below = r.bottom + 4 + p.height <= innerHeight - 8;
   pop.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - p.height)}px`;
   pop.style.left = `${Math.max(8, Math.min(r.right - p.width, innerWidth - p.width - 8))}px`;

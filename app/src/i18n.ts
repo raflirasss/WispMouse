@@ -41,6 +41,9 @@ export function tr(s: string): string {
     const joined = parts.join(" · ");
     if (joined !== core) out = joined;
   }
+  // "Kanan: Klik kanan": a button and what it does
+  const pair = out == null && core.match(/^([^:]+): (.+)$/);
+  if (pair && EN[pair[1]] && EN[pair[2]]) out = `${EN[pair[1]]}: ${EN[pair[2]]}`;
   if (out == null) {
     // multi-line texts (confirm dialogs): translate line by line
     if (raw.includes("\n")) out = raw.split("\n").map((l) => tr(l)).join("\n");

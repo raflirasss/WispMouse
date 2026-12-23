@@ -6,14 +6,14 @@
 //!
 //! Wispmouse sends only: firmware, battery and active-profile queries, polling, DPI stages, active stage, angle snap,
 //! lift-off, motion sync, ripple, sleep and debounce (get and set). Never pairing, receiver LEDs, buttons, magnetic
-//! switches or 8000 Hz; the stage count and the active profile are not changed.
+//! switches; 8000 Hz goes only to the Vancer and Unius 2.4 GHz receivers; the stage count and the active profile are not changed.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::budget::{gap, Engine, Ident, Link, Proto, Spec, Xfer, KEEP, MODE_CABLE, MODE_DONGLE};
 use super::compx::DEB_KEEP;
-use super::{Caps, Extra, Onboard};
+use super::{Caps, Extra, Limits, Onboard};
 use crate::hid;
 use crate::protocol::{Battery, Firmware, Settings, STAGES};
 
@@ -44,8 +44,8 @@ const LOD: u8 = 0x08;
 const MOTION: u8 = 0x09;
 const RIPPLE: u8 = 0x0A;
 
-/// Hz -> polling code (0x80 = 8000 Hz is never sent; 0x10 also reads as 1000).
-const POLL: [(u16, u8); 6] = [(125, 0x08), (250, 0x04), (500, 0x02), (1000, 0x01), (2000, 0x20), (4000, 0x40)];
+/// Hz -> polling code (0x10 also reads as 1000).
+const POLL: [(u16, u8); 7] = [(8000, 0x80), (125, 0x08), (250, 0x04), (500, 0x02), (1000, 0x01), (2000, 0x20), (4000, 0x40)];
 
 // ---------- products ----------
 
@@ -72,7 +72,19 @@ struct Product {
 const R1K: &[u16] = &[125, 250, 500, 1000];
 const R4K: &[u16] = &[125, 250, 500, 1000, 2000, 4000];
 const RV_WIRED: &[u16] = &[500, 1000];
-const RV_4K: &[u16] = &[500, 1000, 2000, 4000];
+/// Vancer and Unius receivers: 0x80 (8000 Hz) was seen on a Vancer Medium 3950; the makers' code has it for all three.
+const RV_8K: &[u16] = &[500, 1000, 2000, 4000, 8000];
+const RV_NEED_DONGLE: &[u16] = &[2000, 4000, 8000];
+
+impl Product {
+    fn wired_v(&self) -> bool {
+        self.rates == RV_WIRED
+    }
+    /// What the mouse does at best, for the caps; `rates` is what this link does.
+    fn best_rates(&self) -> &'static [u16] {
+        if self.wired_v() { RV_8K } else { self.rates }
+    }
+}
 
 const fn p(vid: u16, pid: u16, name: &'static str, cable: bool, rates: &'static [u16]) -> Product {
     Product { vid, pid, name, cable, rates, max_dpi: 30000, stages: 6, vancer: false, two_lod: false }
@@ -86,7 +98,7 @@ const fn five(mut x: Product) -> Product {
     x
 }
 const fn vancer(pid: u16, name: &'static str, cable: bool, two_lod: bool, max: u16) -> Product {
-    let mut x = dpi(five(p(VID_LAMZU, pid, name, cable, if cable { RV_WIRED } else { RV_4K })), max);
+    let mut x = dpi(five(p(VID_LAMZU, pid, name, cable, if cable { RV_WIRED } else { RV_8K })), max);
     x.vancer = true;
     x.two_lod = two_lod;
     x
@@ -127,7 +139,7 @@ const PRODUCTS: &[Product] = &[
     vancer(0x0009, "Vancer Akitsu 3395", true, true, 26000),
     vancer(0x000A, "Vancer Akitsu 3395", false, true, 26000),
     dpi(five(l(0x003C, "Unius Black Lotus", true, RV_WIRED)), 26000),
-    dpi(five(l(0x003D, "Unius Black Lotus", false, RV_4K)), 26000),
+    dpi(five(l(0x003D, "Unius Black Lotus", false, RV_8K)), 26000),
     i(0x0001, "Lamzu Aurora 8K Receiver", false, R4K),
     i(0x0003, "Lamzu Aurora 1K Receiver", false, R1K),
     i(0x0005, "Lamzu Tachi", true, R1K),
@@ -285,7 +297,7 @@ static C_LAMZU_BASIC: Caps = Caps {
 fn caps_of(x: &Product) -> &'static Caps {
     static MADE: Mutex<Vec<&'static Caps>> = Mutex::new(Vec::new());
     let base: &'static Caps = if x.vid == VID_PWNAGE { &C_PWNAGE } else { &C_LAMZU };
-    let want = caps(base.id, base.name, base.models, x.rates, x.max_dpi, x.stages, debounce_max(flavor_of(x.vid)), extras_of(x), base.usb_ids);
+    let want = caps(base.id, base.name, base.models, x.best_rates(), x.max_dpi, x.stages, debounce_max(flavor_of(x.vid)), extras_of(x), base.usb_ids);
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
     let same = |a: &&&Caps| a.id == want.id && a.rates_hz == want.rates_hz && a.dpi_max == want.dpi_max && a.max_stages == want.max_stages && a.extras == want.extras;
     if let Some(a) = made.iter().find(same) {
@@ -363,7 +375,7 @@ impl Xvi {
     }
 
     fn rates(&self) -> &'static [u16] {
-        self.product.map_or(R1K, |p| p.rates)
+        self.product.map_or(R1K, |p| p.best_rates())
     }
 
     /// Sends the request and polls feature report 0 until the mouse echoes it. Returns the reply without the report id.
@@ -499,6 +511,11 @@ impl Proto for Xvi {
         Some(Ident { model, caps, known: self.product.is_some(), mode: if cable { MODE_CABLE } else { MODE_DONGLE }, cable })
     }
 
+    fn limits(&self) -> Option<Limits> {
+        let p = self.product?;
+        Some(Limits { rates_hz: Some(p.rates.to_vec()), rates_need_dongle: p.wired_v().then(|| RV_NEED_DONGLE.to_vec()), ..Default::default() })
+    }
+
     fn read(&mut self, l: &mut dyn Link) -> Result<Settings, String> {
         self.refresh_profile(l);
         let st = self.stages(l)?;
@@ -563,6 +580,9 @@ impl Proto for Xvi {
         }
         if new.rate_idx != cur.rate_idx && new.rate_idx != KEEP {
             let hz = *self.rates().get(new.rate_idx as usize - 1).ok_or("polling rate tidak valid")?;
+            if self.product.is_some_and(|p| !p.rates.contains(&hz)) {
+                return Err("polling ini butuh receiver 2.4 GHz mouse ini".into());
+            }
             let code = POLL.iter().find(|p| p.0 == hz).ok_or("polling rate tidak valid")?.1;
             self.set(l, P_PROFILE, POLLING, &[code])?;
         }
@@ -693,7 +713,7 @@ mod tests {
     fn frames_match_the_source_and_refuse_the_rest() {
         // pwnageSetPollingRequest(1000): [0, 0, 02, 02, 01, 00, 01, 01]
         assert_eq!(frame(T_MOUSE, P_PROFILE, POLLING, 2, &[1, 1])[..8], [0, 0, 2, 2, 1, 0, 1, 1]);
-        for bad in [frame(2, 1, POLLING, 2, &[1, 0x80]), frame(1, 0, 0x8B, 6, &[2]), frame(0, 2, 0x04, 2, &[1, 1]), frame(2, 0, 0x09, 2, &[1])] {
+        for bad in [frame(2, 1, POLLING, 2, &[1, 0x03]), frame(1, 0, 0x8B, 6, &[2]), frame(0, 2, 0x04, 2, &[1, 1]), frame(2, 0, 0x09, 2, &[1])] {
             assert!(!allowed(&Xfer::Feature(0, bad)));
         }
         assert_eq!(PRODUCTS.len(), IDS_PWNAGE.len() + IDS_LAMZU.len());
@@ -719,6 +739,25 @@ mod tests {
         assert_eq!(u16::from_be_bytes([m.stages[5], m.stages[6]]), 900);
         assert_eq!(m.values[&(1, POLLING)], [0x40]);
         assert_eq!(m.values[&(0, SLEEP)], 300u16.to_be_bytes());
+    }
+
+    #[test]
+    fn eight_k_on_the_vancer_and_unius_receivers_only() {
+        for (vid, pid, ok) in [(VID_LAMZU, 0x0067, true), (VID_LAMZU, 0x000A, true), (VID_LAMZU, 0x003D, true), (VID_LAMZU, 0x0066, false), (VID_LAMZU, 0x003C, false)] {
+            let (mut e, mem, id) = open(lamzu(), vid, pid, false);
+            assert_eq!(id.caps.rates_hz, RV_8K);
+            let (cx, st) = testkit::ctx();
+            e.read_all(&cx);
+            let l = st.lock().unwrap().limits.clone().unwrap();
+            assert_eq!((l.rates_hz.unwrap().contains(&8000), l.rates_need_dongle.is_some()), (ok, !ok));
+            let mut new = st.lock().unwrap().settings.clone().unwrap();
+            new.rate_idx = 5;
+            assert_eq!(e.apply_settings(&cx, new).is_ok(), ok, "{pid:04X}");
+            assert_eq!(mem.lock().unwrap().values[&(1, POLLING)], [if ok { 0x80 } else { 1 }]);
+        }
+        for p in PRODUCTS.iter().filter(|p| !p.vancer && !p.name.starts_with("Unius")) {
+            assert!(p.best_rates().iter().all(|&r| r < 8000), "{}", p.name);
+        }
     }
 
     #[test]

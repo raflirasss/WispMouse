@@ -60,8 +60,11 @@ impl State {
     }
     /// Current polling rate in Hz (`rate_idx` is a 1-based index into the mouse's rate list).
     pub fn rate_hz(&self) -> Option<u16> {
-        let s = self.settings.as_ref()?;
-        self.rates().get(s.rate_idx.wrapping_sub(1) as usize).copied()
+        self.hz_of(self.settings.as_ref()?.rate_idx)
+    }
+    /// `rate_idx` of a setup of this mouse in Hz: its caps in use, whose list can differ from the driver's static one.
+    pub fn hz_of(&self, rate_idx: u8) -> Option<u16> {
+        self.rates().get((rate_idx as usize).checked_sub(1)?).copied()
     }
     /// 1-based rate index of `hz`, if the mouse has it.
     pub fn rate_idx_of(&self, hz: u16) -> Option<u8> {

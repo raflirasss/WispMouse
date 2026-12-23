@@ -37,7 +37,7 @@ export interface DevState {
   /** What the connected (or last connected) mouse supports; null before any mouse was seen. */
   caps: Caps | null;
   /** Per-connection limits read by the driver (cable polling, Logitech's own ranges, ...); null / a null field = use caps. */
-  limits?: { rates_hz: number[] | null; dpi_ranges: DpiRange[] | null; debounce_opts: number[] | null; remappable?: number[] | null } | null;
+  limits?: { rates_hz: number[] | null; dpi_ranges: DpiRange[] | null; debounce_opts: number[] | null; remappable?: number[] | null; /** Rates it has with its 4K/8K receiver, not with the one plugged in. */ rates_need_dongle?: number[] | null } | null;
   /** This mouse has no battery at all (wired Logitech, Razer status 5, SteelSeries Prime). */
   battery_none?: boolean;
   /** Lighting as the mouse has it; null = not read (or the mouse has none, see caps.lighting). */
@@ -205,6 +205,8 @@ export interface Preset {
   light?: Light | null;
   /** settings.rate_idx in Hz: the index alone means another rate on another mouse. With rate_idx 0: this mouse no longer offers it */
   rate_hz?: number | null;
+  /** rate_hz is from the model's own list (saved by 1.0.8 or newer). Before, some models got the Hz of another list; their rate_idx is right */
+  own_rate?: boolean;
 }
 
 export interface AppRule {
@@ -293,8 +295,9 @@ export interface Snap {
   /** caps id of the mouse it was read from ("" = the old Spirit-only app) */
   driver?: string;
   light?: Light | null;
-  /** as Preset.rate_hz */
+  /** as Preset.rate_hz and own_rate */
   rate_hz?: number | null;
+  own_rate?: boolean;
   /** onboard profile it was read from; only goes back into that one */
   profile?: number | null;
 }

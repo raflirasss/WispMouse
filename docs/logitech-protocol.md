@@ -185,7 +185,9 @@ sudah dipakai. Tidak ada fitur polling lain yang ditemukan.
 ## Pemetaan ke model Wispmouse
 
 - DPI aktif = 1 stage (`dpi_count 1`, `active_stage 1`, `dpi[0]`), stage lain 0.
-- `rate_idx` = code 0x8061 + 1 untuk `[125, 250, 500, 1000, 2000, 4000]` (8000 Hz tidak ditawarkan, aturan proyek); 0 = tidak diketahui. Rate yang tidak ada di
+- `rate_idx` = code 0x8061 + 1 untuk `[125, 250, 500, 1000, 2000, 4000, 8000]`; daftar per koneksi dibaca dari mouse (0x8061 fungsi 1
+  dengan parameter koneksi, cadangan fungsi 0). 8000 Hz hanya kalau mouse sendiri menyebutnya, dan tidak pernah untuk model
+  yang belum dikenal; 0 = tidak diketahui. Rate yang tidak ada di
   daftar device ditolak sebelum dikirim.
 - `Firmware.model` = nama dari 0x0005, `max_dpi` = nilai tertinggi rentang 0x2202 (atau daftar 0x2201).
 - Caps dibuat per mouse dari jawaban mouse itu sendiri (`Can` → `caps_for`): arah scroll, tombol, dan tiap extra hanya

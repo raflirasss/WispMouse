@@ -13,10 +13,11 @@ use crate::protocol::{Battery, Settings, STAGES};
 
 pub const VID: u16 = 0x260D;
 const IDS: &[(u16, u16)] = &[(VID, 0x1117), (VID, 0x1114), (VID, 0x1196), (VID, 0x1154)];
-/// Polling id by Hz. 8000 Hz (id 64) is never offered or written.
-const RATE_IDS: [(u16, u8); 6] = [(125, 8), (250, 4), (500, 2), (1000, 1), (2000, 16), (4000, 32)];
+/// Polling id by Hz. 8000 Hz only on the A950 Wing (seen on the real mouse, cable and receiver).
+const RATE_IDS: [(u16, u8); 7] = [(125, 8), (250, 4), (500, 2), (1000, 1), (2000, 16), (4000, 32), (8000, 64)];
 const R_CABLE_PRO: [u16; 4] = [125, 250, 500, 1000];
 const R_FAST: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+const R_WING: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
 
 fn rate_id(hz: u16) -> Option<u8> {
     RATE_IDS.iter().find(|r| r.0 == hz).map(|r| r.1)
@@ -152,11 +153,11 @@ const fn caps(models: &'static [&'static str], verified: bool, rates: &'static [
     }
 }
 
-pub static CAPS: Caps = caps(&["Dareu A950 PRO Mg", "Dareu A950 Wing"], false, &R_FAST, 30000, true);
+pub static CAPS: Caps = caps(&["Dareu A950 PRO Mg", "Dareu A950 Wing"], false, &R_WING, 30000, true);
 static C_PRO_CABLE: Caps = caps(&["Dareu A950 PRO Mg"], false, &R_CABLE_PRO, 26000, false);
 static C_PRO_RX: Caps = caps(&["Dareu A950 PRO Mg"], true, &R_FAST, 26000, true);
-static C_WING_CABLE: Caps = caps(&["Dareu A950 Wing"], true, &R_FAST, 30000, false);
-static C_WING_RX: Caps = caps(&["Dareu A950 Wing"], true, &R_FAST, 30000, true);
+static C_WING_CABLE: Caps = caps(&["Dareu A950 Wing"], true, &R_WING, 30000, false);
+static C_WING_RX: Caps = caps(&["Dareu A950 Wing"], true, &R_WING, 30000, true);
 
 pub static SPEC: Spec = Spec {
     brand: "Dareu",
@@ -279,7 +280,11 @@ impl Proto for Dareu {
 }
 
 fn caps_rates(d: &Dareu) -> &'static [u16] {
-    if !d.wing && !d.receiver { &R_CABLE_PRO } else { &R_FAST }
+    match (d.wing, d.receiver) {
+        (true, _) => &R_WING,
+        (false, true) => &R_FAST,
+        (false, false) => &R_CABLE_PRO,
+    }
 }
 
 pub fn dareu() -> Engine<Dareu> {
@@ -417,12 +422,12 @@ mod tests {
         assert_eq!(&cur.dpi[..3], &[800, 1600, 3200]);
         let mut new = cur.clone();
         new.dpi[1] = 1800;
-        new.rate_idx = 6;
+        new.rate_idx = 7;
         new.active_stage = 3;
         e.apply_settings(&cx, new).unwrap();
         let m = m.lock().unwrap();
         assert_eq!(&m.mem[16..20], &[35, 35, 0, 15]);
-        assert_eq!(&m.mem[0..2], &pair(32));
+        assert_eq!(&m.mem[0..2], &pair(64));
         assert_eq!(&m.mem[4..6], &pair(2));
         assert_eq!(m.wrote, vec![16, 4, 0]);
     }
@@ -441,7 +446,7 @@ mod tests {
         assert!(e.apply_settings(&cx, bad).is_err());
         assert!(m.lock().unwrap().wrote.is_empty());
         assert!(C_PRO_CABLE.rates_hz.iter().all(|&r| r <= 1000));
-        assert!(C_WING_RX.rates_hz.iter().all(|&r| r < 8000));
+        assert!(C_PRO_RX.rates_hz.iter().all(|&r| r < 8000), "8000 Hz was seen on the Wing only");
     }
 
     #[test]

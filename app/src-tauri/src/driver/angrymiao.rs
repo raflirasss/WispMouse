@@ -7,7 +7,7 @@
 //! - identity (read-only): `8F` must answer device id 2222. Anything else is left to GearHub (same ids) untouched.
 //! - `D3`/`53` options block, `D4`/`54` DPI table (8 stages), `D6` battery.
 //!
-//! Never sent: key matrix, lighting, profile change, turbo mode, sleep timers, stage count, firmware, 8000 Hz.
+//! Never sent: key matrix, lighting, profile change, turbo mode, sleep timers, stage count, firmware.
 
 use std::collections::BTreeMap;
 use std::thread::sleep;
@@ -51,7 +51,7 @@ const DPI_Y: usize = 24;
 const DPI_RGB: usize = 40;
 
 const CODE_HZ: [(u8, u16); 7] = [(8, 125), (4, 250), (2, 500), (1, 1000), (132, 2000), (130, 4000), (129, 8000)];
-const RATES: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+const RATES: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
 const KEEP: u8 = 0;
 /// The window's debounce values; the raw byte for each depends on the polling rate.
 const GEARS_MS: [u8; 7] = [30, 25, 20, 15, 10, 5, 0];
@@ -149,8 +149,8 @@ pub fn allowed(f: &Frame, raw: Option<&Raw>) -> bool {
                     let (new, old) = (f[i], r.opt[i]);
                     new == old
                         || match i {
-                            O_RATE => hz_of(new).is_some_and(|h| h != 8000),
-                            O_DEBOUNCE | O_DEBOUNCE_RF => new <= 39,
+                            O_RATE => hz_of(new).is_some(),
+                            O_DEBOUNCE | O_DEBOUNCE_RF => new <= 79,
                             O_DEBOUNCE_BT => new <= 10,
                             O_FLAGS => (new ^ old) & !FLAG_RIPPLE == 0,
                             O_LOD => new <= 2,
@@ -610,6 +610,8 @@ pub(crate) mod tests {
         assert!(!allowed(&frame(&b), Some(&raw)));
         b[30] = 0x5A;
         b[O_RATE] = 129;
+        assert!(allowed(&frame(&b), Some(&raw)));
+        b[O_RATE] = 128;
         assert!(!allowed(&frame(&b), Some(&raw)));
     }
 
@@ -633,6 +635,11 @@ pub(crate) mod tests {
         // 4000 Hz rewrites the debounce bytes for the same step
         assert_eq!((sim.raw.opt[O_RATE], sim.raw.opt[O_DEBOUNCE], sim.raw.opt[O_DEBOUNCE_BT], sim.raw.opt[O_MOTION]), (130, 15, 4, 1));
         assert_eq!((word(&sim.raw.dpi, DPI_Y), sim.raw.dpi[2], sim.raw.dpi[DPI_RGB], sim.raw.opt[30]), (1000, 2, 0xEE, 0x5A));
+        // and 8000 Hz (OpenMouse: seen on the real mouse), its own table again
+        s.rate_idx = 7;
+        d.apply_settings(&cx, s.clone()).unwrap();
+        let sim = d.sim.as_ref().unwrap();
+        assert_eq!((sim.raw.opt[O_RATE], sim.raw.opt[O_DEBOUNCE], sim.raw.opt[O_DEBOUNCE_RF], sim.raw.opt[O_DEBOUNCE_BT]), (129, 31, 31, 4));
         let n = sim.sent;
         d.apply_settings(&cx, cx.state().settings.unwrap()).unwrap();
         assert_eq!(d.sim.as_ref().unwrap().sent, n);

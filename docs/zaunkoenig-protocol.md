@@ -26,9 +26,9 @@ Single DPI value (`max_stages 1`), extras `lod`, `angle_snap`; no battery, butto
 while the mouse is on USB Full-speed.
 
 ## Safety
-Whitelist = a word this model takes, same USB speed and same primary button as the mouse reports, never a new 8000 Hz code,
+Whitelist = a word this model takes, same USB speed and same primary button as the mouse reports, code 0 (8000 Hz) only at USB High-speed,
 control word 0. One write, read back; a different read-back writes the old word again.
 
 ## Left out
-Factory reset (0xFFFF), 8000 Hz, USB speed switch (the mouse re-enumerates), primary-button swap (not a mouse setting
-Wispmouse owns), rate 8000 shown as "keep" (`rate_idx 0`) when the mouse already runs it.
+Factory reset (0xFFFF), USB speed switch (the mouse re-enumerates), primary-button swap (not a mouse setting
+Wispmouse owns).

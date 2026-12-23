@@ -245,8 +245,9 @@ it writes polling, stage and DPI only, as before.
 - Light strip (0xA0..0xA7, `DisplayLight 1`: Crypto Wireless, Kanata S): a second light zone, which the Light contract
   has no place for; the old and new libraries also write it with different lengths (8 / 7 bytes).
 - Light-off timer on Aria II, Aria II Pro, Helios II Pro S: not re-read (see above).
-- 2000 / 4000 Hz: shown only with a 2K/4K dongle (`SensorUI[0]` and the dongle type the app reads); how the dongle type
-  is read is not traced, so still KEEP, never written. 8000 Hz never.
+- 2000 / 4000 Hz: only Helios II Pro (CID 13 / MID 1, dongles F521 / F523), up to what the type byte of the dongle's
+  answer allows (byte 12, as in `compx-brands-protocol.md`). Other models: still KEEP, never written. 8000 Hz never: no
+  such unit was tested.
 - The Aria E dongle F5D5 (clash with compx.rs).
 - Advanced page (long range, mousepad calibration, 4K dongle RGB): forbidden or not proven.
 

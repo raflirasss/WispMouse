@@ -12,7 +12,9 @@ import { invoke } from "./api";
 const KEY = "spirit-ui";
 /** How loud each kind of sound is, 0..1 (0 = off), on top of the main volume. */
 export type Mix = { click: number; toggle: number; slide: number; dialog: number; notif: number };
-type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode };
+type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode; sens?: Partial<Sens>; sub?: Record<string, string> };
+/** Fields of the Sensitivitas tab as typed (sens.ts); empty DPI / FOV = from the mouse / the game's default. */
+export type Sens = { from: string; to: string; sens: string; dpiA: string; dpiB: string; fovA: string; fovB: string };
 export type Mode = "dark" | "light" | "system";
 export const ui: Cfg = {
   sound: true, volume: 0.5, mode: "dark", pack: "pop", motion: true, autoApply: false, theme: "lime", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
@@ -350,7 +352,7 @@ export function initSounds() {
     if (e.button !== 0) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, select, label.chk")) return; // switches / selects sound on change
-    if (t.closest(".tabs button")) return play("tab");
+    if (t.closest(".nav button, [data-go]")) return play("tab");
     if (t.closest("details > summary")) return play("open"); // e.g. "Pros & cons of each mode"
     if (t.closest("#mc-rec")) return play(document.getElementById("mc-rec")!.classList.contains("on") ? "off" : "rec");
     if (t.closest(".cmenu")) return; // the pick sounds on the select's change event

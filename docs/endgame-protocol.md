@@ -56,7 +56,7 @@ Frames (Windows buffer, report id in byte 0, so index = OpenMouse `EGG_OFFSET`):
 
 | field | offset | values written |
 |---|---|---|
-| polling divider | 21 | 8000 / Hz for the group's rates (never 1 = 8000 Hz); 4K: 0x80 reads as 1000 Hz |
+| polling divider | 21 | 8000 / Hz for the group's rates; 4K: 0x80 reads as 1000 Hz |
 | slam-click filter | 22 bit 0 | 0 / 1 (other bits kept) |
 | LOD | 25 | v1 0/1/2 = 0.7/1/2 mm; v2 0..10 = 0.7..1.7 mm; EL1 register bytes C2 C7 CE D2 D9; 4K v1 1/2 mm |
 | angle snapping | 26 | 0 / 1 |
@@ -66,16 +66,16 @@ Frames (Windows buffer, report id in byte 0, so index = OpenMouse `EGG_OFFSET`):
 | stages | 51 + 5i | `[0, x, x]` (split flag 0, X = Y); an untouched split X/Y stage is kept |
 
 The whitelist (`diff_ok`) compares the new config with the one just read: any other changed byte, a glass-mode
-change, a value outside the lists or 8000 Hz refuses the write. Every write is read back; a difference writes the old
+change, or a value outside the lists refuses the write. Every write is read back; a difference writes the old
 config back the same way and reports an error.
 
 ### Driver ids, models, USB ids
 
 | caps id | models | PIDs | DPI | polling |
 |---|---|---|---|---|
-| egg-8k | OP1 8K, XM2 8K (26000), OP1 8K Purple Frost (30000) | 1964 1966 1976 | 50.. /50 | 125..4000 |
-| egg-8k-v2 | OP1 8K v2 (+ RIN, same PID), XM2 8K v2 | 1978 1980 | 10..10000 /10, 10050..30000 /50 | 125..4000 |
-| egg-el1 | EL1 | 1988 | 1..40000 /1 | 125..4000 |
+| egg-8k | OP1 8K, XM2 8K (26000), OP1 8K Purple Frost (30000) | 1964 1966 1976 | 50.. /50 | 125..8000 |
+| egg-8k-v2 | OP1 8K v2 (+ RIN, same PID), XM2 8K v2 | 1978 1980 | 10..10000 /10, 10050..30000 /50 | 125..8000 |
+| egg-el1 | EL1 | 1988 | 1..40000 /1 | 125..8000 |
 | egg-4k | OP1w 4K, XM2w 4K | 1972 1968 + dongle 1970 | 50..26000 /50 | 1000, 2000, 4000 |
 | egg-4k-v2 | OP1w 4K v2, XM2w 4K v2 | 1984 1982 + dongle 1970 | as v2 | 125, 1000, 2000, 4000 |
 
@@ -124,7 +124,8 @@ Unknown model through `family`: `CAPS_BASIC` (same id, no model list, same DPI /
 
 ## Left out, and why
 
-- **8000 Hz** on every wired 8K mouse: Wispmouse caps polling below 8000 (an 8000 Hz mouse reads as "keep").
+- **8000 Hz together with motion sync** on 1964 / 1966: these cannot run both (OpenMouse `motionSyncAt8k` false), so the
+  write is refused with a message and nothing is switched off on its own.
 - **Factory reset** (OP1 0x13), **firmware** flash / reset (OT 8, 9, 18; OP1 has no flash in OpenMouse), OT flash /
   clear / save / reset-mouse commands, **pairing**: forbidden.
 - **Buttons** on OP1 and OT: OpenMouse has the OP1 codec (mouse, scroll, keyboard, CPI, media, disabled; with a

@@ -10,7 +10,8 @@
 //! - 3151:4026 / 402D are also the Press Play SPIRIT Pro 3950 (spiritpro8k.rs): a product named "SPIRIT" is never
 //!   opened here.
 //!
-//! Never sent: key matrix writes, sleep, profile change, pairing, reset, firmware, 8000 Hz.
+//! Never sent: key matrix writes, sleep, profile change, pairing, reset, firmware. 8000 Hz only for the
+//! model and receiver pairs of `Model::fast`.
 //! Bluetooth ids (0x402C, 0x503C) use report 6 and are not handled.
 
 use std::collections::BTreeMap;
@@ -66,6 +67,7 @@ const DPI_RGB: usize = 40;
 const SLOTS: usize = 8;
 
 const CODE_HZ: [(u8, u16); 7] = [(8, 125), (4, 250), (2, 500), (1, 1000), (132, 2000), (130, 4000), (129, 8000)];
+const RATES_8K: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
 const RATES: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
 const RATES_1K: [u16; 4] = [125, 250, 500, 1000];
 const KEEP: u8 = 0;
@@ -79,17 +81,24 @@ struct Model {
     lod: u8,
     /// The stage count the mouse reports is its capacity; a stage of 0 DPI is switched off.
     capacity: bool,
+    /// The receiver 8000 Hz is proven on.
+    fast: Option<u16>,
 }
 
 const fn m(id: u32, name: &'static str, ry: bool, max_dpi: u16, lod: u8, capacity: bool) -> Model {
-    Model { id, name, ry, max_dpi, lod, capacity }
+    Model { id, name, ry, max_dpi, lod, capacity, fast: None }
+}
+/// 8000 Hz: written and read back on a real AJ179 PRO and R2, read on a real AJ159 Apex (OpenMouse docs and captures).
+const fn fast(mut x: Model, pid: u16) -> Model {
+    x.fast = Some(pid);
+    x
 }
 
 static MODELS: [Model; 12] = [
-    m(1755, "AJAZZ AJ159 Apex", false, 42000, 3, true),
-    m(1851, "AJAZZ AJ179 PRO", false, 26000, 2, true),
+    fast(m(1755, "AJAZZ AJ159 Apex", false, 42000, 3, true), 0x5007),
+    fast(m(1851, "AJAZZ AJ179 PRO", false, 26000, 2, true), 0x402D),
     m(2285, "Lingbao M5 Pro", false, 26000, 2, false),
-    m(1893, "Attack Shark R2", false, 42000, 3, false),
+    fast(m(1893, "Attack Shark R2", false, 42000, 3, false), 0x402D),
     m(3009, "Attack Shark R2", false, 42000, 3, false),
     m(1643, "Attack Shark R3", false, 26000, 2, false),
     m(3485, "Attack Shark R3", false, 26000, 2, false),
@@ -157,6 +166,8 @@ const fn caps(name: &'static str, models: &'static [&'static str], extras: &'sta
 
 pub static CAPS: Caps = caps("GearHub", MODEL_NAMES, &EXTRAS_3, 42000, 10, &RATES);
 static CAPS_LOD2: Caps = caps("GearHub", &[], &EXTRAS_2, 42000, 10, &RATES);
+static CAPS_8K: Caps = caps("GearHub", &[], &EXTRAS_3, 42000, 10, &RATES_8K);
+static CAPS_8K_LOD2: Caps = caps("GearHub", &[], &EXTRAS_2, 42000, 10, &RATES_8K);
 static CAPS_RY: Caps = caps("XINMENG M3", &[], &EXTRAS_RY, 24000, 10, &RATES_1K);
 /// An unknown V5 model: DPI is shown, never written.
 static CAPS_BASIC: Caps = {
@@ -228,7 +239,8 @@ impl Raw {
 }
 
 /// The whitelist: reads, and writes that differ from what the mouse returned (`raw`) only in the offered settings.
-pub fn allowed(f: &Frame, ry: bool, raw: Option<&Raw>) -> bool {
+/// `eight_k`: this model takes 8000 Hz on this receiver.
+pub fn allowed(f: &Frame, ry: bool, eight_k: bool, raw: Option<&Raw>) -> bool {
     if *f != {
         let mut g = *f;
         g[7] = 255 - g[..7].iter().fold(0u8, |a, &b| a.wrapping_add(b));
@@ -250,7 +262,7 @@ pub fn allowed(f: &Frame, ry: bool, raw: Option<&Raw>) -> bool {
             && f[DPI_RGB..DPI_RGB + SLOTS * 3] == r.dpi[DPI_RGB..DPI_RGB + SLOTS * 3]
             && f[4..7] == [0, 0, 0]
     };
-    let rate_ok = |code: u8| matches!(code, 1 | 2 | 4 | 8 | 130 | 132);
+    let rate_ok = |code: u8| matches!(code, 1 | 2 | 4 | 8 | 130 | 132) || (eight_k && code == 129);
     match f[0] {
         D_STATUS | D_READ | C_ID => tail(1),
         D_SELECT => f[1] == TARGET_MOUSE && tail(2),
@@ -417,6 +429,7 @@ pub struct GearHub {
     dev: Option<hid::Device>,
     receiver: bool,
     ry: bool,
+    pid: u16,
     ceiling: u16,
     model: &'static Model,
     known: bool,
@@ -428,7 +441,7 @@ pub struct GearHub {
 
 impl Default for GearHub {
     fn default() -> Self {
-        GearHub { dev: None, receiver: false, ry: false, ceiling: 4000, model: &UNKNOWN_V5, known: false, raw: None, present: Vec::new(), #[cfg(test)] sim: None }
+        GearHub { dev: None, receiver: false, ry: false, pid: 0, ceiling: 4000, model: &UNKNOWN_V5, known: false, raw: None, present: Vec::new(), #[cfg(test)] sim: None }
     }
 }
 
@@ -442,7 +455,7 @@ impl GearHub {
     }
 
     fn put(&mut self, f: &Frame) -> Result<(), String> {
-        if !allowed(f, self.ry, self.raw.as_ref()) {
+        if !allowed(f, self.ry, self.ceiling == 8000, self.raw.as_ref()) {
             return Err("perintah GearHub tidak ada di whitelist".into());
         }
         #[cfg(test)]
@@ -491,7 +504,7 @@ impl GearHub {
         let f = frame(bytes);
         #[cfg(test)]
         if let Some(sim) = self.sim.as_ref() {
-            if !allowed(&f, self.ry, None) {
+            if !allowed(&f, self.ry, self.ceiling == 8000, None) {
                 return Err("perintah GearHub tidak ada di whitelist".into());
             }
             return sim.answer(&f).ok_or_else(|| "tidak dijawab".to_string());
@@ -545,10 +558,18 @@ impl GearHub {
         let found = MODELS.iter().find(|m| m.id != 0 && m.id == id && m.ry == self.ry);
         self.known = found.is_some();
         self.model = found.unwrap_or(if self.ry { &MODELS[11] } else { &UNKNOWN_V5 });
+        if self.model.fast == Some(self.pid) {
+            self.ceiling = 8000;
+        }
     }
 
     fn rates(&self) -> Vec<u16> {
-        RATES.iter().copied().filter(|&h| h <= self.ceiling).collect()
+        RATES_8K.iter().copied().filter(|&h| h <= self.ceiling).collect()
+    }
+
+    fn limits(&self) -> Limits {
+        let more: Vec<u16> = self.caps().rates_hz.iter().copied().filter(|&h| h > self.ceiling).collect();
+        Limits { rates_hz: Some(self.rates()), rates_need_dongle: (self.known && !more.is_empty()).then_some(more), ..Limits::default() }
     }
 
     /// The window index counts the caps list, which for RY6601 is the 1000 Hz one (a prefix of the full list).
@@ -558,11 +579,11 @@ impl GearHub {
 
     fn publish(&self, cx: &Ctx, raw: &Raw, ev: Event) {
         let set = self.settings_of(raw);
-        let rates = self.rates();
+        let limits = self.limits();
         cx.update_event(
             |s| {
                 s.settings = Some(set);
-                s.limits = Some(Limits { rates_hz: Some(rates), ..Limits::default() });
+                s.limits = Some(limits);
                 s.responding = true;
                 s.error = None;
             },
@@ -579,7 +600,7 @@ impl GearHub {
         let def = DEVICES.iter().find(|d| d.0 == pid).copied();
         let Some((_, receiver, ry, ceiling)) = def else { return Ok(false) };
         self.dev = Some(hid::Device::open(&path).map_err(|e| format!("gagal membuka GearHub: {e}"))?);
-        (self.receiver, self.ry, self.ceiling, self.raw) = (receiver, ry, ceiling, None);
+        (self.receiver, self.ry, self.pid, self.ceiling, self.raw) = (receiver, ry, pid, ceiling, None);
         if receiver {
             let st = self.status();
             if !st.as_ref().is_ok_and(|s| s[4] == 0) {
@@ -613,10 +634,13 @@ impl Driver for GearHub {
             }
         } else if self.model.ry {
             &CAPS_RY
-        } else if self.model.lod == 2 {
-            &CAPS_LOD2
         } else {
-            &CAPS
+            match (self.model.fast.is_some(), self.model.lod == 2) {
+                (true, true) => &CAPS_8K_LOD2,
+                (true, false) => &CAPS_8K,
+                (false, true) => &CAPS_LOD2,
+                (false, false) => &CAPS,
+            }
         }
     }
 
@@ -747,7 +771,7 @@ impl Driver for GearHub {
         }
         let got = self.read_raw();
         let shown = got.as_ref().ok().map(|r| self.settings_of(r));
-        // a value the window cannot express (8000 Hz) stays KEEP in both
+        // a value the window cannot express stays KEEP in both
         let ok = failed.is_none()
             && shown.as_ref().is_some_and(|s| {
                 (new.rate_idx == KEEP || s.rate_idx == new.rate_idx)
@@ -881,6 +905,31 @@ pub(crate) mod tests {
         d
     }
 
+    #[test]
+    fn eight_k_per_model_and_receiver() {
+        for (id, pid, ceiling, max) in [(1851, 0x402D, 4000, 8000), (1893, 0x402D, 4000, 8000), (1755, 0x5007, 4000, 8000), (1851, 0x5007, 4000, 4000), (1851, 0x4026, 1000, 1000), (3009, 0x402D, 4000, 4000), (2285, 0x402D, 4000, 4000)] {
+            let cx = ctx();
+            let mut d = driver(id, false);
+            (d.pid, d.ceiling) = (pid, ceiling);
+            d.set_model(id);
+            // no empty DPI slot: only some models have those
+            let t = &mut d.sim.as_mut().unwrap().raw.dpi;
+            for o in [DPI_X, DPI_Y] {
+                (0..8).for_each(|i| t[o + i * 2..o + i * 2 + 2].copy_from_slice(&(800 + 400 * i as u16).to_le_bytes()));
+            }
+            d.read_all(&cx);
+            let l = cx.state().limits.unwrap();
+            assert_eq!(l.rates_hz.unwrap().last(), Some(&max));
+            let more: Vec<u16> = d.caps().rates_hz.iter().copied().filter(|&r| r > max).collect();
+            assert_eq!(l.rates_need_dongle.unwrap_or_default(), more);
+            let mut s = cx.state().settings.unwrap();
+            s.rate_idx = 7;
+            let r = d.apply_settings(&cx, s);
+            assert_eq!(r.is_ok(), max == 8000, "{id} {pid:04X} {r:?}");
+            assert_eq!(d.sim.as_ref().unwrap().raw.params[O_RATE], if max == 8000 { 129 } else { 1 });
+        }
+    }
+
     fn ctx() -> Ctx {
         Ctx { shared: Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) }
     }
@@ -889,31 +938,32 @@ pub(crate) mod tests {
     fn frames_and_checksum() {
         assert_eq!(frame(&[C_ID])[..8], [0x8F, 0, 0, 0, 0, 0, 0, 0x70]);
         assert_eq!(frame(&[D_SELECT, TARGET_MOUSE])[..8], [0xF6, 5, 0, 0, 0, 0, 0, 0x04]);
-        assert!(allowed(&frame(&[C_ID]), false, None));
+        assert!(allowed(&frame(&[C_ID]), false, false, None));
         let mut bad = frame(&[C_ID]);
         bad[7] = 0;
-        assert!(!allowed(&bad, false, None));
+        assert!(!allowed(&bad, false, false, None));
     }
 
     #[test]
     fn whitelist_blocks_the_rest() {
         let r = raw(false);
         // key matrix, RY commands on V5, blind block writes
-        assert!(!allowed(&frame(&[0x50, 0, 0]), false, Some(&r)));
-        assert!(!allowed(&frame(&[R_SET_RATE, 1]), false, Some(&r)));
-        assert!(!allowed(&frame(&[C_SET_DPI, 0, 0, 8]), false, None));
-        assert!(!allowed(&frame(&[R_SET_RATE, 129]), true, None));
-        assert!(!allowed(&frame(&[0x06, 1]), true, None));
+        assert!(!allowed(&frame(&[0x50, 0, 0]), false, false, Some(&r)));
+        assert!(!allowed(&frame(&[R_SET_RATE, 1]), false, false, Some(&r)));
+        assert!(!allowed(&frame(&[C_SET_DPI, 0, 0, 8]), false, false, None));
+        assert!(!allowed(&frame(&[R_SET_RATE, 129]), true, false, None));
+        assert!(!allowed(&frame(&[0x06, 1]), true, false, None));
         // an OPT0 block may not change a byte the window does not offer, nor set 8000 Hz
         let mut b = r.params;
         (b[0], b[17], b[18]) = (C_SET_OPT0, 255, 8);
-        assert!(allowed(&frame(&b), false, Some(&r)));
+        assert!(allowed(&frame(&b), false, false, Some(&r)));
         let mut other = b;
         other[30] = 1;
-        assert!(!allowed(&frame(&other), false, Some(&r)));
+        assert!(!allowed(&frame(&other), false, false, Some(&r)));
         let mut fast = b;
         fast[O_RATE] = 129;
-        assert!(!allowed(&frame(&fast), false, Some(&r)));
+        assert!(!allowed(&frame(&fast), false, false, Some(&r)));
+        assert!(allowed(&frame(&fast), false, true, Some(&r)));
     }
 
     #[test]

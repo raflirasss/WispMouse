@@ -1137,6 +1137,7 @@ impl Bitmouse {
         let rates = RATES.iter().copied().filter(|&r| r <= self.max_hz).collect();
         let deb = DEBOUNCE.iter().copied().filter(|&d| !(m.no_zero_debounce && d == 0)).collect();
         Some(Limits {
+            rates_need_dongle: None,
             rates_hz: Some(rates),
             dpi_ranges: None,
             debounce_opts: Some(deb),

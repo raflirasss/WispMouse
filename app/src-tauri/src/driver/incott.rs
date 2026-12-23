@@ -7,12 +7,14 @@
 //!
 //! Wispmouse sends only: polling (`09 01 <wire>`), a stage's DPI (`09 02 <stage> <lo> <hi> 00 00 00 00`), the DPI
 //! cycle (`09 03 <count> <stage>`) and the read-only queries 0x81 / 0x82 / 0x83 / 0x8F. Buttons, macros, LED,
-//! sleep, performance mode, debounce and the toggles are left out; 8000 Hz is never written.
+//! sleep, performance mode, debounce and the toggles are left out.
+//!
+//! Above 1000 Hz only through the 8 kHz receiver, which the identity reply names (byte 4 = 0x02).
 
 use std::collections::BTreeMap;
 
 use super::budget::{self, gap, Engine, Ident, Link, Proto, Spec, Xfer, KEEP, MODE_CABLE, MODE_DONGLE};
-use super::{Caps, Onboard};
+use super::{Caps, Limits, Onboard};
 use crate::protocol::{Settings, STAGES};
 
 pub const VID: u16 = 0x093A;
@@ -35,10 +37,12 @@ const DPI_STEP: u16 = 50;
 const DPI_MAX_3950: u16 = 45000;
 const DPI_MAX_3395: u16 = 32000;
 
-/// wire value -> Hz (8000 Hz = wire 4 is never offered or written).
-const POLL_WIRE: [(u8, u16); 6] = [(3, 125), (2, 250), (1, 500), (0, 1000), (6, 2000), (5, 4000)];
-const R_WIRED: [u16; 4] = [125, 250, 500, 1000];
-const R_DONGLE: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+/// wire value -> Hz
+const POLL_WIRE: [(u8, u16); 7] = [(3, 125), (2, 250), (1, 500), (0, 1000), (6, 2000), (5, 4000), (4, 8000)];
+const RATES: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+/// The cable and a receiver that is not the 8 kHz one.
+const R_SLOW: [u16; 4] = [125, 250, 500, 1000];
+const R_NEED_DONGLE: [u16; 3] = [2000, 4000, 8000];
 
 fn wire_of(hz: u16) -> Option<u8> {
     POLL_WIRE.iter().find(|p| p.1 == hz).map(|p| p.0)
@@ -100,6 +104,8 @@ fn ask(l: &mut dyn Link, req: Vec<u8>, sub: Option<u8>, axis: Option<u8>) -> Res
 struct Identity {
     model: &'static str,
     paw3950: bool,
+    /// Connected through the 8 kHz receiver.
+    fast: bool,
 }
 
 fn model_of(code: u8) -> Option<&'static str> {
@@ -119,10 +125,10 @@ fn decode_identity(f: &[u8]) -> Option<Identity> {
         return None;
     }
     // the sensor slot moves with the receiver: either one saying 0xF1 means PAW3950
-    Some(Identity { model: model_of(f[3])?, paw3950: f[5] == 0xF1 || f[6] == 0xF1 })
+    Some(Identity { model: model_of(f[3])?, paw3950: f[5] == 0xF1 || f[6] == 0xF1, fast: f[4] == 0x02 })
 }
 
-const fn caps(id: &'static str, name: &'static str, wired: bool, max: u16) -> Caps {
+const fn caps(id: &'static str, name: &'static str, max: u16) -> Caps {
     Caps {
         id,
         name,
@@ -132,7 +138,7 @@ const fn caps(id: &'static str, name: &'static str, wired: bool, max: u16) -> Ca
         dpi_min: DPI_MIN,
         dpi_max: max,
         dpi_step: DPI_STEP,
-        rates_hz: if wired { &R_WIRED } else { &R_DONGLE },
+        rates_hz: &RATES,
         debounce_max: 0,
         debounce_opts: &[],
         dpi_ranges: &[],
@@ -152,11 +158,8 @@ const fn caps(id: &'static str, name: &'static str, wired: bool, max: u16) -> Ca
     }
 }
 
-pub static CAPS: Caps = caps("incott", "Incott", false, DPI_MAX_3950);
-static C_DONGLE_3950: Caps = caps("incott", "Incott", false, DPI_MAX_3950);
-static C_DONGLE_3395: Caps = caps("incott", "Incott", false, DPI_MAX_3395);
-static C_WIRED_3950: Caps = caps("incott", "Incott", true, DPI_MAX_3950);
-static C_WIRED_3395: Caps = caps("incott", "Incott", true, DPI_MAX_3395);
+pub static CAPS: Caps = caps("incott", "Incott", DPI_MAX_3950);
+static C_3395: Caps = caps("incott", "Incott", DPI_MAX_3395);
 
 pub static SPEC: Spec = Spec {
     brand: "Incott",
@@ -174,6 +177,7 @@ pub static SPEC: Spec = Spec {
 #[derive(Default)]
 pub struct Incott {
     wired: bool,
+    fast: bool,
     max: u16,
 }
 
@@ -197,15 +201,19 @@ impl Proto for Incott {
         let f = ask(l, pl(&[Q_IDENTITY, 0]), None, None).ok()?;
         let id = decode_identity(&f)?;
         self.max = if id.paw3950 { DPI_MAX_3950 } else { DPI_MAX_3395 };
-        let caps: &'static Caps = match (self.wired, id.paw3950) {
-            (true, true) => &C_WIRED_3950,
-            (true, false) => &C_WIRED_3395,
-            (false, true) => &C_DONGLE_3950,
-            (false, false) => &C_DONGLE_3395,
-        };
+        self.fast = !self.wired && id.fast;
+        let caps: &'static Caps = if id.paw3950 { &CAPS } else { &C_3395 };
         let (mode, cable) = if self.wired { (MODE_CABLE, true) } else { (MODE_DONGLE, false) };
         let name = format!("Incott {}{}", id.model, if id.paw3950 { " Pro" } else { "" });
         Some(Ident { model: name, caps, known: true, mode, cable })
+    }
+
+    fn limits(&self) -> Option<Limits> {
+        Some(if self.fast {
+            Limits { rates_hz: Some(RATES.to_vec()), ..Default::default() }
+        } else {
+            Limits { rates_hz: Some(R_SLOW.to_vec()), rates_need_dongle: Some(R_NEED_DONGLE.to_vec()), ..Default::default() }
+        })
     }
 
     fn read(&mut self, l: &mut dyn Link) -> Result<Settings, String> {
@@ -226,7 +234,7 @@ impl Proto for Incott {
         }
         let f = ask(l, pl(&[Q_POLL]), None, None)?;
         let hz = POLL_WIRE.iter().find(|p| p.0 == f[2]).map(|p| p.1);
-        let rate_idx = hz.and_then(|h| (if self.wired { &R_WIRED[..] } else { &R_DONGLE[..] }).iter().position(|&r| r == h)).map_or(KEEP, |i| i as u8 + 1);
+        let rate_idx = hz.and_then(|h| RATES.iter().position(|&r| r == h)).map_or(KEEP, |i| i as u8 + 1);
         Ok(Settings { rate_idx, dpi_count: count, active_stage: active + 1, dpi, scroll_reversed: false, debounce_ms: 0, extras: BTreeMap::new() })
     }
 
@@ -245,8 +253,10 @@ impl Proto for Incott {
             gap(30);
         }
         if new.rate_idx != cur.rate_idx && new.rate_idx != KEEP {
-            let rates: &[u16] = if self.wired { &R_WIRED } else { &R_DONGLE };
-            let hz = *rates.get(new.rate_idx as usize - 1).ok_or("polling di luar batas")?;
+            let hz = *RATES.get(new.rate_idx as usize - 1).ok_or("polling di luar batas")?;
+            if hz > 1000 && !self.fast {
+                return Err("polling di atas 1000 Hz butuh receiver 8K".into());
+            }
             l.send(&Xfer::Feature(REPORT, pl(&[CMD_POLL, wire_of(hz).ok_or("polling tidak diizinkan")?])))?;
             gap(30);
         }
@@ -270,7 +280,7 @@ mod tests {
         assert_eq!(req_dpi_set(2, 25000), [0x02, 2, 0xF3, 0x01, 0, 0, 0, 0]);
         assert_eq!(wire_of(1000), Some(0));
         assert_eq!(wire_of(125), Some(3));
-        assert_eq!(wire_of(8000), None);
+        assert_eq!(wire_of(8000), Some(4));
         // 1600 -> wire 0x1f (OpenMouse capture: 400/800/1600/2400/3200/6400 = 0x07/0x0f/0x1f/0x2f/0x3f/0x7f)
         assert_eq!(&req_dpi_set(0, 1600)[2..4], &[0x1f, 0]);
         assert_eq!(&req_dpi_set(0, 400)[2..4], &[0x07, 0]);
@@ -295,7 +305,7 @@ mod tests {
     fn whitelist_is_polling_dpi_cycle_and_the_four_queries() {
         let f = |d: Vec<u8>| Xfer::Feature(9, d);
         assert!(allowed(&f(pl(&[1, 0]))));
-        assert!(!allowed(&f(pl(&[1, 4]))), "8000 Hz");
+        assert!(allowed(&f(pl(&[1, 4]))) && !allowed(&f(pl(&[1, 7]))));
         assert!(allowed(&f(req_dpi_set(5, 45000))));
         assert!(!allowed(&f(req_dpi_set(6, 800))));
         assert!(!allowed(&f(pl(&[2, 0, 0xff, 0xff, 0, 0, 0, 0]))), "above 45000");
@@ -321,6 +331,8 @@ mod tests {
         latched: Vec<u8>,
         sets: Vec<Vec<u8>>,
         stale: bool,
+        /// Identity byte 4.
+        rx: u8,
     }
 
     fn sim(m: &Arc<Mutex<M>>) -> budget::Sim {
@@ -359,7 +371,7 @@ mod tests {
                     r[4] = (w >> 8) as u8;
                     r[8] = d[2];
                 }
-                Q_IDENTITY => r = vec![9, 0x8f, 1, 0x0e, 2, 0xf0, 0xf1, 0, 0xff],
+                Q_IDENTITY => r = vec![9, 0x8f, 1, 0x0e, m.rx, 0xf0, 0xf1, 0, 0xff],
                 _ => {}
             }
             m.latched = r;
@@ -378,7 +390,7 @@ mod tests {
     }
 
     fn mouse() -> Arc<Mutex<M>> {
-        Arc::new(Mutex::new(M { count: 6, active: 1, x: [400, 800, 1600, 2400, 3200, 6400], poll: 0, latched: vec![], sets: vec![], stale: false }))
+        Arc::new(Mutex::new(M { count: 6, active: 1, x: [400, 800, 1600, 2400, 3200, 6400], poll: 0, latched: vec![], sets: vec![], stale: false, rx: 2 }))
     }
 
     #[test]
@@ -388,13 +400,17 @@ mod tests {
         let mut p = Incott::default();
         let id = p.identify(&mut s, VID, PID_WIRED, "", true).unwrap();
         assert_eq!(id.model, "Incott G23V2 Pro");
-        assert!(id.cable && id.caps.rates_hz.last() == Some(&1000) && id.caps.dpi_max == 45000);
+        assert!(id.cable && id.caps.dpi_max == 45000);
+        let slow = Limits { rates_hz: Some(R_SLOW.to_vec()), rates_need_dongle: Some(vec![2000, 4000, 8000]), ..Default::default() };
+        assert_eq!(p.limits(), Some(slow.clone()), "the cable, whatever byte 4 says");
         let id = p.identify(&mut s, VID, PID_DONGLE, "", true).unwrap();
-        assert!(!id.cable && id.caps.rates_hz.last() == Some(&4000));
+        assert!(!id.cable);
+        assert_eq!(p.limits().unwrap().rates_hz, Some(RATES.to_vec()));
+        // a receiver that does not say it is the 8 kHz one
+        m.lock().unwrap().rx = 0;
+        p.identify(&mut s, VID, PID_DONGLE, "", true).unwrap();
+        assert_eq!(p.limits(), Some(slow));
         assert!(p.identify(&mut s, VID, 0x1234, "", false).is_none());
-        for c in [&C_DONGLE_3950, &C_DONGLE_3395, &C_WIRED_3950, &C_WIRED_3395] {
-            assert!(c.rates_hz.iter().all(|&r| r < 8000));
-        }
     }
 
     #[test]
@@ -402,8 +418,8 @@ mod tests {
         let m = mouse();
         let mut e = incott();
         e.sim = Some(sim(&m));
-        e.proto = Incott { wired: false, max: 45000 };
-        e.set_ident(testkit::ident("g", &C_DONGLE_3950, true));
+        e.proto = Incott { wired: false, fast: true, max: 45000 };
+        e.set_ident(testkit::ident("g", &CAPS, true));
         let (cx, _) = testkit::ctx();
         m.lock().unwrap().stale = true;
         let cur = e.fresh_settings(&cx).unwrap().unwrap();
@@ -412,11 +428,11 @@ mod tests {
         let mut new = cur.clone();
         new.dpi[2] = 25000;
         new.active_stage = 3;
-        new.rate_idx = 6; // 4000 Hz
+        new.rate_idx = 7; // 8000 Hz
         e.apply_settings(&cx, new).unwrap();
         let m = m.lock().unwrap();
         assert_eq!(m.x, [400, 800, 25000, 2400, 3200, 6400]);
-        assert_eq!((m.count, m.active, m.poll), (6, 2, 5));
+        assert_eq!((m.count, m.active, m.poll), (6, 2, 4));
         assert_eq!(m.sets.len(), 3);
     }
 
@@ -425,15 +441,15 @@ mod tests {
         let m = mouse();
         let mut e = incott();
         e.sim = Some(sim(&m));
-        e.proto = Incott { wired: true, max: 32000 };
-        e.set_ident(testkit::ident("g", &C_WIRED_3395, true));
+        e.proto = Incott { wired: true, fast: false, max: 32000 };
+        e.set_ident(testkit::ident("g", &C_3395, true));
         let (cx, _) = testkit::ctx();
         let cur = e.fresh_settings(&cx).unwrap().unwrap();
         let mut new = cur.clone();
         new.dpi[0] = 40000;
         assert!(e.apply_settings(&cx, new).is_err());
         let mut new = cur.clone();
-        new.rate_idx = 5; // 2000 Hz does not exist on the cable
+        new.rate_idx = 5; // 2000 Hz: not over the cable
         assert!(e.apply_settings(&cx, new).is_err());
         assert!(m.lock().unwrap().sets.is_empty());
     }

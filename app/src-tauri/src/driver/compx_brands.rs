@@ -17,12 +17,12 @@
 //! Buttons, shortcuts and macros go out without any frame around them, as in the hub.
 //!
 //! Per mouse (CID/MID): no DPI light on `NO_LIGHT` mice, five buttons on `NO_BOTTOM_BUTTON` mice. Per connection: the
-//! hub offers 2000/4000 Hz by the connection type in the reply to cmd 0x01 (a 4-byte challenge), and so do we.
+//! hub offers 2000/4000/8000 Hz by the connection type in the reply to cmd 0x01 (a 4-byte challenge), and so do we.
 //!
 //! What we send is limited by `allowed()`: online / battery / version / CID-MID / connection-type queries, profile
 //! read and select, flash reads inside the settings image and the button / macro blocks, and flash writes of the hub's
 //! blocks only. Never factory reset (0x09), pairing (0x05/0x06/0x13), driver status (0x02), DFU/upgrade (0x0D), long
-//! range (0x16), dongle LEDs (0x14/0x18), or 8000 Hz. Before the first button, light or macro write the mouse's
+//! range (0x16) or dongle LEDs (0x14/0x18). Before the first button, light or macro write the mouse's
 //! original memory is saved to a file (`CompxBrand::backup`).
 //!
 //! Replies are matched on cmd only (the addr/len echo is not proven yet), so apply_settings reads the image twice
@@ -30,7 +30,7 @@
 //! polling / profile status event re-reads the image; CID/MID is checked again before reads and writes, since a
 //! receiver is shared by all four groups. apply_settings writes nothing on top of a State known to be stale (a
 //! re-read pending or a status event not handled yet): it reads the image into State and asks to apply again.
-//! 8000 Hz, an unreadable stage or a DPI record that does not decode is shown as 0 (`KEEP`); 0 in a request keeps the
+//! An unreadable polling or stage (and 8000 Hz on a model that is in no list) or a DPI record that does not decode is shown as 0 (`KEEP`); 0 in a request keeps the
 //! stored value, 1..n is an explicit pick (see `Group::patch`).
 //!
 //! Not handled here (left for later, see the doc): mice with table-encoded DPI (PAW3311, PAW3315, PAW3395SE),
@@ -113,11 +113,11 @@ const SLOTS: usize = crate::protocol::STAGES;
 /// Stored brightness and speed of the hub's three levels.
 const BRIGHT: [u8; 3] = [16, 128, 255];
 const SPEED: [u8; 3] = [1, 3, 5];
-/// `rate_idx` / `active_stage` of a stored value that cannot be shown: 8000 Hz (set by the hub), or a polling or stage
+/// `rate_idx` / `active_stage` of a stored value that cannot be shown: 8000 Hz on an unknown model, or a polling or stage
 /// that cannot be read. parse() and read_stage() put it in State; in a request it means "keep what the mouse has"
 /// (`Group::patch`).
 const KEEP: u8 = 0;
-/// Block 0 would be written while it keeps the 8000 Hz code, which is never written back.
+/// Unknown model: block 0 would be written while it keeps the 8000 Hz code, which is never written there.
 const POLL_HIGH: &str = "polling di mouse di atas 1000 Hz (diatur dari ATK HUB): pilih 125–1000 Hz dulu";
 /// Error of apply_settings when State was stale: it has just been read again, the user checks and applies again.
 const STALE: &str = "Setting di mouse baru berubah; cek lagi lalu terapkan.";
@@ -240,7 +240,12 @@ static EXTRAS_12: [Extra; 6] = extras!(LOD_12);
 static EXTRAS_3950: [Extra; 6] = extras!(LOD_3950);
 static EXTRAS_ULTRA: [Extra; 6] = extras!(LOD_ULTRA);
 
-const RATES: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+const RATES: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+/// For a model that is in no list.
+const RATES_4K: [u16; 6] = [125, 250, 500, 1000, 2000, 4000];
+/// Seen running at 8000 Hz on a real mouse (OpenMouse captures and notes): ATK A9 Ultimate and X1 PRO MAX. Whether the
+/// other models would with a faster receiver is not known, so nothing is promised for them.
+const SEEN_8K: [(u8, u8); 2] = [(1, 3), (2, 39)];
 
 const LIGHT: Lighting =
     Lighting { stage_colors: true, effects: &[(0, "Mati"), (1, "Menyala"), (2, "Bernapas")], brightness: (1, 3), speed: (1, 3) };
@@ -272,7 +277,7 @@ const fn caps(
         dpi_min: dpi.0,
         dpi_max: dpi.1,
         dpi_step: dpi.2,
-        // 2000 / 4000 Hz only where the connection takes it (State.limits, from `max_hz`); 8000 never
+        // 2000 / 4000 / 8000 Hz only where the connection takes it (State.limits, from `max_hz`)
         rates_hz: &RATES,
         debounce_max: 20,
         // the hub's list; `no_zero_debounce` mice leave out 0 (State.limits once the mouse is identified)
@@ -458,6 +463,7 @@ pub static ATK_3955: Caps = {
     let mut c = caps("atk-3955", "ATK (PAW3955 Master, model belum dikenal)", &[], (50, 39990, 10), &[], &[], &[], false, false);
     c.buttons = false;
     c.macros = false;
+    c.rates_hz = &RATES_4K;
     c.debounce_opts = DEBOUNCE_NO_ZERO;
     c.onboard = Onboard { dpi_readonly: false, ..super::NO_ONBOARD };
     c
@@ -472,6 +478,7 @@ pub static ATK_BASIC: Caps = {
     let mut c = caps("atk-unknown", "ATK (model belum dikenal)", &[], (100, 30000, 50), &[], &[], &[], false, false);
     c.buttons = false;
     c.macros = false;
+    c.rates_hz = &RATES_4K;
     c.debounce_opts = DEBOUNCE_NO_ZERO;
     c.onboard = Onboard { dpi_readonly: true, ..super::NO_ONBOARD };
     c
@@ -583,7 +590,7 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
                 return false;
             }
             match addr {
-                // polling 125..4000 Hz only (never 8000), stage count 1..8, stage below the count; 6..9 as read
+                // polling 125..8000 Hz (the link and the model are checked in apply_settings), stage count 1..8, stage below the count; 6..9 as read
                 A_RATE => {
                     [0, 2, 4].iter().all(|&i| ok_pair(i))
                         && rate_idx(d[0]).is_some()
@@ -764,11 +771,9 @@ impl Group {
     ///
     /// Polling and stage are compared with the STORED values, not with what is shown, since a stored value that cannot
     /// be shown is `KEEP` = 0 there.
-    /// - `rate_idx` 0 keeps the stored code exactly as read; 1..6 is a pick, written when its code differs from the
+    /// - `rate_idx` 0 keeps the stored code exactly as read; 1..7 is a pick, written when its code differs from the
     ///   stored one. What the connection takes is checked in apply_settings.
     /// - `active_stage` 0 keeps the stored stage; 1..dpi_count is a pick, written when it differs from the stored one.
-    /// - block 0 (polling + stage) is refused when it has to be written while its polling code is 8000 Hz and the
-    ///   request keeps it: that code may never be written back (the whitelist forbids it too).
     pub fn patch(&self, img: &[u8], new: &Settings, mouse: &Mouse) -> Result<Vec<u8>, String> {
         let sensor = mouse.sensor;
         let cur = self.parse_for(img, sensor);
@@ -822,17 +827,12 @@ impl Group {
                 put_pair(&mut out, A_STAGE, new.active_stage - 1);
             }
         }
-        let high = pair(&out, A_RATE) == Some(64);
-        if high && out[A_RATE..A_RATE + 10] != img[A_RATE..A_RATE + 10] {
-            return Err(POLL_HIGH.into());
-        }
         // every block about to be written must pass the whitelist: say why here instead of a raw frame error
         for (a, bytes) in self.diff(img, &out) {
             if allowed(&req_write(a, &bytes)) {
                 continue;
             }
             return Err(match a {
-                A_RATE if pair(&out, A_RATE).is_some_and(|c| rate_idx(c).is_none()) => POLL_HIGH.into(),
                 A_DEBOUNCE if !pair(&out, A_DEBOUNCE).is_some_and(|v| DEBOUNCE.contains(&v)) => {
                     format!("debounce harus salah satu dari {DEBOUNCE:?} ms")
                 }
@@ -870,6 +870,8 @@ impl Group {
         Some(Limits {
             rates_hz: Some(RATES.into_iter().filter(|&hz| hz <= max_hz).collect()),
             debounce_opts: mouse.no_zero_debounce.then(|| debounce_list(mouse)),
+            rates_need_dongle: (max_hz < 8000 && SEEN_8K.contains(&(mouse.cid, mouse.mid)))
+                .then(|| RATES.into_iter().filter(|&hz| hz > max_hz).collect()),
             ..Limits::default()
         })
     }
@@ -947,13 +949,12 @@ fn debounce_list(mouse: &Mouse) -> Vec<u8> {
     DEBOUNCE.iter().copied().filter(|&v| !(mouse.no_zero_debounce && v == 0)).collect()
 }
 
-/// Polling code -> 1-based index into `RATES`. 8000 Hz (64) is not shown (parse gives `KEEP`) and never written;
-/// `Group::patch` replaces it only when another rate is picked.
+/// Polling code -> 1-based index into `RATES`.
 fn rate_idx(code: u8) -> Option<u8> {
     RATES.iter().position(|&hz| rate_code(hz) == code).map(|i| i as u8 + 1)
 }
 
-/// 1000 / 500 / 250 / 125 Hz = 1 / 2 / 4 / 8, 2000 / 4000 Hz = 16 / 32.
+/// 1000 / 500 / 250 / 125 Hz = 1 / 2 / 4 / 8, 2000 / 4000 / 8000 Hz = 16 / 32 / 64.
 fn rate_code(hz: u16) -> u8 {
     if hz > 1000 {
         (hz / 125) as u8
@@ -962,11 +963,12 @@ fn rate_code(hz: u16) -> u8 {
     }
 }
 
-/// Fastest polling the hub offers on a connection (its type in the reply to `CONNECTION`), without 8000 Hz: the 8K
-/// receiver, the 8K cable and the 4K receiver take 4000, the 2K receiver 2000, everything else 1000.
+/// Fastest polling the hub offers on a connection (its type in the reply to `CONNECTION`): the 8K
+/// receiver and the 8K cable take 8000, the 4K receiver 4000, the 2K receiver 2000, everything else 1000.
 fn max_hz(connection: u8) -> u16 {
     match connection {
-        1 | 3 | 5 => 4000,
+        3 | 5 => 8000,
+        1 => 4000,
         4 => 2000,
         _ => 1000,
     }
@@ -1583,6 +1585,15 @@ impl CompxBrand {
 
     /// What State shows of `img`, which makes State current. The buttons are decoded again when their records changed; a
     /// shortcut that cannot be read makes a re-read pending.
+    /// `Group::parse_for`, with a polling this model does not list (8000 Hz on an unknown one) as `KEEP`.
+    fn settings_in(&self, img: &[u8], sensor: Sensor) -> Settings {
+        let mut s = self.group.parse_for(img, sensor);
+        if s.rate_idx as usize > self.caps().rates_hz.len() {
+            s.rate_idx = KEEP;
+        }
+        s
+    }
+
     fn shown(&mut self, img: &[u8]) -> Shown {
         self.resync = None;
         let records = img[keys::KEYS_ADDR..keys::KEYS_ADDR + keys::KEYS_LEN].to_vec();
@@ -1601,7 +1612,7 @@ impl CompxBrand {
         }
         let light = self.caps().onboard.lighting.is_some().then(|| Group::parse_light(img));
         let sensor = self.mouse.map_or(self.group.sensor, |m| m.sensor);
-        Shown { set: self.group.parse_for(img, sensor), light, buttons }
+        Shown { set: self.settings_in(img, sensor), light, buttons }
     }
 
     /// Reads the image State is about to be set from. Settings status events that came before the read are in it,
@@ -2035,9 +2046,9 @@ impl Driver for CompxBrand {
             }
         }
         let version = self.xfer(&req_version()).ok().map(|r| (r[6] as u16) << 8 | r[7] as u16);
-        // 2000 / 4000 Hz only when the connection says it takes them
+        // 2000 / 4000 / 8000 Hz only when the connection says it takes them
         if let Ok(r) = self.xfer_with(&req_connection(), QUICK) {
-            self.max_hz = max_hz(r[12]);
+            self.max_hz = max_hz(r[12]).min(if self.unknown { 4000 } else { 8000 });
         }
         let limits = self.mouse.and_then(|m| Group::limits(m, self.max_hz));
         let bat = self.battery(cx, FULL);
@@ -2138,7 +2149,7 @@ impl Driver for CompxBrand {
         let g = self.group;
         let mouse = self.mouse.ok_or("model mouse belum dikenali")?;
         let img = self.fresh_image(cx)?;
-        let cur = g.parse_for(&img, mouse.sensor);
+        let cur = self.settings_in(&img, mouse.sensor);
         let mut new = new;
         if self.unknown {
             // sensor not known: the sensor extras stay as the mouse has them, and so do the DPI records, unless it is a
@@ -2155,6 +2166,10 @@ impl Driver for CompxBrand {
             return Err(format!("polling {hz} Hz tidak didukung receiver atau kabel ini"));
         }
         let want = g.patch(&img, &new, mouse)?;
+        let block0 = A_RATE..A_RATE + 10;
+        if self.unknown && pair(&want, A_RATE) == Some(64) && want[block0.clone()] != img[block0] {
+            return Err(POLL_HIGH.into());
+        }
         self.write_image(cx, &img, &want)
     }
 
@@ -2708,10 +2723,15 @@ mod tests {
 
         // 0 / 2 / 6 / 7 = 1K receiver, 1K / 2K / 4K cable: the hub offers nothing above 1000 Hz there
         let hz: Vec<u16> = (0..=9).map(max_hz).collect();
-        assert_eq!(hz, [1000, 4000, 1000, 4000, 2000, 4000, 1000, 1000, 1000, 1000]);
+        assert_eq!(hz, [1000, 4000, 1000, 8000, 2000, 8000, 1000, 1000, 1000, 1000]);
         let m = mouse(&ATK_3395);
         assert_eq!(Group::limits(m, 2000).unwrap().rates_hz, Some(vec![125, 250, 500, 1000, 2000]));
-        assert_eq!(RATES.map(rate_code), [8, 4, 2, 1, 16, 32]);
+        assert_eq!(RATES.map(rate_code), [8, 4, 2, 1, 16, 32, 64]);
+        // the two mice seen at 8000 Hz say what a faster receiver would add; for the others that is not known
+        let need = |g: &Group, id: (u8, u8), hz| Group::limits(g.mouse(id.0, id.1).unwrap(), hz).unwrap().rates_need_dongle;
+        assert_eq!(need(&ATK_3950U, (1, 3), 1000), Some(vec![2000, 4000, 8000]));
+        assert_eq!(need(&ATK_3950, (2, 39), 4000), Some(vec![8000]));
+        assert_eq!((need(&ATK_3950, (2, 39), 8000), need(&ATK_3395, (2, 7), 1000)), (None, None));
     }
 
     /// DPI records from the hub's encoders (Ua = PAW3395/3950, Oa = CORE26K, Ia = PAW3950 Ultra).
@@ -2758,8 +2778,9 @@ mod tests {
             assert!(!allowed(&frame(cmd, 0, 0, &[])), "cmd {cmd:02X}");
             assert!(!allowed(&frame(cmd, 0, 1, &[1])), "cmd {cmd:02X}");
         }
-        // 8000 Hz is never written
-        assert!(!allowed(&req_write(0, &[64, 0x15, 4, 0x51, 1, 0x54, 0, 0x55, 0, 0x55])));
+        // 8000 Hz; an unknown code is refused
+        assert!(!allowed(&req_write(0, &[128, 0xD5, 4, 0x51, 1, 0x54, 0, 0x55, 0, 0x55])));
+        assert!(allowed(&req_write(0, &[64, 0x15, 4, 0x51, 1, 0x54, 0, 0x55, 0, 0x55])));
         assert_eq!(
             hex(&req_write(0, &[32, 0x35, 8, 0x4D, 7, 0x4E, 0, 0x55, 0, 0x55])),
             "08 07 00 00 00 0A 20 35 08 4D 07 4E 00 55 00 55 93"
@@ -3011,13 +3032,12 @@ mod tests {
         assert!(CAPS_ATK_3950[0].extras[0].options.iter().any(|(v, _)| *v == 3));
     }
 
-    /// 2000 / 4000 Hz are rates like the others. The hub set 8000 Hz (code 64): shown as KEEP (no rate selected), never
-    /// written back; 1..6 is always an explicit pick, compared with the stored code.
+    /// 2000 / 4000 / 8000 Hz are rates like the others.
     #[test]
     fn polling_above_1000() {
         let g = &ATK_3395;
         let m = mouse(g);
-        for (code, idx) in [(16u8, 5u8), (32, 6)] {
+        for (code, idx) in [(16u8, 5u8), (32, 6), (64, 7)] {
             let mut img = image(g.sensor);
             put_pair(&mut img, A_RATE, code);
             let mut s = g.parse(&img);
@@ -3026,64 +3046,40 @@ mod tests {
             let runs = g.diff(&img, &g.patch(&img, &s, m).unwrap());
             assert_eq!(runs, vec![(0, vec![code, 0x55 - code, 4, 0x51, 2, 0x53, 0, 0, 0x81, 0xD4])]);
         }
-        {
-            let code = 64u8;
-            let mut img = image(g.sensor);
-            put_pair(&mut img, A_RATE, code);
-            let s = g.parse(&img);
-            assert_eq!((s.rate_idx, s.active_stage), (KEEP, 2));
-            // an apply that changes nothing keeps the polling the hub set: nothing written
-            assert!(g.diff(&img, &g.patch(&img, &s, m).unwrap()).is_empty());
-            // tray SetStage on the stage the mouse is on (fresh base: rate_idx KEEP): no polling change, no write
-            let mut t = s.clone();
-            t.active_stage = 2;
-            assert!(g.diff(&img, &g.patch(&img, &t, m).unwrap()).is_empty());
-            // tray SetRate(4) = 1000 Hz picked on a 4K mouse: code 1 is written, stage and bytes 6..9 as read
-            let mut k = s.clone();
-            k.rate_idx = 4;
-            let runs = g.diff(&img, &g.patch(&img, &k, m).unwrap());
-            assert_eq!(runs, vec![(0, vec![1, 0x54, 4, 0x51, 1, 0x54, 0, 0, 0x81, 0xD4])]);
-            assert!(allowed(&req_write(0, &runs[0].1)));
-            // 500 Hz: code 2
-            let mut r = s.clone();
-            r.rate_idx = 3;
-            assert_eq!(g.patch(&img, &r, m).unwrap()[..2], [2, 0x53]);
-            // a stage change (window, or tray SetStage(3)) keeping the polling would write block 0 with the 2K+
-            // code: refused with a clear message, nothing written
-            let mut st = s.clone();
-            st.active_stage = 3;
-            assert_eq!(g.patch(&img, &st, m).unwrap_err(), POLL_HIGH);
-            // stage and a supported polling together: fine
-            st.rate_idx = 2;
-            assert_eq!(g.patch(&img, &st, m).unwrap()[..6], [4, 0x51, 4, 0x51, 2, 0x53]);
-            // a DPI-only change writes only its DPI pair block (12..19), never block 0: allowed, polling kept as read
-            let mut d = s.clone();
-            d.dpi[0] = 450;
-            let out = g.patch(&img, &d, m).unwrap();
-            let runs = g.diff(&img, &out);
-            assert_eq!(runs.iter().map(|r| r.0).collect::<Vec<_>>(), vec![12]);
-            assert_eq!(pair(&out, A_RATE), Some(code));
-            // ... but a DPI change together with a stage change needs block 0: refused as a whole
-            d.active_stage = 1;
-            assert_eq!(g.patch(&img, &d, m).unwrap_err(), POLL_HIGH);
-            // the other blocks (function block, sensor block) never touch block 0 either
-            let mut f = s.clone();
-            f.extras.insert("ripple".into(), 1);
-            f.extras.insert("sensor_mode".into(), 1);
-            let runs = g.diff(&img, &g.patch(&img, &f, m).unwrap());
-            assert_eq!(runs.iter().map(|r| r.0).collect::<Vec<_>>(), vec![A_DEBOUNCE, A_SENSOR_BLOCK]);
-            // check_settings (mod.rs) wants 1..4 / 1..n; KEEP gets a stand-in for the check only
-            assert!(check_settings(g.caps, g.caps.dpi_max, &s, &s).is_err());
-            assert!(check_settings(g.caps, g.caps.dpi_max, &for_check(&d, g.caps), &s).is_ok());
-            assert_eq!(for_check(&k, g.caps).rate_idx, 4, "an explicit pick is checked as it is");
-        }
-        // an unreadable polling pair is KEEP too; picking a rate rewrites it
+        // an unreadable polling pair is KEEP; picking a rate rewrites it
         let mut img = image(g.sensor);
         img[A_RATE + 1] ^= 1;
         let mut s = g.parse(&img);
         assert_eq!(s.rate_idx, KEEP);
         s.rate_idx = 2;
         assert_eq!(g.patch(&img, &s, m).unwrap()[..2], [4, 0x51]);
+    }
+
+    /// A model that is in no list, left at 8000 Hz by the hub: no rate is shown, that code is never written, not even as
+    /// part of a stage change, and picking another rate works.
+    #[test]
+    fn unknown_model_at_8000_hz() {
+        let (mut d, cx) = sim(&ATK_3395, (2, 7), 5);
+        d.mouse = Some(Box::leak(Box::new(Mouse { cid: 2, mid: 250, name: ATK_BASIC.name, sensor: Sensor::P3395, no_zero_debounce: true })));
+        d.unknown = true;
+        d.sim.as_mut().unwrap().id = (2, 250);
+        put_pair(&mut d.sim.as_mut().unwrap().flash[0], A_RATE, 64);
+        d.read_all(&cx);
+        written(&mut d);
+        let st = cx.state();
+        assert_eq!(st.limits.unwrap().rates_hz, Some(RATES_4K.to_vec()));
+        let s = st.settings.unwrap();
+        assert_eq!((s.rate_idx, s.active_stage), (KEEP, 2));
+        let mut t = s.clone();
+        t.active_stage = 3;
+        assert_eq!(d.apply_settings(&cx, t.clone()).unwrap_err(), POLL_HIGH);
+        t.rate_idx = 7;
+        assert!(d.apply_settings(&cx, t.clone()).is_err());
+        assert!(written(&mut d).is_empty());
+        t.rate_idx = 4;
+        d.apply_settings(&cx, t).unwrap();
+        assert_eq!(written(&mut d), [0]);
+        assert_eq!(d.sim.as_ref().unwrap().flash[0][A_RATE], 1);
     }
 
     /// All eight stages are shown, picked and written; the stage count is only read.
@@ -3296,6 +3292,12 @@ mod tests {
         s.rate_idx = 6;
         d.apply_settings(&cx, s.clone()).unwrap();
         assert_eq!((written(&mut d), cx.state().settings.unwrap().rate_idx), (vec![0], 6));
+        s.rate_idx = 7;
+        d.apply_settings(&cx, s.clone()).unwrap();
+        assert_eq!((written(&mut d), d.sim.as_ref().unwrap().flash[0][A_RATE]), (vec![0], 64));
+        s.rate_idx = 6;
+        d.apply_settings(&cx, s.clone()).unwrap();
+        written(&mut d);
         assert!(backups("atk-3395-2-7-").is_empty(), "settings need no copy");
 
         // light: one block, the original is on disk once
@@ -3584,7 +3586,7 @@ mod tests {
         for g in [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U] {
             assert!(g.mice.iter().any(|m| m.sensor == g.sensor));
             assert!(g.caps.models.len() > 1 || g.sensor == Sensor::Core26k);
-            assert!(!g.caps.verified && !g.caps.rates_hz.contains(&8000));
+            assert!(!g.caps.verified && g.caps.rates_hz.contains(&8000) && !ATK_BASIC.rates_hz.contains(&8000) && !ATK_3955.rates_hz.contains(&8000));
             for r in g.receivers {
                 assert!(g.ids.contains(r));
             }

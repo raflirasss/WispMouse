@@ -23,7 +23,7 @@ function open(input: HTMLInputElement, trigger: HTMLElement) {
   trigger.classList.add("open");
   // under the field, right-aligned with it; up when there's no room below
   const r = input.closest(".tpick-wrap")!.getBoundingClientRect();
-  const p = panel.getBoundingClientRect();
+  const p = { width: panel.offsetWidth, height: panel.offsetHeight }; // not getBoundingClientRect: it opens at 96%, still growing
   const below = r.bottom + 4 + p.height <= innerHeight - 8;
   panel.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - p.height)}px`;
   panel.style.left = `${Math.max(8, Math.min(r.right - p.width, innerWidth - p.width - 8))}px`;

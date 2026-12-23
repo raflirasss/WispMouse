@@ -11,11 +11,11 @@ Page 0xFFFF usage 2, feature report 0, 64 bytes, byte 7 = 255 - sum(bytes 0..7).
 are written again on a mismatch.
 
 ## Offered
-DPI of each stage (50..30000), active stage, polling 125..4000, debounce 0..30 (raw bytes per rate), LOD, motion sync,
+DPI of each stage (50..30000), active stage, polling 125..8000 (8000 = 129, seen on a real Infinity.100), debounce 0..30 (raw bytes per rate), LOD, motion sync,
 angle snapping, ripple, battery.
 
 ## Never sent / left out
-Key matrix, lighting, profile change, turbo mode, sleep, stage count, firmware, 8000 Hz, Bluetooth (0x402C).
+Key matrix, lighting, profile change, turbo mode, sleep, stage count, firmware, Bluetooth (0x402C).
 
 ## AM35 and AM30 R2 (driver/angrymiao_am35.rs), read only
 Sources: `src/angry-miao/am35.ts`, `src/drivers/angry-miao/am35-hid.ts`. VID 0x0E8D (0880, 0703, 0881, 0704) and 0x35A1

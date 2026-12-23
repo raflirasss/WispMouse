@@ -33,6 +33,15 @@ pub struct Snap {
     /// As `prefs::Preset::rate_hz`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_hz: Option<u16>,
+    /// As `prefs::Preset::own_rate`.
+    #[serde(default)]
+    pub own_rate: bool,
+}
+
+impl Snap {
+    pub fn stored_hz(&self) -> Option<crate::driver::StoredHz> {
+        self.rate_hz.map(|hz| crate::driver::StoredHz { hz, exact: self.own_rate })
+    }
 }
 
 pub struct Undo {
@@ -52,10 +61,10 @@ impl Undo {
         Undo { path, inner: Mutex::new(v), keep: AtomicUsize::new(KEEP) }
     }
 
-    pub fn push(&self, settings: Settings, buttons: [Button; 8], light: Option<Light>, profile: Option<u8>, driver: &str) {
+    /// `rate_hz`: the polling of `settings` in Hz, from the mouse's own list.
+    pub fn push(&self, settings: Settings, rate_hz: Option<u16>, buttons: [Button; 8], light: Option<Light>, profile: Option<u8>, driver: &str) {
         let mut v = self.inner.lock().unwrap();
-        let rate_hz = crate::driver::rate_hz_of(driver, settings.rate_idx);
-        let s = Snap { t: crate::history::now(), settings, buttons, driver: driver.into(), light, profile, own_buttons: true, rate_hz };
+        let s = Snap { t: crate::history::now(), settings, buttons, driver: driver.into(), light, profile, own_buttons: true, rate_hz, own_rate: true };
         if push_into(&mut v, s, self.keep.load(Ordering::Relaxed)) {
             crate::prefs::save(&self.path, &*v);
         }
@@ -112,6 +121,7 @@ mod tests {
             profile: None,
             own_buttons: true,
             rate_hz: None,
+            own_rate: true,
         }
     }
 
@@ -147,7 +157,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let u = Undo::load(dir.join("h.json"));
         for i in 0..25u8 {
-            u.push(snap(0, i % 6 + 1).settings, [[0x20, i, 0, 0]; 8], None, None, "spirit");
+            u.push(snap(0, i % 6 + 1).settings, None, [[0x20, i, 0, 0]; 8], None, None, "spirit");
         }
         assert_eq!(u.list().len(), 25);
         u.set_keep(10);

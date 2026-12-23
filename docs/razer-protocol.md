@@ -102,7 +102,8 @@ Cara Synapse Web memakainya:
   tidak mengirim command polling klasik sama sekali.
 - Daftar Hz **per model** (dibaca 2026-12-16): keenam konfigurator menawarkan 125, 500, 1000, 2000, 4000 dan 8000 Hz,
   baik lewat kabel (`POLLING_RATE`) maupun dongle (`POLLING_RATE_WIRELESS` / `HYPER_POLLING_RATE`; semua model punya
-  `isDongleHyperpollingDevice: true`). 250 Hz tidak ada di daftar. Driver menawarkan 125..4000 Hz; 8000 Hz tidak pernah.
+  `isDongleHyperpollingDevice: true`). 250 Hz tidak ada di daftar. Driver menawarkan semuanya, kecuali 8000 Hz di dua mouse HyperSpeed
+  (B005, B007): belum ada bukti receiver bawaannya benar-benar jalan di 8000 Hz.
 - **Synapse desktop sedang memakai mouse**: `checkDriverMode()` membaca Get Device Mode; mode 3 (Driver_Mode) →
   Synapse Web menampilkan "device in use". Driver memakai cek yang sama dan menolak menulis saat mode 3.
 
@@ -166,7 +167,7 @@ dibatasi.
 
 ## Fitur resmi yang sengaja tidak dibuat
 
-- 8000 Hz, pairing, firmware, reset / "defrag" macro, buat / hapus / ganti nama profil: dilarang.
+- Pairing, firmware, reset / "defrag" macro, buat / hapus / ganti nama profil: dilarang.
 - Lift-off asimetris dan tabelnya, layer HyperShift, turbo: tidak ada padanannya di jendela. Nilai seperti itu tampil "?" /
   "Kustom" dan tidak ditulis ulang.
 - Dynamic Sensitivity (kurva akselerasi, Viper V4 HyperSpeed): kurva, bukan satu nilai.
@@ -189,7 +190,7 @@ lalu model `razer_om`; `razer_om::UNKNOWN` di bagian driver keluarga; `OTHER` pa
 - Tombol kiri dan layer HyperShift tidak pernah ditulis. Macro hanya id `0x5700..0x5707` dengan GUID Wispmouse; macro
   buatan Synapse tidak pernah dihapus atau ditimpa.
 - `undo`: satu frame yang persis sama dengan yang baru dibaca boleh dikirim kembali saat perubahan gagal di tengah (nilai
-  lama bisa di luar daftar kita). Tidak berlaku untuk polling, jadi 8000 Hz tidak pernah ditulis.
+  lama bisa di luar daftar kita). Tidak berlaku untuk polling.
 - Tidak pernah: polling klasik (`00 85 / 00 05`), Set Device Mode (`00 04`), serial (`00 02`), reset (`00 0B`), profil
   `05 02 / 05 03 / 05 0B`, pairing, firmware/DFU.
 
@@ -214,7 +215,7 @@ Urutan driver (model terbukti):
    - baca stage, polling, dan semua setting. Satu saja tidak terjawab (selain status 5) = apply ditolak, **tidak ada yang
      ditulis**. Status 5 = fitur itu tidak ada di firmware mouse ini: tidak ditampilkan dan tidak ditulis.
    - permintaan selalu target penuh dan ditulis apa adanya: hanya nilai yang berbeda dari bacaan **di apply yang sama**.
-     Nilai yang sama (mis. 8000 Hz, DPI off-step, X ≠ Y dari Synapse) tidak dicek dan tidak diubah.
+     Nilai yang sama (mis. 250 Hz, DPI off-step, X ≠ Y dari Synapse) tidak dicek dan tidak diubah.
    - `rate_idx` 0 = KEEP; extra yang tidak ada di permintaan dibiarkan. Lampu dongle diabaikan saat memakai kabel.
    - semua frame dicek ke whitelist sebelum yang pertama dikirim; Get Device Mode harus terjawab dan bukan 3.
    - tulis, baca ulang, bandingkan. Gagal di tengah atau tidak cocok = nilai lama dikembalikan.
@@ -227,7 +228,7 @@ Urutan driver (model terbukti):
 - Koreksi sudut memakai key `angle_fix`, bukan `angle` (slider bersama mouse lain, tanpa pilihan "Mati").
 - `button_labels` diisi; slot 5 kosong kecuali di Basilisk (paddle).
 
-- 1..5 stage DPI (jumlahnya bisa diubah), `rates_hz = [125, 500, 1000, 2000, 4000]`. Mouse di 250 / 8000 Hz tampil "tidak
+- 1..5 stage DPI (jumlahnya bisa diubah), `rates_hz = [125, 500, 1000, 2000, 4000, 8000]` (HyperSpeed sampai 4000). Mouse di 250 Hz tampil "tidak
   diketahui" (rate_idx 0) dan setting lain tetap bisa diubah.
 - `dpi_step` 50 (langkah slider Synapse Web untuk 4 dari 6 model); batas atas per model dari DeviceInfo.
 - Extra yang nilainya tidak ada di pilihan (mis. sleep 90 detik) tidak dimasukkan ke `Settings.extras` (tampil "?").

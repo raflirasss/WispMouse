@@ -74,7 +74,7 @@ Each value is stored as `[v, 0x55 - v]`. Addresses from the hub enum `Address`:
 
 | Addr | Field (hub name) | Values (hub UI) | Wispmouse |
 |---|---|---|---|
-| 0 | reportRate | 1/2/4/8 = 1000/500/250/125 Hz; 16/32/64 = 2K/4K/8K | 125–4000 (by connection), 8K never |
+| 0 | reportRate | 1/2/4/8 = 1000/500/250/125 Hz; 16/32/64 = 2K/4K/8K | 125–8000 (by connection); a model in no list up to 4000 |
 | 2 | maxDpi (= stage count) | 1..8 | read only |
 | 4 | currentDpi (active stage, 0-based) | | yes |
 | 6 | bhop (×10 ms) | | kept as read |
@@ -153,9 +153,9 @@ keeps the stored value exactly as read; 1..n is always an explicit pick, compare
 what is shown) and written when it differs. `check_settings` wants 1..n, so apply_settings checks a copy in which a
 0 field gets a stand-in value (only for the check).
 
-- Polling 8000 Hz (code 64, set by the hub), or an unreadable polling pair: `rate_idx` 0, never written back. Picking
-  another rate writes it. Block 0 (polling + stage) is refused while it keeps that code, so a stage change on a mouse
-  at 8000 Hz needs another polling pick first. The other blocks never touch block 0, so they still work.
+- An unreadable polling pair: `rate_idx` 0; picking a rate writes it. The same for 8000 Hz (code 64, set by the hub) on a
+  model that is in no list: that code is never written there, so block 0 (polling + stage) is refused while it keeps it
+  and a stage change needs another polling pick first. The other blocks never touch block 0, so they still work.
 - A stored stage that is not below the count, or an unreadable pair: `active_stage` 0, kept unless a stage is picked.
 - A DPI record that does not decode: that `dpi[n]` is 0, kept unless a DPI is typed for it (no 800 stand-in). An
   unreadable debounce still shows 4 ms (0 ms is a real value, so there is no KEEP for it); it is only written when
@@ -202,7 +202,7 @@ The hub decides which rates to offer from the connection type in the reply to cm
 | 0 / 2 | 1K receiver / cable | – | 1000 |
 | 4 | 2K receiver | 2000 | 2000 |
 | 1 | 4K receiver | 2000, 4000 | 4000 |
-| 3 / 5 | 8K cable / receiver | 2000, 4000, 8000 | 4000 |
+| 3 / 5 | 8K cable / receiver | 2000, 4000, 8000 | 8000 |
 | 6 / 7 | 2K / 4K cable | – | 1000 |
 
 No answer or an unknown type counts as 1000. A rate the connection does not take is refused. A 2000 or 4000 Hz that a
@@ -249,7 +249,7 @@ from the hub's filter list.
 
 ## Left out on purpose
 
-- 8000 Hz, never. Changing the number of DPI stages.
+- 8000 Hz on a model that is in no list. Changing the number of DPI stages.
 - Sensor modes 2/3 (20K/13K "max"): the hub gates them on server-side upgrade data and firmware version.
 - Sensor angle (189): the hub shows it only from certain firmware versions per mouse.
 - Bhop, fast trigger, center point, wheel debounce, turn-around, decoration and receiver lights, far-distance mode,

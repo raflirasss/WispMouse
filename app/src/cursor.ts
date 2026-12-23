@@ -119,11 +119,14 @@ function renderList() {
         return img?.preview ? `<img src="${img.preview}" alt="" />` : `<span class="cs-dot"></span>`;
       })
       .join("");
-  const row = (id: string, name: string, sub: string, pics: string, user = false) =>
+  const trash = (id: string) =>
+    `<button class="cs-del" data-cs-del="${esc(id)}" title="Hapus set" aria-label="Hapus set"><svg class="ico" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" /></svg></button>`;
+  const row = (id: string, name: string, sub: string, pics: string, user = false, own = false) =>
     `<li data-cs="${esc(id)}" class="${sel === id ? "on" : ""}">
       <span class="cs-pics">${pics}</span>
       <span class="cs-li"><span ${user ? "data-no-tr" : ""}>${esc(name)}</span><small>${sub}</small></span>
       ${state.active === (id || null) ? `<i class="cs-on" title="Aktif: sedang dipakai di Windows" aria-label="Aktif"></i>` : ""}
+      ${own ? trash(id) : ""}
     </li>`;
   const mine = state.sets.filter((s) => !s.builtin);
   // a new set that is not saved yet shows in the list too
@@ -131,7 +134,7 @@ function renderList() {
   const userRow = (s: CursorSet) => {
     const shown = draft && draft.id === s.id ? draft : s;
     const sub = !savedSet(s.id) ? "belum disimpan" : dirty() && draft!.id === s.id ? "ada perubahan" : `${filled(shown)}/${ROLES.length} kursor`;
-    return row(s.id, shown.name || "Tanpa nama", sub, strip(shown), !!shown.name);
+    return row(s.id, shown.name || "Tanpa nama", sub, strip(shown), !!shown.name, true);
   };
   $("cs-list").innerHTML =
     row(WINDOWS, "Bawaan Windows", "standar Windows", `<span class="cs-win">${glyph(ROLES[0])}</span>`) +
@@ -212,10 +215,9 @@ function renderActions() {
   const isNew = !ro && !savedSet(draft.id);
   $("cs-dirty").textContent = isNew ? "Set baru, belum disimpan" : dirty() ? "Ada perubahan yang belum disimpan" : "";
   $("cs-copy").hidden = !ro;
-  for (const id of ["cs-del", "cs-revert", "cs-save"]) $(id).hidden = ro;
+  for (const id of ["cs-revert", "cs-save"]) $(id).hidden = ro;
   $<HTMLButtonElement>("cs-revert").disabled = busy || !dirty() || isNew;
   $<HTMLButtonElement>("cs-save").disabled = busy || (!dirty() && !isNew);
-  $<HTMLButtonElement>("cs-del").disabled = busy;
   $<HTMLButtonElement>("cs-copy").disabled = busy;
   const inUse = state.active === draft.id && !dirty();
   const apply = $<HTMLButtonElement>("cs-apply");
@@ -226,6 +228,7 @@ function renderActions() {
 async function onClick(e: Event) {
   const t = (e.target as HTMLElement).closest<HTMLElement>("[data-cs], [data-cs-role], [data-cs-size], button");
   if (!t || busy) return;
+  if (t.dataset.csDel) return void del(t.dataset.csDel);
   if (t.dataset.cs != null) {
     if (t.dataset.cs === sel || !(await leave())) return;
     return select(t.dataset.cs);
@@ -250,8 +253,6 @@ async function onClick(e: Event) {
       return void save();
     case "cs-apply":
       return void apply();
-    case "cs-del":
-      return void del();
     case "cs-reset":
       return void reset();
   }
@@ -359,23 +360,27 @@ async function apply() {
   d.say(`"${set.name}" dipakai di Windows.`, "ok");
 }
 
-async function del() {
-  if (!draft || draft.builtin) return;
-  if (!savedSet(draft.id)) {
+/** Trash icon on a set in the list; it does not have to be the open one. */
+async function del(id: string) {
+  const s = savedSet(id);
+  if (s?.builtin) return;
+  if (!s) {
     // a new set: nothing stored yet, but ask before dropping pictures already picked
     if (!untouchedNew() && !(await ask("Set baru ini belum disimpan. Buang set ini?", { title: "Buang set?", ok: "Buang", danger: true }))) return;
     return select(state.active ?? WINDOWS);
   }
-  const active = state.active === draft.id;
+  const active = state.active === id;
+  const open = sel === id;
+  const name = (open && draft?.name) || s.name; // as the list shows it
   const msg = active
-    ? `Set "${draft.name}" sedang dipakai. Kalau dihapus, Windows kembali ke kursor bawaan.`
-    : `Set "${draft.name}" dan file kursornya dihapus.`;
+    ? `Set "${name}" sedang dipakai. Kalau dihapus, Windows kembali ke kursor bawaan.`
+    : `Set "${name}" dan file kursornya dihapus.`;
   if (!(await ask(msg, { title: "Hapus set kursor?", ok: "Hapus", danger: true }))) return;
-  const id = draft.id;
   const st = await call("Menghapus set…", () => d.invoke<CursorState>("cursor_delete", { id }));
   if (!st) return;
   state = st;
-  select(state.active ?? WINDOWS);
+  if (open) select(state.active ?? WINDOWS);
+  else render(); // the open set stays, with its unsaved changes
   d.say(active ? "Set dihapus. Kursor bawaan Windows dipakai lagi." : "Set dihapus.", "ok");
 }
 

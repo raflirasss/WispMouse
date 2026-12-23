@@ -77,7 +77,8 @@ function open(sel: HTMLSelectElement) {
   // under the button, at least as wide; flip up when there's no room below
   const r = b.getBoundingClientRect();
   menu.style.minWidth = `${r.width}px`;
-  const m = menu.getBoundingClientRect();
+  menu.style.maxHeight = `min(320px, ${Math.max(innerHeight - r.bottom, r.top) - 12}px)`; // a long list in a small window scrolls instead of covering its button
+  const m = { width: menu.offsetWidth, height: menu.offsetHeight }; // not getBoundingClientRect: it opens at 96%, still growing
   const below = r.bottom + 4 + m.height <= innerHeight - 8;
   menu.classList.toggle("up", !below);
   menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - m.height)}px`;
