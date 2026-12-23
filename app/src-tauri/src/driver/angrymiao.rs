@@ -460,7 +460,7 @@ impl Driver for AngryMiao {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let r = self.ask(C_BATTERY).ok()?;
-        (r[2] != 0 && r[3] <= 100).then(|| Battery { percent: Some(r[3]), charging: r[1] == 1 })
+        (r[2] != 0 && r[3] <= 100).then(|| Battery { percent: Some(r[3]), charging: r[1] == 1, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

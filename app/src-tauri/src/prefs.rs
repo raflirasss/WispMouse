@@ -67,6 +67,9 @@ pub struct Prefs {
     /// popup sound volume in percent (0..=100)
     pub osd_volume: u8,
     /// Popup colours from the window's theme (`set_osd_look`), kept so a popup shown before the window opens uses them.
+    /// Its own key since 1.0.9: the old "osd_look" holds the look of a theme nobody has any more (every window moved to
+    /// "wispmouse"), so it is not read.
+    #[serde(rename = "osd_look_2")]
     pub osd_look: Option<crate::osd::OsdLook>,
     /// Download a new version in the background and install it at the next start (off: only tell, download on click).
     pub auto_update: bool,
@@ -337,6 +340,18 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join(bad)).unwrap(), "{\"presets\": [{\"name\": 1}]}");
         assert!(!Store::load(path).get().osd); // the new file is valid
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The popup look saved by 1.0.8 is dropped, one saved now stays.
+    #[test]
+    fn old_popup_look_is_dropped_once() {
+        let c = "#101010";
+        let look = serde_json::json!({ "bg": c, "edge": c, "dim": c, "muted": c, "text": c, "accent": c, "red": c, "cyan": c, "amber": c, "light": false });
+        let mut p: Prefs = serde_json::from_value(serde_json::json!({ "osd_look": look, "osd_volume": 40 })).unwrap();
+        assert!(p.osd_look.is_none() && p.osd_volume == 40);
+        p.osd_look = Some(serde_json::from_value(look).unwrap());
+        let again: Prefs = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
+        assert_eq!(again.osd_look, p.osd_look);
     }
 
     #[test]

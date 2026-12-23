@@ -394,7 +394,7 @@ impl Proto for Orbital {
         let r = self.ask(l, &[(0, 1), (2, 129), (3, 1)], &[]).ok()?;
         let (s, p) = if self.v1 { (5, 6) } else { (10, 11) };
         let charging = r[s] == 1 || (self.v1 && r[s] == 3);
-        Some(Battery { percent: Some(r[p].min(100)).filter(|&v| v > 0), charging })
+        Some(Battery { percent: Some(r[p].min(100)).filter(|&v| v > 0), charging, ..Battery::now() })
     }
 }
 

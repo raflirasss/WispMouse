@@ -317,7 +317,7 @@ pub fn plan(img: &[u8], cur: &Settings, new: &Settings) -> Result<Vec<(usize, Ve
 }
 
 fn parse_battery(r: &[u8; LEN]) -> Option<Battery> {
-    (r[1] == C_BATTERY && r[6] <= 100).then(|| Battery { percent: Some(r[6]), charging: r[7] == 1 })
+    (r[1] == C_BATTERY && r[6] <= 100).then(|| Battery { percent: Some(r[6]), charging: r[7] == 1, ..Battery::now() })
 }
 
 pub struct Hitscan {
@@ -1058,7 +1058,7 @@ impl HitscanXvi {
     fn battery(&mut self) -> Option<Battery> {
         let rep = self.tx(&x_battery()).ok()?;
         let (c, pct) = (*rep.get(6)?, *rep.get(7)?);
-        (c <= 1 && pct <= 100).then_some(Battery { percent: Some(pct), charging: c == 1 })
+        (c <= 1 && pct <= 100).then_some(Battery { percent: Some(pct), charging: c == 1, ..Battery::now() })
     }
 
     fn publish(&mut self, cx: &Ctx, ev: Event) -> Result<Settings, String> {
@@ -1372,7 +1372,7 @@ mod tests {
         assert_eq!(scalar_rec(255), [255, 0x56]);
         assert_eq!(checksum(&[0xFF, 0xFF, 0]), 0x57);
         let b = frame(C_BATTERY, 0, 0, &[87, 1, 0x0F, 0xA0]);
-        assert_eq!(parse_battery(&b), Some(Battery { percent: Some(87), charging: true }));
+        assert_eq!(parse_battery(&b), Some(Battery { percent: Some(87), charging: true, ..Battery::now() }));
         assert_eq!(parse_battery(&frame(C_BATTERY, 0, 0, &[101, 0, 0, 0])), None);
     }
 
@@ -1435,7 +1435,7 @@ mod tests {
         assert_eq!((s.rate_idx, s.dpi_count, s.active_stage, s.debounce_ms), (4, 4, 2, 4));
         assert_eq!(s.dpi[..4], [400, 800, 1600, 3200]);
         assert_eq!(s.extras.get("ripple"), Some(&1));
-        assert_eq!(st.lock().unwrap().battery, Some(Battery { percent: Some(60), charging: true }));
+        assert_eq!(st.lock().unwrap().battery, Some(Battery { percent: Some(60), charging: true, ..Battery::now() }));
         let mut new = s.clone();
         new.dpi[1] = 12000;
         new.rate_idx = 6;
@@ -1622,7 +1622,7 @@ mod tests {
         assert_eq!((s.rate_idx, s.dpi_count, s.active_stage), (2, 3, 2));
         assert_eq!(s.dpi[..3], [400, 800, 1600]);
         assert_eq!(s.extras.get("sleep"), Some(&60));
-        assert_eq!(st.lock().unwrap().battery, Some(Battery { percent: Some(88), charging: true }));
+        assert_eq!(st.lock().unwrap().battery, Some(Battery { percent: Some(88), charging: true, ..Battery::now() }));
         let mut new = s.clone();
         new.dpi_count = 4;
         new.dpi[3] = 25550;

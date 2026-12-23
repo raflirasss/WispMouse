@@ -76,7 +76,11 @@ fn mouse_part(st: &State, devices: &[SeenDevice]) -> String {
     out += &match &st.battery {
         _ if st.battery_none => "Baterai: mouse ini tidak punya\n".into(),
         None => "Baterai: tidak terbaca\n".into(),
-        Some(b) => format!("Baterai: {}, mengisi: {}\n", b.percent.map_or("?".into(), |p| format!("{p}%")), yes(st.charging())),
+        Some(b) => {
+            let level = b.percent.map_or("?".into(), |p| format!("{p}%"));
+            let age = b.percent.map_or(String::new(), |_| format!(", level dibaca {} detik lalu, level lama: {}", b.at.0.elapsed().as_secs(), yes(b.stale)));
+            format!("Baterai: {level}, mengisi: {}{age}\n", yes(st.charging()))
+        }
     };
     out += &match &st.firmware {
         None => "Firmware: tidak terbaca\n".into(),
@@ -297,7 +301,7 @@ mod tests {
             responding: true,
             mode: Some("Receiver".into()),
             firmware: Some(Firmware { name: "PRO X Wireless".into(), receiver: String::new(), mouse: String::new(), model: "PRO X Superlight".into(), max_dpi: 25600 }),
-            battery: Some(Battery { percent: Some(70), charging: false }),
+            battery: Some(Battery { percent: Some(70), charging: false, ..Battery::now() }),
             settings: Some(DEFAULT_SETTINGS),
             buttons: Some(DEFAULT_BUTTONS),
             stored: Some(driver::Stored { rev: 1, name: "RahasiaProfil".into(), enabled: vec![true, false], gshift: DEFAULT_BUTTONS }),
@@ -378,7 +382,7 @@ mod tests {
     #[test]
     fn says_what_the_app_shows_and_which_features_are_on() {
         let t = build(HEAD, &connected(), &[], Some(Err(NO_DIAGNOSE.into())));
-        for part in ["Driver: logitech", "Baterai: 70%", "\"dpi\":[", "Tombol: ", "tidak punya bacaan tambahan"] {
+        for part in ["Driver: logitech", "Baterai: 70%, mengisi: tidak, level dibaca 0 detik lalu, level lama: tidak", "\"dpi\":[", "Tombol: ", "tidak punya bacaan tambahan"] {
             assert!(t.contains(part), "{part}: {t}");
         }
         let line = |k: &str| t.lines().find(|l| l.starts_with(k)).unwrap().to_string();

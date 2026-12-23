@@ -19,6 +19,13 @@ const APP_CHECK_EVERY: Duration = Duration::from_secs(15);
 /// Re-probe interval while the dongle is there but the mouse does not answer.
 const PROBE_EVERY: Duration = Duration::from_secs(10);
 const SCAN_EVERY: Duration = Duration::from_secs(4);
+/// How often the list of plugged-in devices is compared, open mouse or not. One listing takes about 1 ms and opens nothing.
+const PLUGS_EVERY: Duration = Duration::from_secs(1);
+/// After a mouse's cable or receiver came or went (`Settle`): how often, for how long, and at least how long an answering
+/// mouse is looked at (one on its receiver goes silent only a moment after its cable came in).
+const SETTLE_EVERY: Duration = Duration::from_millis(2500);
+const SETTLE_FOR: Duration = Duration::from_secs(45);
+const SETTLE_MIN: Duration = Duration::from_secs(8);
 
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct State {
@@ -269,7 +276,7 @@ pub fn spawn(on_event: impl Fn(&State, Event) + Send + 'static) -> Handle {
     std::thread::Builder::new()
         .name("hid".into())
         .spawn(move || {
-            Worker { rx, cx: Ctx { shared, on_event: Box::new(on_event) }, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None, round: kept, reconnect: false }.run()
+            Worker { rx, cx: Ctx { shared, on_event: Box::new(on_event) }, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None, round: kept, reconnect: false, paths: None, settle: None }.run()
         })
         .expect("spawn hid thread");
     Handle { tx, state, round }
@@ -290,8 +297,19 @@ struct Worker {
     scan_error: Option<(usize, String)>,
     /// Shared with `Handle::round`.
     round: Arc<Mutex<Round>>,
-    /// `Cmd::Reconnect`: the next round is due now.
+    /// The next connect round is due now (`Cmd::Reconnect`, or something was plugged in or pulled out).
     reconnect: bool,
+    /// The plugged-in HID paths at the last look; None = not looked yet.
+    paths: Option<Vec<String>>,
+    settle: Option<Settle>,
+}
+
+/// A cable or receiver just came or went. The mouse links again within seconds, so it is asked every few seconds with no
+/// wait of an earlier silence in the way, until it answers or `SETTLE_FOR` has passed. Then the usual intervals are back.
+#[derive(Clone, Copy)]
+struct Settle {
+    since: Instant,
+    next: Instant,
 }
 
 impl Worker {
@@ -301,15 +319,22 @@ impl Worker {
         let mut next_app_check = Instant::now();
         let mut next_scan = Instant::now() + SCAN_EVERY;
         let mut next_probe = Instant::now() + PROBE_EVERY;
+        let mut next_plugs = Instant::now();
         loop {
             let now = Instant::now();
+            if now >= next_plugs {
+                let paths = crate::hid::present_paths();
+                // a computer that is slow at listing gets fewer looks: never more than 2 % of the time
+                next_plugs = Instant::now() + PLUGS_EVERY.max(now.elapsed() * 50);
+                self.plugs(now, paths);
+            }
             // plugging / unplugging the cable or dongle: reconnect so the best path and the charging flag follow
             if now >= next_scan {
                 next_scan = now + SCAN_EVERY;
                 if let Some(d) = self.drv() {
                     if d.plug_changed() {
                         self.release();
-                        next_connect = now;
+                        self.reconnect = true;
                     }
                 }
             }
@@ -318,12 +343,15 @@ impl Worker {
                 self.check_official_apps();
             }
             // mice an official app holds are skipped inside connect(); every other mouse still connects
-            if self.active.is_none() && (std::mem::take(&mut self.reconnect) || now >= next_connect) {
+            if self.active.is_none() && (std::mem::take(&mut self.reconnect) || (self.settle.is_none() && now >= next_connect)) {
                 next_connect = now + RECONNECT_EVERY;
                 if self.connect() {
                     self.with(|d, cx| d.read_all(cx));
                     next_battery = Instant::now() + self.battery_interval();
                 }
+                self.settle_later(now);
+            } else if self.settle_tick(now) {
+                next_battery = Instant::now() + self.battery_interval();
             }
             match self.rx.recv_timeout(Duration::from_millis(60)) {
                 Ok(cmd) => self.handle(cmd),
@@ -333,14 +361,14 @@ impl Worker {
             self.with(|d, cx| d.pump(cx));
             // mouse went quiet (asleep / out of range) or its settings are still missing: a check every 10 s notices it
             // waking, instead of waiting up to 90 s for the battery tick. Nothing extra runs while it answers.
-            if self.active.is_some() && Instant::now() >= next_probe {
+            if self.active.is_some() && self.settle.is_none() && Instant::now() >= next_probe {
                 next_probe = Instant::now() + PROBE_EVERY;
                 let st = self.state();
                 if !st.responding && self.quick {
                     // its battery read answers: one short try (a full read of a sleeping mouse blocks for seconds)
                     if let Some(b) = self.with(|d, cx| d.read_battery(cx)).flatten() {
                         self.cx.update(|s| {
-                            s.battery = Some(keep_percent(b, s.battery.as_ref()));
+                            s.battery = Some(b.keep(s.battery.as_ref()));
                             s.responding = true;
                         });
                         next_battery = Instant::now(); // full tick now: re-reads settings / model if still missing
@@ -361,7 +389,7 @@ impl Worker {
                         Some(Some(b)) => {
                             self.quick = true;
                             self.cx.update(|s| {
-                                s.battery = Some(keep_percent(b, s.battery.as_ref()));
+                                s.battery = Some(b.keep(s.battery.as_ref()));
                                 s.responding = true;
                             });
                             self.with(|d, cx| d.refresh_model(cx));
@@ -370,11 +398,96 @@ impl Worker {
                         Some(None) if self.quick && silent_means_asleep(&self.state()) => {
                             self.cx.update(|s| s.responding = false);
                         }
+                        // it counts as awake, but this path gives no level (some drivers over the cable)
+                        Some(None) if self.active.is_some() && self.state().responding => self.cx.level_is_old(),
                         _ => {}
                     }
                 }
             }
         }
+    }
+
+    /// Compares the plugged-in devices with the last look. Only a device some driver could open counts, so a keyboard or a
+    /// USB stick does nothing. A mouse that answers stays open, unless its own driver says its path changed.
+    fn plugs(&mut self, now: Instant, paths: Vec<String>) {
+        let Some(old) = self.paths.replace(paths) else { return };
+        let new = self.paths.as_deref().unwrap_or(&[]);
+        let moved = old.iter().filter(|p| !new.contains(p)).chain(new.iter().filter(|p| !old.contains(p)));
+        let ids: Vec<(u16, u16)> = moved.filter_map(|p| crate::hid::path_ids(p)).collect();
+        let ours = |id: &(u16, u16)| {
+            driver::listed_ids().contains(id) || self.drivers.iter().any(|d| plugged(d.caps(), &[*id]) || family_present(d.family(), &[*id]))
+        };
+        if !ids.iter().any(ours) {
+            return;
+        }
+        rec::mark("kabel atau receiver berubah");
+        let answers = self.active.is_some() && self.state().responding;
+        if self.drv().is_some_and(|d| d.plug_changed()) || !answers {
+            self.release();
+            self.reconnect = true;
+        }
+        self.forget_waits();
+        self.settle = Some(Settle { since: now, next: now + SETTLE_EVERY });
+    }
+
+    /// Every driver but the open one (`Driver::forget_waits`).
+    fn forget_waits(&mut self) {
+        for (i, d) in self.drivers.iter_mut().enumerate() {
+            if self.active != Some(i) {
+                d.forget_waits();
+            }
+        }
+    }
+
+    /// The next look counts from the end of this one, so commands that came in meanwhile get their turn first.
+    fn settle_later(&mut self, now: Instant) {
+        if let Some(s) = &mut self.settle {
+            s.next = now.max(Instant::now()) + SETTLE_EVERY;
+        }
+    }
+
+    /// One step of `Settle` when it is due; true = the mouse was asked something. Only reads that connecting and probing
+    /// send anyway. A silent mouse is let go and opened again: the cable may be the way to it now.
+    fn settle_tick(&mut self, now: Instant) -> bool {
+        let Some(s) = self.settle.filter(|s| now >= s.next) else { return false };
+        let age = now.saturating_duration_since(s.since);
+        if age >= SETTLE_FOR {
+            self.settle = None;
+            return false;
+        }
+        if self.active.is_some() && self.state().responding {
+            self.look();
+            let st = self.state();
+            if self.active.is_none() || !st.responding {
+                // the next step opens it again; not in this one, which already waited for its silence
+                self.settle = Some(Settle { next: now, ..s });
+                return true;
+            }
+            if age >= SETTLE_MIN && !needs_probe(&st) {
+                self.settle = None;
+                return true;
+            }
+        } else {
+            self.release();
+            self.forget_waits();
+            let ids: Vec<(u16, u16)> = self.paths.iter().flatten().filter_map(|p| crate::hid::path_ids(p)).collect();
+            if self.connect_with(&ids) {
+                self.with(|d, cx| d.read_all(cx));
+            }
+        }
+        self.settle_later(now);
+        true
+    }
+
+    /// Does the open mouse still answer? The battery when that is known to work, else (or without an answer) a full read,
+    /// which marks a silent mouse as not responding.
+    fn look(&mut self) {
+        if self.quick && self.state().settings.is_some() {
+            if let Some(b) = self.with(|d, cx| d.read_battery(cx)).flatten() {
+                return self.cx.update(|s| s.battery = Some(b.keep(s.battery.as_ref())));
+            }
+        }
+        self.with(|d, cx| d.read_all(cx));
     }
 
     fn battery_interval(&self) -> Duration {
@@ -889,15 +1002,6 @@ fn not_connected() -> String {
     "Mouse tidak terhubung.".into()
 }
 
-/// A reading without a level (charging over the cable, a level byte the driver cannot use) keeps the last known
-/// level: the tray number stays and "full" can still fire. A new mouse starts empty (`State::set_caps`).
-fn keep_percent(mut b: Battery, prev: Option<&Battery>) -> Battery {
-    if b.percent.is_none() {
-        b.percent = prev.and_then(|p| p.percent);
-    }
-    b
-}
-
 /// No battery reading on the tick means the mouse stopped answering, for a mouse with a battery and settings (a
 /// wired-only model, or a detected-only one, has nothing to read). The worker asks this only after the same
 /// connection gave a reading (`Worker::quick`): drivers that never read the battery on some path (cable) return None
@@ -1006,7 +1110,7 @@ pub struct Bench(Worker);
 impl Bench {
     pub fn new() -> Bench {
         let cx = Ctx { shared: Default::default(), on_event: Box::new(|_, _| {}) };
-        Bench(Worker { rx: mpsc::channel().1, cx, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None, round: Default::default(), reconnect: false })
+        Bench(Worker { rx: mpsc::channel().1, cx, drivers: driver::all(), active: None, apps: Vec::new(), quick: false, scan_error: None, round: Default::default(), reconnect: false, paths: None, settle: None })
     }
 
     /// One connect round and, when a mouse opened, the full read after it. False = nothing opened.
@@ -1124,6 +1228,8 @@ mod tests {
             quick: false,
             scan_error: None,
             reconnect: false,
+            paths: None,
+            settle: None,
             round: Default::default(),
         };
         (w, applied, events)
@@ -1464,7 +1570,7 @@ mod tests {
     }
 
     fn bat(percent: Option<u8>, charging: bool) -> Option<Battery> {
-        Some(Battery { percent, charging })
+        Some(Battery { percent, charging, ..Battery::now() })
     }
 
     #[test]
@@ -1501,10 +1607,42 @@ mod tests {
 
     #[test]
     fn reading_without_level_keeps_the_last() {
-        let prev = Battery { percent: Some(64), charging: false };
-        assert_eq!(keep_percent(Battery { percent: None, charging: true }, Some(&prev)), Battery { percent: Some(64), charging: true });
-        assert_eq!(keep_percent(Battery { percent: Some(70), charging: true }, Some(&prev)).percent, Some(70));
-        assert_eq!(keep_percent(Battery { percent: None, charging: true }, None).percent, None);
+        let prev = Battery { percent: Some(64), charging: false, ..Battery::now() };
+        assert_eq!(Battery { percent: None, charging: true, ..Battery::now() }.keep(Some(&prev)), Battery { percent: Some(64), charging: true, ..Battery::now() }.old());
+        assert_eq!(Battery { percent: Some(70), charging: true, ..Battery::now() }.keep(Some(&prev)).percent, Some(70));
+        assert_eq!(Battery { percent: None, charging: true, ..Battery::now() }.keep(None).percent, None);
+    }
+
+    /// Whatever a driver puts in State: an answer without a level keeps the known one as stale, with its age; a real one
+    /// (even the same number) clears the mark; another mouse starts empty.
+    #[test]
+    fn stale_level_in_state() {
+        let cx = Ctx { shared: Arc::new(Mutex::new(State { caps: Some(driver::spirit::CAPS.clone()), ..Default::default() })), on_event: Box::new(|_, _| {}) };
+        let put = |percent| cx.update(|s| s.battery = Some(Battery { percent, ..Battery::now() }));
+        let got = || cx.state().battery.map(|b| (b.percent, b.stale));
+        put(None);
+        assert_eq!(got(), Some((None, false)), "never known: nothing to be stale");
+        cx.level_is_old();
+        assert_eq!(got(), Some((None, false)));
+        put(Some(80));
+        let at = cx.state().battery.unwrap().at.0;
+        put(None);
+        put(None);
+        assert_eq!(got(), Some((Some(80), true)));
+        assert_eq!(cx.state().battery.unwrap().at.0, at);
+        cx.update(|s| s.responding = true);
+        assert_eq!(got(), Some((Some(80), true)), "an unrelated change");
+        put(Some(80));
+        assert_eq!(got(), Some((Some(80), false)));
+        cx.level_is_old();
+        assert_eq!(got(), Some((Some(80), true)));
+        put(Some(20));
+        assert_eq!(got(), Some((Some(20), false)), "a drop is shown at once");
+        cx.update(|s| {
+            s.caps = Some(driver::logitech::superlight_caps().clone());
+            s.battery = Some(Battery::now());
+        });
+        assert_eq!(got(), Some((None, false)));
     }
 
     #[test]
@@ -1576,6 +1714,8 @@ mod tests {
             quick: false,
             scan_error: None,
             reconnect: false,
+            paths: None,
+            settle: None,
             round: Default::default(),
         }
     }
@@ -1625,6 +1765,206 @@ mod tests {
         let st = w.state();
         assert!(st.connected && !st.responding);
         assert_eq!(st.error.as_deref(), Some("buka gagal"));
+    }
+
+    /// A mouse on a cable and a receiver, for `Settle`. It answers from `answers_from` tries on; a try that is not answered
+    /// leaves a wait of its own, as Logitech's, Razer's and Dell's do.
+    #[derive(Default)]
+    struct Link {
+        tries: usize,
+        answers_from: usize,
+        /// connect says Ok on a silent receiver (Spirit, Compx, YJX), else Absent and the wait.
+        opens_silent: bool,
+        waits: bool,
+        forgot: usize,
+        released: usize,
+        /// The open mouse stopped answering.
+        silent: bool,
+        reads: usize,
+    }
+
+    /// (forgot, released, tries) from one lock: two `l.lock()` in one statement wait for each other for ever.
+    fn counts(l: &Mutex<Link>) -> (usize, usize, usize) {
+        let l = l.lock().unwrap();
+        (l.forgot, l.released, l.tries)
+    }
+
+    struct Linked(Arc<Mutex<Link>>, bool);
+
+    impl Driver for Linked {
+        fn caps(&self) -> &'static Caps {
+            &driver::spirit::CAPS
+        }
+        fn connect(&mut self, cx: &Ctx) -> driver::Connect {
+            let mut l = self.0.lock().unwrap();
+            if l.waits {
+                return driver::Connect::Absent;
+            }
+            l.tries += 1;
+            l.silent = l.tries < l.answers_from;
+            if l.silent && !l.opens_silent {
+                l.waits = true;
+                return driver::Connect::Absent;
+            }
+            self.1 = true;
+            let answers = !l.silent;
+            cx.update(|s| (s.connected, s.responding) = (true, answers));
+            driver::Connect::Ok
+        }
+        fn is_open(&self) -> bool {
+            self.1
+        }
+        fn release(&mut self) {
+            if std::mem::take(&mut self.1) {
+                self.0.lock().unwrap().released += 1;
+            }
+        }
+        fn forget_waits(&mut self) {
+            let mut l = self.0.lock().unwrap();
+            l.waits = false;
+            l.forgot += 1;
+        }
+        fn plug_changed(&mut self) -> bool {
+            false // blind to its cable, as hyperx.rs
+        }
+        fn read_all(&mut self, cx: &Ctx) {
+            let mut l = self.0.lock().unwrap();
+            l.reads += 1;
+            let answers = !l.silent;
+            cx.update(|s| {
+                s.responding = answers;
+                if answers {
+                    s.settings = Some(crate::protocol::DEFAULT_SETTINGS);
+                }
+            });
+        }
+        fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
+            None
+        }
+        fn pump(&mut self, _cx: &Ctx) {}
+        fn apply_settings(&mut self, _cx: &Ctx, _new: Settings) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    const KEYBOARD: &str = r"\\?\hid#vid_1a2c&pid_0e24&mi_00#7&1#{0}";
+
+    fn hid_path((v, p): (u16, u16)) -> String {
+        format!(r"\\?\hid#vid_{v:04x}&pid_{p:04x}&mi_02#7&1#{{0}}")
+    }
+
+    fn linked(link: Link) -> (Worker, Arc<Mutex<Link>>) {
+        let l = Arc::new(Mutex::new(link));
+        let mut w = scripted(vec![], State::default());
+        w.drivers = vec![Box::new(Linked(l.clone(), false))];
+        (w, l)
+    }
+
+    /// What `run` does with the devices, once per second from `from` to `to`: no probe and no usual round. Returns the
+    /// second the mouse first answered in.
+    fn seconds(w: &mut Worker, t0: Instant, from: u64, to: u64, paths: &[String]) -> Option<u64> {
+        let mut first = None;
+        for n in from..=to {
+            let now = t0 + Duration::from_secs(n);
+            w.plugs(now, paths.to_vec());
+            if w.active.is_none() && std::mem::take(&mut w.reconnect) {
+                let ids: Vec<_> = paths.iter().filter_map(|p| crate::hid::path_ids(p)).collect();
+                if w.connect_with(&ids) {
+                    w.with(|d, cx| d.read_all(cx));
+                }
+                w.settle_later(now);
+            } else {
+                w.settle_tick(now);
+            }
+            if w.active.is_some() && w.state().responding {
+                first = first.or(Some(n));
+            }
+        }
+        first
+    }
+
+    /// Back from the cable to the receiver, whose mouse needs a few tries: read within seconds, whether the driver waits
+    /// after a silent try (10 to 60 s) or opens the silent receiver.
+    #[test]
+    fn cable_to_receiver_is_read_within_seconds() {
+        let ids = driver::spirit::CAPS.usb_ids;
+        let (cable, both) = (vec![hid_path(ids[0])], vec![hid_path(ids[0]), hid_path(ids[1])]);
+        for opens_silent in [false, true] {
+            let (mut w, l) = linked(Link { answers_from: 4, opens_silent, ..Default::default() });
+            let t0 = Instant::now();
+            assert_eq!(seconds(&mut w, t0, 0, 1, &both), None, "the first look only remembers");
+            let at = seconds(&mut w, t0, 2, 30, &cable).expect("never read");
+            assert!((8..=12).contains(&at), "{at}");
+            assert!(w.settle.is_none() && w.state().settings.is_some(), "read: the usual intervals are back");
+            assert_eq!(counts(&l).2, 4);
+        }
+    }
+
+    /// Waits go when a device of ours comes or goes, and only then.
+    #[test]
+    fn waits_are_forgotten_only_on_a_change() {
+        let here = vec![hid_path(driver::spirit::CAPS.usb_ids[0])];
+        let (mut w, l) = linked(Link { waits: true, answers_from: 1, ..Default::default() });
+        let t0 = Instant::now();
+        seconds(&mut w, t0, 0, 20, &here);
+        assert_eq!(counts(&l), (0, 0, 0));
+        seconds(&mut w, t0, 21, 40, &[here[0].clone(), KEYBOARD.into()]);
+        assert!(counts(&l).0 == 0 && w.settle.is_none(), "a keyboard is not ours");
+        // the same id on a second path (a mouse whose cable and receiver share one) counts too
+        let more = vec![here[0].clone(), here[0].replace("mi_02", "mi_01")];
+        assert_eq!(seconds(&mut w, t0, 41, 50, &more), Some(41));
+        assert!(counts(&l).0 > 0);
+    }
+
+    /// The cable came in while the receiver is open: the mouse is silent there now, so it is opened again. One that keeps
+    /// answering is never let go, and neither is a sleeping one while nothing is plugged in.
+    #[test]
+    fn a_silent_open_mouse_is_opened_again_after_a_change() {
+        let ids = driver::spirit::CAPS.usb_ids;
+        let (one, both) = (vec![hid_path(ids[0])], vec![hid_path(ids[0]), hid_path(ids[1])]);
+        let open = || {
+            let (mut w, l) = linked(Link::default());
+            assert!(w.connect_with(&ids[..1]));
+            w.with(|d, cx| d.read_all(cx));
+            (w, l, Instant::now())
+        };
+        let (mut w, l, t0) = open();
+        seconds(&mut w, t0, 0, 1, &one);
+        l.lock().unwrap().silent = true;
+        seconds(&mut w, t0, 2, 20, &both);
+        let (_, released, tries) = counts(&l);
+        assert_eq!((released, tries), (1, 2));
+        assert!(w.state().responding && w.settle.is_none());
+
+        let (mut w, l, t0) = open();
+        seconds(&mut w, t0, 0, 1, &one);
+        seconds(&mut w, t0, 2, 20, &both);
+        seconds(&mut w, t0, 21, 40, &[both[0].clone(), both[1].clone(), KEYBOARD.into()]);
+        assert_eq!(counts(&l).1, 0, "it answers");
+        assert!(w.settle.is_none() && l.lock().unwrap().reads < 8);
+
+        let (mut w, l, t0) = open();
+        l.lock().unwrap().silent = true;
+        w.cx.update(|s| s.responding = false);
+        seconds(&mut w, t0, 0, 60, &one);
+        seconds(&mut w, t0, 61, 80, &[one[0].clone(), KEYBOARD.into()]);
+        assert_eq!(counts(&l), (0, 0, 1), "asleep, nothing of ours changed");
+    }
+
+    /// A mouse that never answers is asked quickly for `SETTLE_FOR` only.
+    #[test]
+    fn the_quick_retries_end() {
+        let ids = driver::spirit::CAPS.usb_ids;
+        let (mut w, l) = linked(Link { answers_from: usize::MAX, ..Default::default() });
+        let t0 = Instant::now();
+        seconds(&mut w, t0, 0, 1, &[hid_path(ids[0]), hid_path(ids[1])]);
+        let one = [hid_path(ids[0])];
+        seconds(&mut w, t0, 2, 50, &one);
+        assert!(w.settle.is_none());
+        let had = counts(&l);
+        assert!((10..=20).contains(&had.2), "{had:?}");
+        seconds(&mut w, t0, 51, 120, &one);
+        assert_eq!(counts(&l), had);
     }
 
     /// Sets every reading in connect(), some with the very value the mouse before had; then answers `answer`.

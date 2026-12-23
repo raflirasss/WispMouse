@@ -80,8 +80,8 @@ fn battery_of(p: &[u8], receiver: bool) -> Option<Battery> {
     }
     let pct = p[17].min(100);
     match p[18] {
-        0 | 1 => Some(Battery { percent: Some(pct).filter(|&p| p > 0), charging: p[18] == 1 }),
-        2 => Some(Battery { percent: Some(100), charging: false }),
+        0 | 1 => Some(Battery { percent: Some(pct).filter(|&p| p > 0), charging: p[18] == 1, ..Battery::now() }),
+        2 => Some(Battery { percent: Some(100), charging: false, ..Battery::now() }),
         _ => None,
     }
 }
@@ -115,7 +115,7 @@ impl Proto for Xctech {
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         match status(&mut self.seq, l) {
             Some(p) => battery_of(&p, self.receiver),
-            None => self.battery.clone(),
+            None => self.battery.clone().map(Battery::old),
         }
     }
 }

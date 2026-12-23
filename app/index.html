@@ -4,13 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wispmouse</title>
+    <script src="/look.js"></script>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/theme-wispmouse.css" />
   </head>
   <body data-tab="mouse">
     <header class="top">
       <!-- title strip: status messages in the middle, window buttons on the right; the whole strip drags the window -->
       <div class="titlebar">
         <span class="brand"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 11c2-4 5 1 7-3s3-4 3-4" /><path d="M2 13.5c3-2 5 .5 8-1" opacity="0.5" /></svg>Wispmouse</span>
+        <button class="donate" id="donate" title="Dukung Wispmouse. Membuka halaman donasi di browser."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.4C3.9 10.7 2 8.5 2 6.1A3.1 3.1 0 0 1 5.1 3C6.3 3 7.4 3.7 8 4.7 8.6 3.7 9.7 3 10.9 3A3.1 3.1 0 0 1 14 6.1c0 2.4-1.9 4.6-6 7.3Z" /></svg><span>Donasi</span></button>
         <span class="msg" id="msg"></span>
         <button class="upd" id="upd" hidden title="Versi baru Wispmouse sudah diunduh. Klik untuk restart dan memasangnya.">Update</button>
       </div>
@@ -506,7 +509,7 @@
         <section class="panel s-sound">
           <h2>Suara</h2>
           <ul class="opts">
-            <li><label for="ui-sound">Suara aplikasi<small>semua bunyi Wispmouse, termasuk popup; mati = audio ditutup total, tanpa desis</small></label><input type="checkbox" id="ui-sound" /></li>
+            <li><label for="ui-sound">Suara aplikasi<small>semua bunyi Wispmouse, termasuk popup; mati = audio ditutup total</small></label><input type="checkbox" id="ui-sound" /></li>
             <li><label for="ui-volume">Volume utama</label><span class="inline vol"><input type="range" id="ui-volume" min="0" max="100" step="5" /><output id="ui-volume-out"></output></span></li>
             <li><label for="ui-pack">Jenis suara</label>
               <span class="inline"><select id="ui-pack"></select><button id="ui-pack-test" title="Putar semua suara">▶ Coba</button></span>
@@ -614,6 +617,7 @@
     </main>
     <!-- covers every tab but Settings while the mouse is unplugged / not readable (same grid cell as main) -->
     <div class="blocker" id="blocker" hidden>
+      <svg class="wisp-bg" id="wisp-bg" viewBox="0 0 840 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
       <svg class="plug" viewBox="0 0 120 48" aria-hidden="true">
         <g class="plug-a"><rect x="6" y="14" width="34" height="20" rx="4" /><path d="M40 19h10M40 29h10" /></g>
         <g class="plug-b"><path d="M70 19h8v10h-8z" /><rect x="78" y="12" width="36" height="24" rx="5" /></g>

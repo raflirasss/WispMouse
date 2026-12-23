@@ -331,7 +331,7 @@ impl Proto for WlmouseV2 {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = get(l, BATTERY, &[], 2).ok()?;
-        (r[1] <= 100).then(|| Battery { percent: Some(r[1]).filter(|&p| p > 0), charging: r[0] == 1 })
+        (r[1] <= 100).then(|| Battery { percent: Some(r[1]).filter(|&p| p > 0), charging: r[0] == 1, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

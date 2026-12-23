@@ -230,7 +230,7 @@ impl Proto for Xs1 {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = xs1_query(l, &XS1_BATTERY).ok()?;
-        Some(Battery { percent: (r[6] <= 100).then_some(r[6]), charging: false })
+        Some(Battery { percent: (r[6] <= 100).then_some(r[6]), charging: false, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {
@@ -449,7 +449,7 @@ impl Proto for Pro {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = pro_get(l, P_BATTERY).ok()?;
-        Some(Battery { percent: Some(r[1].min(100)), charging: r[6] == 1 })
+        Some(Battery { percent: Some(r[1].min(100)), charging: r[6] == 1, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

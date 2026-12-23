@@ -225,7 +225,7 @@ impl Telemetry {
         if percent.is_none() && self.charging.is_none() {
             return None;
         }
-        Some(Battery { percent, charging: self.charging == Some(1) })
+        Some(Battery { percent, charging: self.charging == Some(1), ..Battery::now() })
     }
 }
 

@@ -578,7 +578,7 @@ impl Rawm {
     fn publish(&self, cx: &Ctx, id: &Identity, ev: Event) {
         let set = parse_settings(id, self.basic());
         let wireless = id.wired == Some(false) || self.channel.is_some();
-        let battery = id.battery.filter(|&b| b <= 100).map(|b| Battery { percent: Some(b as u8), charging: id.charging == Some(true) });
+        let battery = id.battery.filter(|&b| b <= 100).map(|b| Battery { percent: Some(b as u8), charging: id.charging == Some(true), ..Battery::now() });
         let limits = Limits::default();
         cx.update_event(
             |s| {
@@ -733,7 +733,7 @@ impl Driver for Rawm {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let id = self.query().ok()?;
-        id.battery.filter(|&b| b <= 100).map(|b| Battery { percent: Some(b as u8), charging: id.charging == Some(true) })
+        id.battery.filter(|&b| b <= 100).map(|b| Battery { percent: Some(b as u8), charging: id.charging == Some(true), ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

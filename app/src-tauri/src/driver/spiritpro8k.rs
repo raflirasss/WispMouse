@@ -717,7 +717,7 @@ fn for_check(new: &Settings) -> Settings {
 /// Cable battery: the Hub has no battery read over the cable, so the last known percent stays (None before any
 /// dongle reading) and the cable means it charges.
 fn cable_battery(last: Option<&Battery>) -> Battery {
-    Battery { percent: last.and_then(|b| b.percent), charging: true }
+    Battery { charging: true, ..Battery::now() }.keep(last)
 }
 
 fn ms(n: u64) {
@@ -1250,7 +1250,7 @@ impl Driver for SpiritPro8k {
         ms(120);
         let percent = parse_battery(&self.reply().ok()?)?;
         // the Hub always reports charging:false; a plugged cable means it charges
-        Some(Battery { percent: Some(percent), charging: cx.state().cable })
+        Some(Battery { percent: Some(percent), charging: cx.state().cable, ..Battery::now() })
     }
 
     fn pump(&mut self, cx: &Ctx) {
@@ -2135,17 +2135,17 @@ mod tests {
     /// Over the cable (no battery read in the Hub): the last known percent stays and the cable charges.
     #[test]
     fn cable_battery_keeps_percent() {
-        assert_eq!(cable_battery(Some(&Battery { percent: Some(57), charging: false })), Battery { percent: Some(57), charging: true });
-        assert_eq!(cable_battery(None), Battery { percent: None, charging: true });
+        assert_eq!(cable_battery(Some(&Battery { percent: Some(57), charging: false, ..Battery::now() })), Battery { percent: Some(57), charging: true, ..Battery::now() }.old());
+        assert_eq!(cable_battery(None), Battery { percent: None, charging: true, ..Battery::now() });
         let cx = Ctx { shared: std::sync::Arc::new(std::sync::Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
         let mut drv = SpiritPro8k::new(&SPIRIT_PRO_8K); // not on the dongle: no I/O at all
         assert_eq!(drv.read_battery(&cx), None, "a cable mouse that did not answer its settings read is not woken");
         cx.update(|s| {
             s.responding = true;
             s.cable = true;
-            s.battery = Some(Battery { percent: Some(81), charging: false });
+            s.battery = Some(Battery { percent: Some(81), charging: false, ..Battery::now() });
         });
-        assert_eq!(drv.read_battery(&cx), Some(Battery { percent: Some(81), charging: true }));
+        assert_eq!(drv.read_battery(&cx), Some(Battery { percent: Some(81), charging: true, ..Battery::now() }.old()));
     }
 
     /// An unanswered write marks State stale; the re-read backs off when it is not answered.

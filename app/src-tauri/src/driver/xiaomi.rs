@@ -374,7 +374,7 @@ impl Driver for Xiaomi {
             return None;
         }
         let r = self.read(&read_battery()).ok()?;
-        decode_battery(&r).map(|p| Battery { percent: Some(p), charging: false })
+        decode_battery(&r).map(|p| Battery { percent: Some(p), charging: false, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

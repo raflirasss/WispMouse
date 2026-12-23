@@ -249,7 +249,7 @@ impl Driver for RapooVt9 {
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let f = request(C_BATTERY, 0, 0);
         let a = self.exchange(&f, |a| matches!(a[1], 1 | 2) && a[2] <= 100, false)?;
-        Some(Battery { percent: Some(a[2]), charging: a[1] == 2 })
+        Some(Battery { percent: Some(a[2]), charging: a[1] == 2, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

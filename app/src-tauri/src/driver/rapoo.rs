@@ -304,7 +304,7 @@ pub struct Rapoo {
     known: bool,
     keep_8k: bool,
     flags: u8,
-    battery: Option<u8>,
+    battery: Option<Battery>,
     present: Vec<u16>,
     #[cfg(test)]
     sim: Option<tests::Sim>,
@@ -502,7 +502,7 @@ impl Driver for Rapoo {
 
     /// The percentage the mouse last sent in input report 0x07 (byte 7 of its data), seen in `pump`.
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
-        self.battery.map(|p| Battery { percent: Some(p), charging: false })
+        self.battery.clone().map(|b| Battery { charging: false, ..b })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {
@@ -521,8 +521,9 @@ impl Driver for Rapoo {
             }
         }
         if let Some(p) = got {
-            self.battery = Some(p);
-            cx.update(|s| s.battery = Some(Battery { percent: Some(p), charging: s.cable }));
+            let b = Battery { percent: Some(p), ..Battery::now() };
+            self.battery = Some(b.clone());
+            cx.update(|s| s.battery = Some(Battery { charging: s.cable, ..b }));
         }
     }
 

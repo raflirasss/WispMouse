@@ -844,7 +844,7 @@ impl Model {
     pub fn parse_battery(&self, r: &[u8]) -> Battery {
         let mv = (r[8] as u16) << 8 | r[9] as u16;
         let percent = if r[6] <= 100 { Some(r[6]) } else { (mv != 0).then(|| self.battery_from_mv(mv)) };
-        Battery { percent, charging: r[7] & 1 == 1 }
+        Battery { percent, charging: r[7] & 1 == 1, ..Battery::now() }
     }
 }
 
@@ -912,6 +912,8 @@ pub struct Compx {
     macros: Vec<u8>,
     /// The one frame `roll_back` may send next to the whitelist: a button record exactly as the mouse had it.
     undo_frame: Option<[u8; LEN]>,
+    /// The last battery answer, for the report.
+    bat_raw: Option<super::BatteryRaw>,
     /// A mouse in memory instead of a device, so the whole write order can be tested.
     #[cfg(test)]
     sim: Option<tests::Sim>,
@@ -919,7 +921,7 @@ pub struct Compx {
 
 impl Compx {
     pub fn new(model: &'static Model) -> Self {
-        Compx { model, dev: None, dongle: false, present: (false, false), status: 0, resync: None, keys: Vec::new(), saved: Vec::new(), macros: Vec::new(), undo_frame: None, #[cfg(test)] sim: None }
+        Compx { model, dev: None, dongle: false, present: (false, false), status: 0, resync: None, keys: Vec::new(), saved: Vec::new(), macros: Vec::new(), undo_frame: None, bat_raw: None, #[cfg(test)] sim: None }
     }
 
     fn scan(&self) -> (bool, bool) {
@@ -1217,14 +1219,12 @@ impl Compx {
             return None;
         }
         let r = self.xfer_with(&req_battery(), t).ok()?;
+        self.bat_raw = super::battery_raw(&r);
         let mut b = self.model.parse_battery(&r);
         let st = cx.state();
         b.charging |= st.cable;
-        // no percent in this reply: the last known one stays
-        if b.percent.is_none() {
-            b.percent = st.battery.and_then(|x| x.percent);
-        }
-        Some(b)
+        // no level in this answer: the last known one stays
+        Some(b.keep(st.battery.as_ref()))
     }
 
     /// The changed fields, one write each. A write that is not answered may leave the fields before it written
@@ -1360,7 +1360,12 @@ impl Driver for Compx {
         self.dev.is_some()
     }
 
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        self.is_open().then(|| super::battery_note(self.bat_raw.as_ref(), true, cx))
+    }
+
     fn release(&mut self) {
+        self.bat_raw = None;
         self.dev = None;
     }
 
@@ -2513,7 +2518,7 @@ mod tests {
         let mut r = [0u8; LEN];
         r[6] = 73;
         r[7] = 1;
-        assert_eq!(SPIRIT_PRO.parse_battery(&r), Battery { percent: Some(73), charging: true });
+        assert_eq!(SPIRIT_PRO.parse_battery(&r), Battery { percent: Some(73), charging: true, ..Battery::now() });
         r[6] = 0xFF;
         r[8] = 0x0F; // 4000 mV = point 15 of 20
         r[9] = 0xA0;
@@ -2521,7 +2526,7 @@ mod tests {
         // no percent and 0 mV: no reading, not 0 %
         r[8] = 0;
         r[9] = 0;
-        assert_eq!(SPIRIT_PRO.parse_battery(&r), Battery { percent: None, charging: true });
+        assert_eq!(SPIRIT_PRO.parse_battery(&r), Battery { percent: None, charging: true, ..Battery::now() });
         assert_eq!(SPIRIT_PRO.battery_from_mv(3000), 0);
         assert_eq!(IRIS.battery_from_mv(4200), 100);
     }

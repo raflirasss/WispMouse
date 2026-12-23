@@ -134,6 +134,8 @@ if (dev.caps?.profiles && !dev.caps.lighting && dev.settings) {
 
 // ?cable=1: the per-connection limits a driver sets over the USB cable (polling stays at 1000 Hz)
 if (new URLSearchParams(location.search).get("cable") === "1" && dev.caps) dev = { ...dev, cable: true, mode: "Kabel USB", limits: { rates_hz: [1000], dpi_ranges: null, debounce_opts: null } };
+// ?stale=1: the mouse sends no new battery level, the last known one is shown
+if (new URLSearchParams(location.search).get("stale") === "1" && dev.battery) dev = { ...dev, battery: { ...dev.battery, stale: true } };
 // ?nobat=1: a mouse without any battery (battery_none)
 if (new URLSearchParams(location.search).get("nobat") === "1") dev = { ...dev, battery: null, battery_none: true };
 // ?unknown=1: a mouse of a known family whose model isn't in the list yet
@@ -602,6 +604,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   ),
   reset_app: () => prefs,
   clear_data: () => null,
+  open_donate: () => void window.open("https://wispmouse.rafliras.site/donate/", "_blank", "noreferrer"),
   export_app_settings: () => "C:\\Users\\you\\Downloads\\wispmouse-app-settings-1.json",
   import_app_settings: ({ json }) => JSON.parse(json as string).window ?? null,
   delete_presets: () => (prefs = { ...prefs, presets: [], rules: [] }),

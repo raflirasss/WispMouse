@@ -227,7 +227,7 @@ impl Proto for Moddo {
         if p.len() < 4 || p[3] & 1 == 0 {
             return None; // no cell present (cable)
         }
-        Some(Battery { percent: Some(p[0]).filter(|&v| v <= 100 && v > 0), charging: p[2] == 0x44 })
+        Some(Battery { percent: Some(p[0]).filter(|&v| v <= 100 && v > 0), charging: p[2] == 0x44, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

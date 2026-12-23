@@ -552,7 +552,7 @@ impl Keychron {
     fn publish(&self, cx: &Ctx, s: &Status, ev: Event) {
         let set = parse_settings(s, self.model);
         let limits = Limits { rates_hz: Some(rates(s)), ..Default::default() };
-        let battery = Battery { percent: Some(s.bytes[19] & 0x7F).filter(|&p| p <= 100), charging: s.bytes[19] & 0x80 != 0 };
+        let battery = Battery { percent: Some(s.bytes[19] & 0x7F).filter(|&p| p <= 100), charging: s.bytes[19] & 0x80 != 0, ..Battery::now() };
         cx.update_event(
             |st| {
                 st.settings = Some(set);
@@ -647,7 +647,7 @@ impl Driver for Keychron {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let s = self.read_status().ok()?;
-        Some(Battery { percent: Some(s.bytes[19] & 0x7F).filter(|&p| p <= 100), charging: s.bytes[19] & 0x80 != 0 })
+        Some(Battery { percent: Some(s.bytes[19] & 0x7F).filter(|&p| p <= 100), charging: s.bytes[19] & 0x80 != 0, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

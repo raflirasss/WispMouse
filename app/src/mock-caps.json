@@ -5855,6 +5855,937 @@
         {
           "code": [
             192,
+            3,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll kiri"
+        },
+        {
+          "code": [
+            192,
+            3,
+            2,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll kanan"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            192,
+            4,
+            20,
+            0
+          ],
+          "group": "Fire key",
+          "label": "Fire key (ditahan, 20 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            50,
+            0
+          ],
+          "group": "Fire key",
+          "label": "Fire key (ditahan, 50 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            100,
+            0
+          ],
+          "group": "Fire key",
+          "label": "Fire key (ditahan, 100 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            50,
+            2
+          ],
+          "group": "Fire key",
+          "label": "Fire key (2×, 50 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            50,
+            3
+          ],
+          "group": "Fire key",
+          "label": "Fire key (3×, 50 ms)"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            192,
+            9,
+            255,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Ganti profil"
+        },
+        {
+          "code": [
+            192,
+            9,
+            161,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 1"
+        },
+        {
+          "code": [
+            192,
+            9,
+            162,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 2"
+        },
+        {
+          "code": [
+            192,
+            9,
+            163,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 3"
+        },
+        {
+          "code": [
+            192,
+            9,
+            164,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 4"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 3,
+      "debounce_max": 20,
+      "debounce_opts": [
+        0,
+        1,
+        2,
+        4,
+        8,
+        15,
+        20
+      ],
+      "dpi_max": 50000,
+      "dpi_min": 1,
+      "dpi_ranges": [
+        {
+          "max": 39999,
+          "min": 1,
+          "step": 1
+        },
+        {
+          "max": 50000,
+          "min": 40000,
+          "step": 2
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "0,7 mm"
+            ],
+            [
+              2,
+              "0,8 mm"
+            ],
+            [
+              3,
+              "0,9 mm"
+            ],
+            [
+              4,
+              "1,0 mm"
+            ],
+            [
+              5,
+              "1,1 mm"
+            ],
+            [
+              6,
+              "1,2 mm"
+            ],
+            [
+              7,
+              "1,3 mm"
+            ],
+            [
+              8,
+              "1,4 mm"
+            ],
+            [
+              9,
+              "1,5 mm"
+            ],
+            [
+              10,
+              "1,6 mm"
+            ],
+            [
+              11,
+              "1,7 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sensor_mode",
+          "label": "Mode sensor",
+          "options": [
+            [
+              0,
+              "Dasar"
+            ],
+            [
+              1,
+              "Kompetitif"
+            ],
+            [
+              2,
+              "MAX"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              3,
+              "30 dtk"
+            ],
+            [
+              6,
+              "1 mnt"
+            ],
+            [
+              12,
+              "2 mnt"
+            ],
+            [
+              18,
+              "3 mnt"
+            ],
+            [
+              30,
+              "5 mnt"
+            ],
+            [
+              120,
+              "20 mnt"
+            ],
+            [
+              150,
+              "25 mnt"
+            ],
+            [
+              180,
+              "30 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "far_distance",
+          "label": "Mode jarak jauh",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "dongle_led",
+          "label": "Lampu receiver",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Polling rate"
+            ],
+            [
+              2,
+              "Level baterai"
+            ],
+            [
+              3,
+              "Baterai lemah"
+            ]
+          ]
+        },
+        {
+          "key": "angle_tune",
+          "kind": {
+            "max": 30,
+            "min": -30,
+            "step": 1,
+            "type": "slider",
+            "unit": "°"
+          },
+          "label": "Sudut sensor",
+          "options": []
+        },
+        {
+          "key": "sensor_center",
+          "kind": {
+            "max": 100,
+            "min": -100,
+            "step": 1,
+            "type": "slider",
+            "unit": ""
+          },
+          "label": "Titik tengah sensor",
+          "options": []
+        },
+        {
+          "key": "dynamic_sens",
+          "label": "Sensitivitas dinamis",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Klasik"
+            ],
+            [
+              2,
+              "Natural"
+            ],
+            [
+              3,
+              "Lompat"
+            ]
+          ]
+        },
+        {
+          "key": "bhop",
+          "label": "Anti salah scroll",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              100,
+              "100 ms"
+            ],
+            [
+              150,
+              "150 ms"
+            ],
+            [
+              200,
+              "200 ms"
+            ],
+            [
+              250,
+              "250 ms"
+            ],
+            [
+              300,
+              "300 ms"
+            ],
+            [
+              350,
+              "350 ms"
+            ],
+            [
+              400,
+              "400 ms"
+            ],
+            [
+              450,
+              "450 ms"
+            ],
+            [
+              500,
+              "500 ms"
+            ],
+            [
+              550,
+              "550 ms"
+            ],
+            [
+              600,
+              "600 ms"
+            ],
+            [
+              650,
+              "650 ms"
+            ],
+            [
+              700,
+              "700 ms"
+            ],
+            [
+              750,
+              "750 ms"
+            ],
+            [
+              800,
+              "800 ms"
+            ],
+            [
+              850,
+              "850 ms"
+            ],
+            [
+              900,
+              "900 ms"
+            ],
+            [
+              950,
+              "950 ms"
+            ],
+            [
+              1000,
+              "1000 ms"
+            ]
+          ]
+        }
+      ],
+      "id": "atk-3955",
+      "lighting": {
+        "brightness": [
+          1,
+          3
+        ],
+        "effects": [
+          [
+            0,
+            "Mati"
+          ],
+          [
+            1,
+            "Menyala"
+          ],
+          [
+            2,
+            "Bernapas"
+          ]
+        ],
+        "speed": [
+          1,
+          3
+        ],
+        "stage_colors": true
+      },
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 250,
+      "macro_max_delay": 65535,
+      "macro_max_events": 70,
+      "macro_max_held": 0,
+      "macro_min_events": 2,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": true,
+      "macro_slot_is_button": false,
+      "macro_slots": 12,
+      "macro_whole_pool": false,
+      "macros": true,
+      "max_stages": 8,
+      "models": [
+        "ATK A9 Air +",
+        "ATK A9 MAG",
+        "ATK A9 Mini +",
+        "ATK A9 Mini SPRIGATITO Edition",
+        "ATK A9 NB ULTRA +",
+        "ATK A9 Ultimate +",
+        "ATK A9 Ultimate Silent",
+        "ATK A9 Wireless Charging",
+        "ATK ARC 01 ULTIMATE+",
+        "ATK F1 Ultimate 2.0 +",
+        "ATK F1 V3 EXTREME +",
+        "ATK F1 V3 LEVIATAN +",
+        "ATK F1 V3 PIKACHU Edition",
+        "ATK F1 V3 ULTIMATE +",
+        "ATK Ghost EXTREME +",
+        "ATK Ghost Ultimate +",
+        "ATK PHANTOM EXTREME",
+        "ATK PHANTOM ULTIMATE",
+        "ATK U2 Mini 2.0 +",
+        "ATK U2 Ultimate 2.0 +",
+        "ATK X1 Air +",
+        "ATK X1 EXTREME 2.0 +",
+        "ATK X1 MAG",
+        "ATK X1 Ultimate 2.0 +",
+        "ATK X1 Ultimate 2.0 Silent",
+        "ATK Y9 Ultimate +",
+        "ATK Z1 Ultimate 2.0 +",
+        "ATK ZERO EX +"
+      ],
+      "name": "ATK (PAW3955 Master)",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 4,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000,
+        8000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "angle_tune": 0,
+        "bhop": 0,
+        "dongle_led": 0,
+        "dynamic_sens": 0,
+        "far_distance": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sensor_center": 0,
+        "sensor_mode": 0,
+        "sleep": 3
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            192,
             15,
             0,
             0
@@ -47094,6 +48025,913 @@
         "smartshift": 255,
         "wheel_force": 10,
         "wheel_mode": 2
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            192,
+            3,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll kiri"
+        },
+        {
+          "code": [
+            192,
+            3,
+            2,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll kanan"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            192,
+            4,
+            20,
+            0
+          ],
+          "group": "Fire key",
+          "label": "Fire key (ditahan, 20 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            50,
+            0
+          ],
+          "group": "Fire key",
+          "label": "Fire key (ditahan, 50 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            100,
+            0
+          ],
+          "group": "Fire key",
+          "label": "Fire key (ditahan, 100 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            50,
+            2
+          ],
+          "group": "Fire key",
+          "label": "Fire key (2×, 50 ms)"
+        },
+        {
+          "code": [
+            192,
+            4,
+            50,
+            3
+          ],
+          "group": "Fire key",
+          "label": "Fire key (3×, 50 ms)"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            192,
+            9,
+            255,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Ganti profil"
+        },
+        {
+          "code": [
+            192,
+            9,
+            161,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 1"
+        },
+        {
+          "code": [
+            192,
+            9,
+            162,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 2"
+        },
+        {
+          "code": [
+            192,
+            9,
+            163,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 3"
+        },
+        {
+          "code": [
+            192,
+            9,
+            164,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil 4"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 3,
+      "debounce_max": 20,
+      "debounce_opts": [
+        0,
+        1,
+        2,
+        4,
+        8,
+        15,
+        20
+      ],
+      "dpi_max": 50000,
+      "dpi_min": 1,
+      "dpi_ranges": [
+        {
+          "max": 39999,
+          "min": 1,
+          "step": 1
+        },
+        {
+          "max": 50000,
+          "min": 40000,
+          "step": 2
+        }
+      ],
+      "dpi_readonly": false,
+      "dpi_step": 1,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "0,7 mm"
+            ],
+            [
+              2,
+              "0,8 mm"
+            ],
+            [
+              3,
+              "0,9 mm"
+            ],
+            [
+              4,
+              "1,0 mm"
+            ],
+            [
+              5,
+              "1,1 mm"
+            ],
+            [
+              6,
+              "1,2 mm"
+            ],
+            [
+              7,
+              "1,3 mm"
+            ],
+            [
+              8,
+              "1,4 mm"
+            ],
+            [
+              9,
+              "1,5 mm"
+            ],
+            [
+              10,
+              "1,6 mm"
+            ],
+            [
+              11,
+              "1,7 mm"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sensor_mode",
+          "label": "Mode sensor",
+          "options": [
+            [
+              0,
+              "Dasar"
+            ],
+            [
+              1,
+              "Kompetitif"
+            ],
+            [
+              2,
+              "MAX"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              3,
+              "30 dtk"
+            ],
+            [
+              6,
+              "1 mnt"
+            ],
+            [
+              12,
+              "2 mnt"
+            ],
+            [
+              18,
+              "3 mnt"
+            ],
+            [
+              30,
+              "5 mnt"
+            ],
+            [
+              120,
+              "20 mnt"
+            ],
+            [
+              150,
+              "25 mnt"
+            ],
+            [
+              180,
+              "30 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "far_distance",
+          "label": "Mode jarak jauh",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "dongle_led",
+          "label": "Lampu receiver",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Polling rate"
+            ],
+            [
+              2,
+              "Level baterai"
+            ],
+            [
+              3,
+              "Baterai lemah"
+            ]
+          ]
+        },
+        {
+          "key": "angle_tune",
+          "kind": {
+            "max": 30,
+            "min": -30,
+            "step": 1,
+            "type": "slider",
+            "unit": "°"
+          },
+          "label": "Sudut sensor",
+          "options": []
+        },
+        {
+          "key": "sensor_center",
+          "kind": {
+            "max": 100,
+            "min": -100,
+            "step": 1,
+            "type": "slider",
+            "unit": ""
+          },
+          "label": "Titik tengah sensor",
+          "options": []
+        },
+        {
+          "key": "dynamic_sens",
+          "label": "Sensitivitas dinamis",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Klasik"
+            ],
+            [
+              2,
+              "Natural"
+            ],
+            [
+              3,
+              "Lompat"
+            ]
+          ]
+        },
+        {
+          "key": "bhop",
+          "label": "Anti salah scroll",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              100,
+              "100 ms"
+            ],
+            [
+              150,
+              "150 ms"
+            ],
+            [
+              200,
+              "200 ms"
+            ],
+            [
+              250,
+              "250 ms"
+            ],
+            [
+              300,
+              "300 ms"
+            ],
+            [
+              350,
+              "350 ms"
+            ],
+            [
+              400,
+              "400 ms"
+            ],
+            [
+              450,
+              "450 ms"
+            ],
+            [
+              500,
+              "500 ms"
+            ],
+            [
+              550,
+              "550 ms"
+            ],
+            [
+              600,
+              "600 ms"
+            ],
+            [
+              650,
+              "650 ms"
+            ],
+            [
+              700,
+              "700 ms"
+            ],
+            [
+              750,
+              "750 ms"
+            ],
+            [
+              800,
+              "800 ms"
+            ],
+            [
+              850,
+              "850 ms"
+            ],
+            [
+              900,
+              "900 ms"
+            ],
+            [
+              950,
+              "950 ms"
+            ],
+            [
+              1000,
+              "1000 ms"
+            ]
+          ]
+        }
+      ],
+      "id": "atk-3955",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 250,
+      "macro_max_delay": 65535,
+      "macro_max_events": 70,
+      "macro_max_held": 0,
+      "macro_min_events": 2,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": true,
+      "macro_slot_is_button": false,
+      "macro_slots": 12,
+      "macro_whole_pool": false,
+      "macros": true,
+      "max_stages": 8,
+      "models": [
+        "ATK A9 Air +",
+        "ATK A9 MAG",
+        "ATK A9 Mini +",
+        "ATK A9 Mini SPRIGATITO Edition",
+        "ATK A9 NB ULTRA +",
+        "ATK A9 Ultimate +",
+        "ATK A9 Ultimate Silent",
+        "ATK A9 Wireless Charging",
+        "ATK ARC 01 ULTIMATE+",
+        "ATK F1 Ultimate 2.0 +",
+        "ATK F1 V3 EXTREME +",
+        "ATK F1 V3 LEVIATAN +",
+        "ATK F1 V3 PIKACHU Edition",
+        "ATK F1 V3 ULTIMATE +",
+        "ATK Ghost EXTREME +",
+        "ATK Ghost Ultimate +",
+        "ATK PHANTOM EXTREME",
+        "ATK PHANTOM ULTIMATE",
+        "ATK U2 Mini 2.0 +",
+        "ATK U2 Ultimate 2.0 +",
+        "ATK X1 Air +",
+        "ATK X1 EXTREME 2.0 +",
+        "ATK X1 MAG",
+        "ATK X1 Ultimate 2.0 +",
+        "ATK X1 Ultimate 2.0 Silent",
+        "ATK Y9 Ultimate +",
+        "ATK Z1 Ultimate 2.0 +",
+        "ATK ZERO EX +"
+      ],
+      "name": "ATK (PAW3955 Master)",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 4,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000,
+        8000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "ATK A9 Air +",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        16000,
+        20000
+      ],
+      "dpi_count": 8,
+      "extras": {
+        "angle_snap": 0,
+        "angle_tune": 0,
+        "bhop": 0,
+        "dongle_led": 0,
+        "dynamic_sens": 0,
+        "far_distance": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sensor_center": 0,
+        "sensor_mode": 0,
+        "sleep": 3
       },
       "rate_idx": 4,
       "scroll_reversed": false

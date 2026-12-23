@@ -346,7 +346,7 @@ pub fn parse_battery(r: &[u8]) -> Option<Battery> {
     if !data_reply(r, C_BATTERY, 4) || r.len() <= 10 {
         return None;
     }
-    Some(Battery { percent: (r[10] <= 100).then_some(r[10]), charging: r[6] == 1 })
+    Some(Battery { percent: (r[10] <= 100).then_some(r[10]), charging: r[6] == 1, ..Battery::now() })
 }
 
 // ---------- settings <-> block 0 ----------
@@ -1084,8 +1084,8 @@ pub mod tests {
         assert_eq!(hex(&t[1]), "01 64 f4 00 00");
         assert!(parse_table(&report("90 11 03 00 ec fa 0d")).is_none());
         let b = |s| parse_battery(&report(s));
-        assert_eq!(b("90 0a 04 00 00 32 00 00 e4 0a 36 00"), Some(Battery { percent: Some(54), charging: false }));
-        assert_eq!(b("90 0a 04 00 01 5a 01 00 fb 0b 5a 00"), Some(Battery { percent: Some(90), charging: true }));
+        assert_eq!(b("90 0a 04 00 00 32 00 00 e4 0a 36 00"), Some(Battery { percent: Some(54), charging: false, ..Battery::now() }));
+        assert_eq!(b("90 0a 04 00 01 5a 01 00 fb 0b 5a 00"), Some(Battery { percent: Some(90), charging: true, ..Battery::now() }));
         assert_eq!(b("90 0a 04 00 00 32 00 00 e4 0a 9c 00").unwrap().percent, None, "above 100 is not a percent");
         assert_eq!(b("90 0a 03 00 ec fa 0d"), None, "a sleeping mouse answers with an error");
     }
@@ -1229,7 +1229,7 @@ pub mod tests {
         d.read_all(&cx);
         let st = cx.state();
         assert!(st.responding && st.profile == Some(1));
-        assert_eq!(st.battery, Some(Battery { percent: Some(54), charging: false }));
+        assert_eq!(st.battery, Some(Battery { percent: Some(54), charging: false, ..Battery::now() }));
         assert_eq!(st.firmware.as_ref().map(|f| (f.mouse.as_str(), f.receiver.as_str())), Some(("4.32", "4.19")));
         assert!(sim(&d).writes().is_empty(), "reading sends no writes");
         assert_eq!(hex(&sim(&d).sent[0][..4]), "90 00 00 00", "syncs first with the bare info request");

@@ -228,7 +228,7 @@ impl Proto for Sc590 {
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let st = self.rd(l, 0x81, 3).ok()?;
         let p = st[1] & 0x7F;
-        (p <= 100).then(|| Battery { percent: Some(p).filter(|&p| p > 0), charging: false })
+        (p <= 100).then(|| Battery { percent: Some(p).filter(|&p| p > 0), charging: false, ..Battery::now() })
     }
 }
 

@@ -484,7 +484,7 @@ impl Proto for Ry {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let (_, percent, charging) = ry_info(l)?;
-        Some(Battery { percent: Some(percent).filter(|&p| p > 0), charging })
+        Some(Battery { percent: Some(percent).filter(|&p| p > 0), charging, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {
@@ -801,7 +801,7 @@ impl Proto for V3 {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let (_, connected, charging, percent) = v3_info(l)?;
-        connected.then(|| Battery { percent: Some(percent).filter(|&p| p > 0), charging })
+        connected.then(|| Battery { percent: Some(percent).filter(|&p| p > 0), charging, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

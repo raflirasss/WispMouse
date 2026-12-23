@@ -223,7 +223,7 @@ pub fn parse_battery(r: &[u8]) -> Option<Battery> {
     if b.len() < 6 || b[0] != GET_BATTERY {
         return None;
     }
-    Some(Battery { percent: (1..=100).contains(&b[4]).then_some(b[4]), charging: b[5] == 1 })
+    Some(Battery { percent: (1..=100).contains(&b[4]).then_some(b[4]), charging: b[5] == 1, ..Battery::now() })
 }
 
 /// `decodeConnection`: [3] 1 = wireless, 2 = wired. Some(true) = wireless.
@@ -478,11 +478,9 @@ impl HyperX {
         if !self.opened() || !self.wireless {
             return None;
         }
-        let mut b = parse_battery(&self.xfer(&[GET_BATTERY]).ok()?)?;
-        if b.percent.is_none() {
-            b.percent = cx.state().battery.and_then(|p| p.percent);
-        }
-        Some(b)
+        let b = parse_battery(&self.xfer(&[GET_BATTERY]).ok()?)?;
+        // no level in this answer: the last known one stays
+        Some(b.keep(cx.state().battery.as_ref()))
     }
 
     /// Reads until the mouse holds `want` (fire-and-forget writes may land late), at most CONFIRM_TRIES times.
@@ -880,9 +878,9 @@ pub mod tests {
         assert_eq!(parse_info(&reply(GET_HARDWARE_INFO, &at)), Some((0x03F0, 0x048E, "4.1.0.9".into(), "HyperX Pulsefire Haste".into())));
         assert!(parse_info(&reply(0xFF, &[])).is_none());
         // decodeBattery: 85 % charging, 100 % full, 42 % discharging, 0 = no reading
-        assert_eq!(parse_battery(&reply(GET_BATTERY, &[(4, 85), (5, 1)])), Some(Battery { percent: Some(85), charging: true }));
-        assert_eq!(parse_battery(&reply(GET_BATTERY, &[(4, 42), (5, 0)])), Some(Battery { percent: Some(42), charging: false }));
-        assert_eq!(parse_battery(&reply(GET_BATTERY, &[(4, 0), (5, 0)])), Some(Battery { percent: None, charging: false }));
+        assert_eq!(parse_battery(&reply(GET_BATTERY, &[(4, 85), (5, 1)])), Some(Battery { percent: Some(85), charging: true, ..Battery::now() }));
+        assert_eq!(parse_battery(&reply(GET_BATTERY, &[(4, 42), (5, 0)])), Some(Battery { percent: Some(42), charging: false, ..Battery::now() }));
+        assert_eq!(parse_battery(&reply(GET_BATTERY, &[(4, 0), (5, 0)])), Some(Battery { percent: None, charging: false, ..Battery::now() }));
         // decodeConnection
         assert_eq!(parse_connection(&reply(GET_CONNECTION, &[(3, 1)])), Some(true));
         assert_eq!(parse_connection(&reply(GET_CONNECTION, &[(3, 2)])), Some(false));
@@ -1001,7 +999,7 @@ pub mod tests {
         let mut s = Sim::new();
         s.wireless = true;
         let (mut d, cx) = sim_mouse(s);
-        assert_eq!(d.read_battery(&cx), Some(Battery { percent: Some(85), charging: false }));
+        assert_eq!(d.read_battery(&cx), Some(Battery { percent: Some(85), charging: false, ..Battery::now() }));
         assert_eq!(cx.state().mode.as_deref(), Some(MODE_DONGLE));
     }
 

@@ -1,11 +1,29 @@
 ; Wispmouse look for the installer and uninstaller (included by Tauri before the pages are defined).
-; Dark header band and welcome/finish pages in the app's colours; buttons and lists stay native Windows controls.
-!define MUI_BGCOLOR "1F2024"
-!define MUI_TEXTCOLOR "ECECE6"
+; Same colours as the website: pale blue air with dark ink. Always light, because the buttons, lists and
+; licence box are native Windows controls that stay light with black text, also in Windows dark mode.
+!define MUI_BGCOLOR "E3EAF1"
+!define MUI_TEXTCOLOR "1B2733"
 !define MUI_HEADER_TRANSPARENT_TEXT
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_FINISHPAGE_LINK "github.com/raflirasss/WispMouse"
-!define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/raflirasss/WispMouse"
-!define MUI_FINISHPAGE_LINK_COLOR "BEF264"
-; Themed Windows checkboxes ignore the text colour (black on the dark finish page), so MUI draws them classic.
-!define MUI_FORCECLASSICCONTROLS
+!define MUI_FINISHPAGE_LINK "wispmouse.rafliras.site"
+!define MUI_FINISHPAGE_LINK_LOCATION "https://wispmouse.rafliras.site"
+!define MUI_FINISHPAGE_LINK_COLOR "1F4E7D"
+
+; The copyright line at the bottom is faint grey by default: make it readable.
+; MUI draws it with two labels on top of each other, so both get the same colour.
+!define MUI_CUSTOMFUNCTION_GUIINIT WispmouseGuiInit
+!define MUI_CUSTOMFUNCTION_UNGUIINIT un.WispmouseGuiInit
+!macro WISPMOUSE_GUIINIT un
+  Function ${un}WispmouseGuiInit
+    Push $0
+    GetDlgItem $0 $HWNDPARENT 1028
+    EnableWindow $0 1
+    SetCtlColors $0 "3F5067" "F0F0F0"
+    GetDlgItem $0 $HWNDPARENT 1256
+    EnableWindow $0 1
+    SetCtlColors $0 "3F5067" "F0F0F0"
+    Pop $0
+  FunctionEnd
+!macroend
+!insertmacro WISPMOUSE_GUIINIT ""
+!insertmacro WISPMOUSE_GUIINIT "un."

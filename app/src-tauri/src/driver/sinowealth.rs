@@ -340,11 +340,11 @@ impl Proto for Bank {
             }
         }
         if r[2] & 1 == 1 {
-            Some(Battery { percent: (r[3] <= 100).then_some(r[3]).filter(|&p| p > 0), charging: false })
+            Some(Battery { percent: (r[3] <= 100).then_some(r[3]).filter(|&p| p > 0), charging: false, ..Battery::now() })
         } else {
             match r[3] {
-                1 => Some(Battery { percent: None, charging: true }),
-                2 => Some(Battery { percent: Some(100), charging: false }),
+                1 => Some(Battery { percent: None, charging: true, ..Battery::now() }),
+                2 => Some(Battery { percent: Some(100), charging: false, ..Battery::now() }),
                 _ => None,
             }
         }
@@ -550,7 +550,7 @@ impl Proto for Sw520 {
             return None;
         }
         let p = x520(l, 0x09, 0x01, 1, &[], 30).ok()?[0];
-        (p <= 100).then_some(Battery { percent: Some(p).filter(|&p| p > 0), charging: false })
+        (p <= 100).then_some(Battery { percent: Some(p).filter(|&p| p > 0), charging: false, ..Battery::now() })
     }
 }
 

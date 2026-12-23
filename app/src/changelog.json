@@ -1,5 +1,72 @@
 [
   {
+    "version": "1.0.9",
+    "date": "2026-12-24",
+    "added": [
+      {
+        "id": "Tampilan baru Wispmouse, mengikuti website resminya: warna biru pucat saat terang dan abu gelap dengan aksen biru saat gelap, garis tipis, dan gambar mouse dengan jejaknya",
+        "en": "A new Wispmouse look that follows the official website: pale blue in light mode, charcoal with a blue accent in dark mode, thin lines and the mouse drawing with its trail"
+      },
+      {
+        "id": "Tombol Donasi di kiri atas, di samping tulisan Wispmouse. Tombol ini membuka halaman donasi di browser, dan langkah terakhir tur singkat menjelaskan donasinya dipakai untuk apa",
+        "en": "A Donate button at the top left, next to the word Wispmouse. It opens the donation page in your browser, and the last step of the quick tour explains what donations are for"
+      },
+      {
+        "id": "Dukungan untuk ATK A9 Air + dan 39 model ATK lain dengan sensor PAW3955 Master: DPI 1 sampai 50.000, dibaca per stage seperti di ATK HUB, jumlah stage bisa diubah, polling, debounce, lift-off distance, tombol, macro, dan 4 profil (ditulis dari kode resmi ATK HUB, belum diverifikasi di mouse asli)",
+        "en": "Support for the ATK A9 Air + and 39 other ATK models with the PAW3955 Master sensor: DPI from 1 to 50,000, read per stage as ATK HUB does, an adjustable number of stages, polling, debounce, lift-off distance, buttons, macros and 4 profiles (written from ATK HUB's official code, not verified on a real mouse yet)"
+      },
+      {
+        "id": "Pengaturan baru untuk model itu, sesuai yang didukung mouse dan receiver-nya: Mode jarak jauh, Lampu receiver, Sudut sensor, Titik tengah sensor, Sensitivitas dinamis, Anti salah scroll, dan Mode sensor MAX, semuanya dengan penjelasan (belum diverifikasi di mouse asli)",
+        "en": "New settings for those models, depending on what the mouse and receiver support: Long range mode, Receiver light, Sensor angle, Sensor centre, Dynamic sensitivity, Accidental scroll guard and Sensor mode MAX, all with an explanation (not verified on a real mouse yet)"
+      },
+      {
+        "id": "Kalau mouse tidak mengirim angka baterai yang baru, Wispmouse sekarang memberi tanda \"angka terakhir\" di bawah persennya, dan perkiraan sisa waktu tidak ditampilkan sampai ada angka baru",
+        "en": "When the mouse doesn't send a new battery level, Wispmouse now marks the percentage as \"last known level\" and shows no time estimate until a new level comes in"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Semua orang pindah sekali ke tampilan baru, dan mode terang atau gelap sekarang mengikuti Windows. Semua tema lama masih ada di Pengaturan > Tampilan, dan pilihanmu setelah ini tidak diganti lagi",
+        "en": "Everyone moves to the new look once, and light or dark mode now follows Windows. All the old themes are still in Settings > Look, and whatever you pick after this stays"
+      },
+      {
+        "id": "Ikon Wispmouse sekarang biru, sama seperti di website",
+        "en": "The Wispmouse icon is now blue, the same as on the website"
+      },
+      {
+        "id": "Installer dan uninstaller sekarang memakai tampilan baru Wispmouse, dan pesan WebView2 yang tadinya kosong dalam bahasa Indonesia sudah terisi",
+        "en": "The installer and uninstaller have the new Wispmouse look, and the WebView2 messages that were blank in Indonesian are filled in"
+      },
+      {
+        "id": "Slider DPI di mouse yang mulai dari 1 DPI sekarang mulai dari 10, supaya DPI yang umum lebih mudah dipilih. Angka di bawah 10 tetap bisa diketik",
+        "en": "On mice that start at 1 DPI the slider now starts at 10, so common DPI values are easier to pick. Values below 10 can still be typed"
+      },
+      {
+        "id": "Laporan mouse sekarang berisi kapan level baterai terakhir dibaca. Untuk Rexus dan mouse lain dengan protokol Compx, data baterai mentah dari mouse juga ikut, supaya baterai yang tiba-tiba turun lebih mudah dicari penyebabnya",
+        "en": "The mouse report now says when the battery level was last read. For Rexus and other mice with the Compx protocol it also holds the raw battery data from the mouse, so a sudden battery drop is easier to explain"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Desis sangat pelan yang bisa terdengar di sebagian headset saat Suara aplikasi nyala sudah dihilangkan. Bunyi klik dan popup tetap ada",
+        "en": "The very soft hiss that some headsets made audible while App sounds was on is gone. Click and popup sounds are still there"
+      },
+      {
+        "id": "Di Pengaturan, tombol mode Terang memakai warna yang salah, dan slider Opacity popup terisi hanya sampai tengah",
+        "en": "In Settings, the Light mode button had the wrong colours, and the popup Opacity slider was only filled to the middle"
+      },
+      {
+        "id": "ATK A9 Air + tidak lagi tampil sebagai \"model belum dikenal\"",
+        "en": "The ATK A9 Air + no longer shows up as an \"unknown model\""
+      },
+      {
+        "id": "Semua mouse: setelah dicas lewat kabel lalu kembali ke dongle (atau sebaliknya), mouse terbaca lagi lebih cepat, tanpa harus menutup dan membuka Wispmouse",
+        "en": "All mice: after charging on the cable and going back to the dongle (or the other way round), the mouse is read again faster, with no need to restart Wispmouse"
+      }
+    ]
+  },
+  {
     "version": "1.0.8",
     "date": "2026-12-23",
     "added": [

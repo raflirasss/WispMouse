@@ -729,7 +729,7 @@ impl Driver for GearHub {
             return None;
         }
         let s = self.status().ok()?;
-        (s[4] == 0 && (1..=100).contains(&s[2])).then(|| Battery { percent: Some(s[2]), charging: false })
+        (s[4] == 0 && (1..=100).contains(&s[2])).then(|| Battery { percent: Some(s[2]), charging: false, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

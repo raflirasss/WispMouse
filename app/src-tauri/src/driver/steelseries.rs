@@ -1028,13 +1028,13 @@ pub fn parse_battery(proto: Proto, dongle: bool, r: &[u8]) -> Option<Battery> {
     }
     match proto {
         Proto::Gen2 if r.len() >= 4 && r[1] == BATTERY && r[2] != 0xFF && r[3] != 0xFF => {
-            Some(Battery { percent: Some(r[3].min(100)), charging: r[2] != 0 })
+            Some(Battery { percent: Some(r[3].min(100)), charging: r[2] != 0, ..Battery::now() })
         }
         Proto::Battery if r[1] == BATTERY | mask(dongle) => {
             // GG's levels are 2..21; 0 / 1 are no level (not a real 0 %)
             let level = (r[2] & 0x7F) as i16;
             let percent = (level >= 2).then(|| ((level - 1) * 5).clamp(0, 100) as u8);
-            Some(Battery { percent, charging: r[2] & 0x80 != 0 })
+            Some(Battery { percent, charging: r[2] & 0x80 != 0, ..Battery::now() })
         }
         _ => None,
     }
@@ -1628,11 +1628,8 @@ impl SteelSeries {
         let mut b = parse_battery(self.model.proto, self.dongle, &r)?;
         let st = cx.state();
         b.charging |= st.cable;
-        if b.percent.is_none() {
-            // the mouse answered without a level: keep the last known one
-            b.percent = st.battery.and_then(|p| p.percent);
-        }
-        Some(b)
+        // no level in this answer: the last known one stays
+        Some(b.keep(st.battery.as_ref()))
     }
 }
 
@@ -2187,16 +2184,16 @@ mod tests {
 
     #[test]
     fn battery() {
-        assert_eq!(parse_battery(Proto::Gen2, true, &[0, 0x92, 1, 77]), Some(Battery { percent: Some(77), charging: true }));
+        assert_eq!(parse_battery(Proto::Gen2, true, &[0, 0x92, 1, 77]), Some(Battery { percent: Some(77), charging: true, ..Battery::now() }));
         assert_eq!(parse_battery(Proto::Gen2, true, &[0, 0x92, 0xFF, 0xFF]), None);
         // older wireless: status 0x95 = charging, level 21 -> 100 %; 0x0B -> 50 %; 0x40 = mouse not reached
-        assert_eq!(parse_battery(Proto::Battery, true, &[0, 0xD2, 0x95]), Some(Battery { percent: Some(100), charging: true }));
-        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x0B]), Some(Battery { percent: Some(50), charging: false }));
+        assert_eq!(parse_battery(Proto::Battery, true, &[0, 0xD2, 0x95]), Some(Battery { percent: Some(100), charging: true, ..Battery::now() }));
+        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x0B]), Some(Battery { percent: Some(50), charging: false, ..Battery::now() }));
         assert_eq!(parse_battery(Proto::Battery, true, &[0, 0x40, 0x0B]), None);
         // audit B (steelseries 452): level 0 / 1 is no level, not 0 %; level 2 is the lowest real one (5 %)
-        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x00]), Some(Battery { percent: None, charging: false }));
-        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x81]), Some(Battery { percent: None, charging: true }));
-        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x02]), Some(Battery { percent: Some(5), charging: false }));
+        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x00]), Some(Battery { percent: None, charging: false, ..Battery::now() }));
+        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x81]), Some(Battery { percent: None, charging: true, ..Battery::now() }));
+        assert_eq!(parse_battery(Proto::Battery, false, &[0, 0x92, 0x02]), Some(Battery { percent: Some(5), charging: false, ..Battery::now() }));
     }
 
     /// What the battery tick reads by itself is an Event::Reread (no popup, no history), only when something changed.

@@ -10,7 +10,7 @@ const LINES: [keys: string, text: string][] = [
   ["angle_snap linear_correction", "Meluruskan gerakan: garis yang agak miring dibuat lurus.\nSaran: Mati untuk game, supaya kursor mengikuti tanganmu apa adanya."],
   ["angle angle_tune angle_fix", "Memutar arah gerak kursor beberapa derajat. Berguna kalau kamu memegang mouse agak miring."],
   ["ripple", "Meredam getaran kecil kursor yang muncul di DPI tinggi.\nSaran: Mati di DPI rendah atau sedang, karena bisa menambah sedikit jeda."],
-  ["sensor_mode", "Seberapa kencang sensor bekerja. LP atau Dasar lebih hemat baterai; HP atau Kompetitif lebih akurat di gerakan cepat, tapi lebih boros."],
+  ["sensor_mode", "Seberapa kencang sensor bekerja. LP atau Dasar lebih hemat baterai; HP atau Kompetitif lebih akurat di gerakan cepat, tapi lebih boros. MAX paling akurat dan paling boros."],
   ["performance", "Sensor bekerja penuh supaya gerakan terbaca lebih akurat, tapi baterai lebih cepat habis."],
   ["perf_mode", "Sensor bekerja penuh supaya gerakan terbaca lebih akurat, tapi baterai lebih cepat habis."],
   ["performance_time", "Berapa lama mode performa tinggi bertahan sebelum mouse kembali hemat daya. Makin lama, makin boros baterai."],
@@ -54,6 +54,11 @@ const LINES: [keys: string, text: string][] = [
   ["dimming", "Lampu mouse meredup sendiri supaya baterai lebih awet."],
   ["oled", "Seberapa terang layar kecil di mouse."],
   ["led1 led2 led3 rx_led1 rx_led2 rx_led3", "Pilih apa yang ditunjukkan lampu ini di receiver USB."],
+  ["dongle_led", "Pilih apa yang ditunjukkan lampu di receiver USB.\nLevel baterai: hijau saat penuh, kuning, lalu merah saat hampir habis.\nBaterai lemah: lampu mati, dan hanya berkedip merah saat baterai mouse lemah."],
+  ["far_distance", "Sinyal nirkabel lebih kuat saat mouse dipakai jauh dari receiver-nya.\nSaran: Mati kalau receiver-nya dekat, karena baterai lebih cepat habis."],
+  ["sensor_center", "Menggeser titik pusat sensor secara virtual, supaya arah kursor lebih pas dengan caramu memegang dan mengayun mouse.\nSaran: 0 kalau gerakannya sudah terasa pas."],
+  ["dynamic_sens", "Sensitivitas berubah mengikuti kecepatan gerakan mouse. Klasik, Natural, dan Lompat adalah bentuk kurvanya.\nSaran: Mati untuk game FPS, supaya bidikan selalu sama."],
+  ["bhop", "Mencegah scroll yang tidak sengaja saat main game: putaran pertama diabaikan, dan scroll baru jalan kalau roda diputar lagi dalam waktu ini."],
 ];
 
 export const EXPLAIN: Record<string, string> = Object.fromEntries(LINES.flatMap(([keys, text]) => keys.split(" ").map((k) => [k, text])));

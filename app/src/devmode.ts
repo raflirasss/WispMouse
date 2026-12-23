@@ -63,11 +63,13 @@ interface Sim {
   unread: boolean;
   slow: boolean;
   error: boolean;
+  /** the battery level is the last known one */
+  stale: boolean;
 }
-const FRESH: Sim = { conn: "24", plug: "none", pct: 62, unknown: false, readonly: false, reject: false, unread: false, slow: false, error: false };
+const FRESH: Sim = { conn: "24", plug: "none", pct: 62, unknown: false, readonly: false, reject: false, unread: false, slow: false, error: false, stale: false };
 const KEY = "wisp-dev-sim";
 // options in the address decide the start themselves (links from the other sessions, the test scripts)
-const URL_OPTS = ["state", "try", "charging", "nobat", "unknown", "keep", "cable", "reject", "slow"];
+const URL_OPTS = ["state", "try", "charging", "nobat", "unknown", "keep", "cable", "reject", "slow", "stale"];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const byName = (a: string, b: string) => a.localeCompare(b, "id", { numeric: true, sensitivity: "base" });
@@ -82,6 +84,7 @@ export function initDev(ctl: Ctl) {
     sim.plug = base.cable ? "cable" : base.battery?.charging ? "dock" : "none";
     sim.pct = base.battery_none ? -1 : (base.battery?.percent ?? 62);
     sim.reject = params.get("reject") === "1";
+    sim.stale = params.get("stale") === "1";
     sim.readonly = !!base.caps?.read_only;
   }
   const hasBattery = !!base.caps?.battery;
@@ -100,7 +103,7 @@ export function initDev(ctl: Ctl) {
     d.official_app = sim.conn === "official";
     d.cable = sim.plug === "cable";
     d.mode = d.cable ? "Kabel USB" : sim.conn === "bt" ? "Bluetooth" : "2.4 GHz";
-    d.battery = seen && hasBattery && sim.pct !== -1 ? { percent: sim.pct, charging: sim.plug !== "none" } : null;
+    d.battery = seen && hasBattery && sim.pct !== -1 ? { percent: sim.pct, charging: sim.plug !== "none", stale: sim.stale && sim.pct != null } : null;
     d.battery_none = sim.pct === -1 || base.battery_none;
     d.error = sim.error ? "Mouse tidak menjawab (contoh error dari dev mode)." : null;
     d.unknown_model = sim.unknown || base.unknown_model;
@@ -319,7 +322,7 @@ export function initDev(ctl: Ctl) {
       <h4>Baterai <output></output></h4>
       <input type="range" min="0" max="100" aria-label="Isi baterai">
       <div class="dv-row c4">${btn("pct:5", "Sekarat")}${btn("pct:20", "Lemah")}${btn("pct:50", "50%")}${btn("pct:100", "Penuh")}</div>
-      <div class="dv-row">${btn("run", "Percepat", "Baterai turun cepat, atau naik cepat kalau sedang dicas")}${btn("pct:null", "Tak terbaca")}${btn("pct:-1", "Tanpa baterai")}</div>
+      <div class="dv-row c2">${btn("run", "Percepat", "Baterai turun cepat, atau naik cepat kalau sedang dicas")}${btn("t:stale", "Data lama", "Mouse tidak mengirim angka baru, yang tampil angka terakhir")}${btn("pct:null", "Tak terbaca")}${btn("pct:-1", "Tanpa baterai")}</div>
       <h4>Ditekan di mouse</h4>
       <div class="dv-row">${btn("stage", "Tombol DPI")}${btn("dpi:-1", "DPI −")}${btn("dpi:1", "DPI +")}${btn("rate", "Polling")}${btn("profile", "Profil")}${btn("onboard", "Onboard", "Logitech memakai profil di dalam mouse")}${btn("onboard-save", "Onboard+", "Logitech yang stage DPI, tombol, macro dan profilnya bisa disimpan permanen")}${btn("swap", "Ganti stage", "Daftar stage di mouse diubah aplikasi lain")}</div>
       <h4>Kondisi</h4>
@@ -366,11 +369,11 @@ export function initDev(ctl: Ctl) {
     const seen = sim.conn !== "new";
     const live = d.connected && d.responding && !!s;
     const on: Record<string, boolean> = { [`conn:${sim.conn === "24" && sim.plug === "cable" ? "cable" : sim.conn}`]: true, [`plug:${sim.plug}`]: true, [`pct:${sim.pct}`]: hasBattery, [`upd:${upd}`]: true, run: !!run, onboard: params.get("try") === "onboard", "onboard-save": params.get("try") === "onboard-save" };
-    for (const k of ["unknown", "readonly", "reject", "unread", "slow", "error"] as const) on[`t:${k}`] = sim[k];
+    for (const k of ["unknown", "readonly", "reject", "unread", "slow", "error", "stale"] as const) on[`t:${k}`] = sim[k];
     const off: Record<string, boolean> = {
       stage: !live || s!.dpi_count < 2, "dpi:-1": !live, "dpi:1": !live, rate: !live || rates().length < 2, profile: !live || ctl.profiles() < 2 || !d.profile,
       onboard: !hasOnboard, "onboard-save": !hasOnboard, swap: !live, run: !hasBattery || !seen || sim.pct == null || sim.pct === -1, "plug:dock": !hasBattery,
-      "t:slow": !base.caps || base.caps.rates_hz.every((r) => r <= 1000), "t:readonly": !base.settings, "t:unread": !base.settings, "t:reject": !base.settings,
+      "t:slow": !base.caps || base.caps.rates_hz.every((r) => r <= 1000), "t:readonly": !base.settings, "t:unread": !base.settings, "t:reject": !base.settings, "t:stale": !hasBattery || !seen || sim.pct == null || sim.pct === -1,
     };
     panel.querySelectorAll<HTMLButtonElement>(".dv-ctl [data-act]").forEach((b) => {
       const a = b.dataset.act!;

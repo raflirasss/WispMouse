@@ -294,7 +294,7 @@ impl Driver for KeychronNape {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let r = self.send(&frame(GET_BATTERY, &[]), true).ok()?;
-        (r[2] <= 100).then(|| Battery { percent: Some(r[2]), charging: r[3] == 1 })
+        (r[2] <= 100).then(|| Battery { percent: Some(r[2]), charging: r[3] == 1, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

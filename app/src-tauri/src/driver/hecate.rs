@@ -391,7 +391,7 @@ impl Proto for Hecate {
             return None;
         }
         let charging = d[1] == 2 || (wired && d[1] == 1);
-        Some(Battery { percent: Some(d[0]).filter(|&p| p > 0), charging })
+        Some(Battery { percent: Some(d[0]).filter(|&p| p > 0), charging, ..Battery::now() })
     }
 }
 

@@ -430,7 +430,7 @@ impl Aj200p {
                 s.settings = Some(set);
                 s.limits = Some(limits);
                 if battery.is_some() {
-                    s.battery = Some(Battery { percent: battery, charging });
+                    s.battery = Some(Battery { percent: battery, charging, ..Battery::now() });
                 }
                 s.responding = true;
                 s.error = None;
@@ -532,7 +532,7 @@ impl Driver for Aj200p {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         self.info().ok()?;
-        self.battery.map(|p| Battery { percent: Some(p), charging: self.charging })
+        self.battery.map(|p| Battery { percent: Some(p), charging: self.charging, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

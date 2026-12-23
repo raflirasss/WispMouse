@@ -1425,6 +1425,11 @@ impl Driver for RazerOm {
         if last_err.is_some() { Connect::Failed } else { Connect::Absent }
     }
 
+    fn forget_waits(&mut self) {
+        self.failed.clear();
+        self.skipped.clear();
+    }
+
     fn is_open(&self) -> bool {
         self.spec.is_some()
     }
@@ -1671,6 +1676,15 @@ impl Driver for RazerOm {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        let mut d = RazerOm::new(&UNKNOWN);
+        (d.failed, d.skipped) = (vec![(0x00A5, None)], vec![(0x0FFF, Instant::now() + FAMILY_RETRY)]);
+        d.forget_waits();
+        assert!(d.failed.is_empty() && d.skipped.is_empty());
+    }
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 

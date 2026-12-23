@@ -1129,7 +1129,7 @@ impl Bitmouse {
         let r = self.xfer_with(&req_battery(t), QUICK).ok()?;
         let pct = *r.get(BASE)?;
         let charging = self.xfer_with(&req_charging(t), QUICK).ok().and_then(|r| r.get(BASE).copied()) == Some(1);
-        Some(Battery { percent: (1..=100).contains(&pct).then_some(pct), charging })
+        Some(Battery { percent: (1..=100).contains(&pct).then_some(pct), charging, ..Battery::now() })
     }
 
     fn limits(&self) -> Option<Limits> {
@@ -1373,6 +1373,10 @@ impl Driver for Bitmouse {
         Connect::Absent
     }
 
+    fn forget_waits(&mut self) {
+        IDENT.lock().unwrap().clear();
+    }
+
     fn is_open(&self) -> bool {
         self.dev.is_some()
     }
@@ -1602,6 +1606,14 @@ impl Driver for Bitmouse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        IDENT.lock().unwrap().push(("forget-waits-test".into(), None, Instant::now()));
+        Bitmouse::new(&B3311).forget_waits();
+        assert!(!IDENT.lock().unwrap().iter().any(|e| e.0 == "forget-waits-test"));
+    }
     use crate::device::State;
     use std::sync::Arc;
 

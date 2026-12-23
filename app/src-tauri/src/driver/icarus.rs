@@ -969,7 +969,7 @@ impl Driver for Icarus {
         }
         let buttons = self.read_table().ok().map(|t| keys::window(&t, self.store()));
         let set = settings(&cfg, &shown(&self.dpi, &self.known), self.wired);
-        let bat = cfg.battery.map(|p| Battery { percent: Some(p), charging: self.wired || cx.state().cable });
+        let bat = cfg.battery.map(|p| Battery { percent: Some(p), charging: self.wired || cx.state().cable, ..Battery::now() });
         let fw = self.firmware();
         cx.update(|s| {
             s.firmware = Some(fw);
@@ -990,8 +990,7 @@ impl Driver for Icarus {
     fn read_battery(&mut self, cx: &Ctx) -> Option<Battery> {
         let cfg = self.read_cfg().ok()?;
         let st = cx.state();
-        let percent = cfg.battery.or(st.battery.and_then(|b| b.percent));
-        Some(Battery { percent, charging: self.wired || st.cable })
+        Some(Battery { percent: cfg.battery, charging: self.wired || st.cable, ..Battery::now() }.keep(st.battery.as_ref()))
     }
 
     fn pump(&mut self, cx: &Ctx) {

@@ -181,7 +181,7 @@ mod tests {
         let mut l = sim([0xA1, 0, 0, 0, 0, 0x83, 1, 42, 0, 0, 0, 0]);
         let id = p.identify(&mut l, VID, 0x2022, "", true).unwrap();
         assert!(!id.cable && id.caps.battery && !id.caps.settings);
-        assert_eq!(p.battery(&mut l), Some(Battery { percent: Some(42), charging: true }));
+        assert_eq!(p.battery(&mut l), Some(Battery { percent: Some(42), charging: true, ..Battery::now() }));
         assert_eq!(l.sent[0].data()[..6], [0, 0, 2, 2, 0, 0x83]);
         assert!(p.firmware(&mut l).is_none());
         assert_eq!(l.sent.len(), 1);

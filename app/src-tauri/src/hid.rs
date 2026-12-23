@@ -236,6 +236,12 @@ pub fn present_ids() -> Vec<(u16, u16)> {
     ids
 }
 
+/// Path of every plugged-in HID interface, from one listing (under 1 ms here). Kept in memory only, to see what comes and
+/// goes: a mouse whose cable and receiver share an id still has two paths.
+pub fn present_paths() -> Vec<String> {
+    list_paths(&[])
+}
+
 /// Some HID interface with this VID/PID is plugged in. Only lists paths: nothing is opened or sent.
 pub fn present(vid: u16, pid: u16) -> bool {
     !list_paths(&[&format!("vid_{vid:04x}"), &format!("pid_{pid:04x}")]).is_empty()

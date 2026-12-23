@@ -425,7 +425,7 @@ impl Proto for Jm03 {
         if level > 10 || (level == 0 && p[6] == 0 && p[4] == 0) {
             return None;
         }
-        Some(Battery { percent: Some(level * 10).filter(|&p| p > 0), charging: p[5] & 0x80 != 0 || p[6] != 0 })
+        Some(Battery { percent: Some(level * 10).filter(|&p| p > 0), charging: p[5] & 0x80 != 0 || p[6] != 0, ..Battery::now() })
     }
 }
 

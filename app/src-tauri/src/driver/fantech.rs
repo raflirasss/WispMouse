@@ -1597,7 +1597,7 @@ impl Group {
 
     /// Battery reply (CS_GetBatteryLevel): [6] level, [7] 1 = charging.
     pub fn parse_battery(r: &[u8]) -> Battery {
-        Battery { percent: (r[6] <= 100).then_some(r[6]), charging: r[7] == 1 }
+        Battery { percent: (r[6] <= 100).then_some(r[6]), charging: r[7] == 1, ..Battery::now() }
     }
 }
 
@@ -1685,6 +1685,8 @@ pub struct Fantech {
     saved: Vec<(bool, Option<u8>)>,
     /// The one frame `roll_back` may send next to the whitelist: a button record exactly as the mouse had it.
     undo_frame: Option<[u8; LEN]>,
+    /// The last battery answer, for the report.
+    bat_raw: Option<super::BatteryRaw>,
     /// A mouse in memory instead of a device, so the whole write order can be tested.
     #[cfg(test)]
     sim: Option<tests::Sim>,
@@ -1733,6 +1735,7 @@ impl Fantech {
             keys: Vec::new(),
             saved: Vec::new(),
             undo_frame: None,
+            bat_raw: None,
             #[cfg(test)]
             sim: None,
         }
@@ -2156,6 +2159,7 @@ impl Fantech {
             return None;
         }
         let r = self.xfer_with(&req_battery(), t).ok()?;
+        self.bat_raw = super::battery_raw(&r);
         let mut b = Group::parse_battery(&r);
         b.charging |= cx.state().cable;
         Some(b)
@@ -2270,11 +2274,20 @@ impl Driver for Fantech {
         }
     }
 
+    fn forget_waits(&mut self) {
+        IDENT.lock().unwrap().clear();
+    }
+
     fn is_open(&self) -> bool {
         self.dev.is_some()
     }
 
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        (self.is_open() && self.group.caps.battery).then(|| super::battery_note(self.bat_raw.as_ref(), false, cx))
+    }
+
     fn release(&mut self) {
+        self.bat_raw = None;
         self.dev = None;
         self.fresh = None;
     }
@@ -2531,6 +2544,14 @@ impl Driver for Fantech {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        IDENT.lock().unwrap().push(("forget-waits-test".into(), None, Instant::now()));
+        Fantech::new(&FANTECH_3395).forget_waits();
+        assert!(!IDENT.lock().unwrap().iter().any(|e| e.0 == "forget-waits-test"));
+    }
     use crate::driver::compx_brands;
 
     fn hex(f: &[u8]) -> String {

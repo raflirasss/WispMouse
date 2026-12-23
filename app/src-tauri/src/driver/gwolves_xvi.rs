@@ -576,7 +576,7 @@ impl Proto for GWolves {
             let r = transact(l, self.lg(2, 0x8F, &[])).ok()?;
             (r[4] == 1, r[5])
         };
-        (pct <= 100).then_some(Battery { percent: Some(pct).filter(|&p| p > 0), charging })
+        (pct <= 100).then_some(Battery { percent: Some(pct).filter(|&p| p > 0), charging, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

@@ -777,7 +777,7 @@ impl Proto for Compx {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = self.session(l, |l| ask(l, frame(BATTERY, 0, 0, &[]))).ok()?;
-        Some(Battery { percent: (r[5] <= 100).then_some(r[5]), charging: r[6] == 1 })
+        Some(Battery { percent: (r[5] <= 100).then_some(r[5]), charging: r[6] == 1, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {
@@ -902,7 +902,7 @@ mod tests {
         let s = state.lock().unwrap().settings.clone().unwrap();
         assert_eq!((s.rate_idx, s.dpi_count, s.active_stage, &s.dpi[..4]), (4, 4, 2, &[400, 800, 1600, 3200][..]));
         assert_eq!((s.debounce_ms, s.extras["lod"], s.extras["sleep"]), (4, 1, 6));
-        assert_eq!(e.read_battery(&cx), Some(Battery { percent: Some(80), charging: true }));
+        assert_eq!(e.read_battery(&cx), Some(Battery { percent: Some(80), charging: true, ..Battery::now() }));
         let mut new = s.clone();
         new.dpi[1] = 900;
         new.rate_idx = 6;

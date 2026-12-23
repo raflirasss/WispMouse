@@ -2,6 +2,7 @@
 // and kind of shape (shapes.ts), not traced from a product photo. A model without data gets a neutral symmetrical shape.
 
 import { SHAPES, type Shape } from "./shapes";
+import { wisp } from "./wisp";
 
 type Pt = [number, number];
 export type Part = "left" | "right" | "middle" | "front" | "back" | "dpi" | "paddle" | "up" | "down";
@@ -149,6 +150,9 @@ export function mouseSvg(s: Shape, slots: Partial<Record<Part, number>>, tags: T
     spots.dpi = [cx, y + h / 2];
   }
 
+  // the trail leaves through the back of the mouse
+  const end = top + len, back = crossings(line, yy(0.98), true), bx = back.length ? (Math.min(...back) + Math.max(...back)) / 2 : W / 2;
+
   // numbers in two columns beside the mouse, each with a thin line to its button
   const col = (list: Tag[], x: number) => {
     const at = list.filter((t) => spots[t.part]).sort((a, b) => spots[a.part]![1] - spots[b.part]![1]);
@@ -167,6 +171,7 @@ export function mouseSvg(s: Shape, slots: Partial<Record<Part, number>>, tags: T
   const RIGHT: Part[] = ["middle", "right", "up", "down"];
   const nums = col(tags.filter((t) => !RIGHT.includes(t.part)), 14) + col(tags.filter((t) => RIGHT.includes(t.part)), W - 14);
 
-  return `<defs><clipPath id="ms-clip"><path d="${d}"/></clipPath><linearGradient id="ms-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ms-s1"/><stop offset="1" class="ms-s2"/></linearGradient><pattern id="ms-hex" width="9" height="15.6" patternUnits="userSpaceOnUse"><path d="M4.5 1L7.6 2.8V6.4L4.5 8.2L1.4 6.4V2.8ZM0 8.8L3.1 10.6V14.2L0 16M9 8.8L5.9 10.6V14.2L9 16"/></pattern></defs>
+  return `<defs><linearGradient id="ms-fade"><stop offset="0.04" stop-color="#000"/><stop offset="0.5" stop-color="#fff"/></linearGradient><mask id="ms-end" maskUnits="userSpaceOnUse" x="${bx - 280}" y="${end - 10}" width="300" height="90"><rect x="${bx - 280}" y="${end - 10}" width="300" height="90" fill="url(#ms-fade)"/></mask><clipPath id="ms-clip"><path d="${d}"/></clipPath><linearGradient id="ms-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ms-s1"/><stop offset="1" class="ms-s2"/></linearGradient><pattern id="ms-hex" width="9" height="15.6" patternUnits="userSpaceOnUse"><path d="M4.5 1L7.6 2.8V6.4L4.5 8.2L1.4 6.4V2.8ZM0 8.8L3.1 10.6V14.2L0 16M9 8.8L5.9 10.6V14.2L9 16"/></pattern></defs>
+<g class="ms-wisp" mask="url(#ms-end)">${wisp([[[bx, end - 3], [bx, end + 24], [bx - 14, end + 40], [bx - 58, end + 41]], [[bx - 58, end + 41], [bx - 96, end + 42], [bx - 150, end + 24], [bx - 270, end + 40]]], 0.8)}</g>
 <path class="body" d="${d}"/>${parts}<path class="ms-rim" d="${d}"/><text class="cap" x="${(cx + (left(yy(0.7)) + right(yy(0.7))) / 2) / 2 + 1}" y="${yy(0.73)}" data-no-tr>${cap}</text><g class="tags">${nums}</g>`;
 }

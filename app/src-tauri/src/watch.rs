@@ -411,6 +411,18 @@ pub fn fit_to_mouse(driver: &str, hz: Option<crate::driver::StoredHz>, own: bool
             }
         }
     }
+    // 40 models share this driver id and have different extras: what this mouse has not, did not read or does not take
+    // (sensor mode MAX) stays as it is here, and the rest of the setup is applied
+    if let (true, "atk-3955", Some(cur), Some(c)) = (same_mouse(driver, st), driver, &st.settings, &st.caps) {
+        s.extras.retain(|k, v| {
+            let Some(&has) = cur.extras.get(k) else { return false };
+            let Some(x) = c.extras.iter().find(|x| x.key == k) else { return false };
+            if !x.accepts(*v) {
+                *v = has;
+            }
+            true
+        });
+    }
     // buttons stored in the mouse's profile are never taken from a preset
     if let (Some(cur_b), true) = (st.buttons, st.caps.as_ref().is_some_and(|c| c.onboard.buttons_on_save)) {
         *b = cur_b;
@@ -699,7 +711,7 @@ mod tests {
         State {
             connected: true,
             responding: true,
-            battery: Some(Battery { percent: pct, charging }),
+            battery: Some(Battery { percent: pct, charging, ..Battery::now() }),
             settings: Some(Settings {
                 rate_idx: rate,
                 dpi_count: 6,
@@ -888,7 +900,7 @@ mod tests {
         assert_eq!(saver_step(&limited(vec![500, 1000]), true, false, &mut r), Some(3));
         // a pending restore waits while the connection does not take the rates
         let mut r = Some(4);
-        assert_eq!(saver_step(&State { battery: Some(Battery { percent: Some(80), charging: true }), ..limited(vec![1000]) }, true, false, &mut r), None);
+        assert_eq!(saver_step(&State { battery: Some(Battery { percent: Some(80), charging: true, ..Battery::now() }), ..limited(vec![1000]) }, true, false, &mut r), None);
         assert_eq!(r, Some(4));
     }
 
@@ -1106,6 +1118,41 @@ mod tests {
         fit_to_mouse("atk-unknown", None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
         assert_eq!((p.settings.dpi, p.settings.dpi_count), (have.dpi, have.dpi_count));
         assert!(crate::driver::compx_brands::ATK_BASIC.onboard.dpi_readonly && !crate::driver::NO_ONBOARD.dpi_readonly);
+    }
+
+    /// A setup from one PAW3955 Master on another: extras it has not (receiver light, angle on CID 2), did not read (long
+    /// range here) or does not take (sensor mode MAX) are left out, and the rest is applied. The window's own choices do
+    /// not come through here, so they are still refused by the driver.
+    #[test]
+    fn atk_3955_setup_from_another_model() {
+        use crate::driver::{check_settings, compx_brands::{a9_air_plus_caps, caps_3955_of}};
+        let mut cur = st(4, 2, Some(50), false);
+        cur.buttons = Some([[0x20, 9, 0, 0]; 8]);
+        let put = |cur: &State, extras: &[(&str, u16)]| {
+            let mut s = cur.settings.clone().unwrap();
+            s.extras = extras.iter().map(|&(k, v)| (k.to_string(), v)).collect();
+            s.dpi[0] = 1650;
+            let (stored, mut b) = (s.clone(), cur.buttons.unwrap());
+            fit_to_mouse("atk-3955", None, true, cur, &mut s, &mut b, &mut None).unwrap();
+            assert_eq!(s.dpi[0], 1650, "the rest is still applied");
+            let c = cur.caps.as_ref().unwrap();
+            check_settings(c, c.dpi_max, &s, cur.settings.as_ref().unwrap()).unwrap();
+            (s.extras, check_settings(c, c.dpi_max, &stored, cur.settings.as_ref().unwrap()))
+        };
+        let map = |e: &[(&str, u16)]| e.iter().map(|&(k, v)| (k.to_string(), v)).collect::<std::collections::BTreeMap<_, _>>();
+        let saved = [("sensor_mode", 2), ("motion_sync", 1), ("ripple", 1), ("angle_tune", 5), ("bhop", 200), ("far_distance", 1), ("dongle_led", 1)];
+        // CID 2 over the cable: no angle, bhop, light or MAX; its long range was not read
+        cur.caps = Some(caps_3955_of(2, 129, false).clone());
+        cur.settings.as_mut().unwrap().extras = map(&[("sensor_mode", 1), ("motion_sync", 0), ("ripple", 0)]);
+        let (extras, direct) = put(&cur, &saved);
+        assert_eq!(extras, map(&[("sensor_mode", 1), ("motion_sync", 1), ("ripple", 1)]));
+        assert!(direct.is_err(), "the same, chosen in the window");
+        // the A9 Air + has them all, but its angle was not read
+        cur.caps = Some(a9_air_plus_caps().clone());
+        cur.settings.as_mut().unwrap().extras =
+            map(&[("sensor_mode", 0), ("motion_sync", 0), ("ripple", 0), ("bhop", 0), ("far_distance", 0), ("dongle_led", 0)]);
+        let want: Vec<_> = saved.into_iter().filter(|(k, _)| *k != "angle_tune").collect();
+        assert_eq!(put(&cur, &saved).0, map(&want));
     }
 
     /// A Logitech preset from before 16/12 knows no scroll direction: the mouse keeps its own; a newer one sets it.

@@ -55,7 +55,7 @@ pub(super) fn battery(r: &[u8]) -> Option<Battery> {
     }
     // CORE and mxw both show a stored 0 as 1 %
     let percent = r[7].max(1);
-    (percent <= 100).then(|| Battery { percent: Some(percent), charging: r[6] == 1 })
+    (percent <= 100).then(|| Battery { percent: Some(percent), charging: r[6] == 1, ..Battery::now() })
 }
 
 /// "a.b.c.d" from a firmware answer.
@@ -157,7 +157,7 @@ mod tests {
         let (mut p, mut l) = (Core2::default(), sim());
         let id = p.identify(&mut l, VID, 0x201B, "", true).unwrap();
         assert!(id.cable && id.caps.battery && !id.caps.settings);
-        assert_eq!(p.battery(&mut l), Some(Battery { percent: Some(100), charging: false }));
+        assert_eq!(p.battery(&mut l), Some(Battery { percent: Some(100), charging: false, ..Battery::now() }));
         assert_eq!(p.firmware(&mut l).unwrap().mouse, "1.0.15.0");
         // the captured frames: `00 00 02 02 00 83` and `00 00 02 03 00 81`
         assert_eq!(l.sent[0].data()[..6], [0, 0, 2, 2, 0, 0x83]);

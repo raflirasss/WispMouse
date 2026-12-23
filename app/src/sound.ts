@@ -1,7 +1,7 @@
 // Window-only preferences (sound, theme, language, motion, auto save) and the click sounds.
 // Sounds are made on the fly with Web Audio (no audio files). The audio context is only created on the first sound
 // and then stays awake while click sounds are on, so every sound is instant (costs a little CPU, no extra RAM).
-// Turning app sounds off in Settings closes it completely (no hiss, no audio stream, no CPU).
+// Turning app sounds off in Settings closes it completely (no keep-awake tone, no audio stream, no CPU).
 // The very first wake takes a moment (up to ~1 s with Bluetooth/USB audio). Sounds asked for meanwhile are NOT
 // queued (that made them all play at once later): only the last one plays, and only if it is still fresh. To hide
 // the wait, the audio starts waking as soon as the mouse moves over the window, before the click.
@@ -12,12 +12,12 @@ import { invoke } from "./api";
 const KEY = "spirit-ui";
 /** How loud each kind of sound is, 0..1 (0 = off), on top of the main volume. */
 export type Mix = { click: number; toggle: number; slide: number; dialog: number; notif: number };
-type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode; sens?: Partial<Sens>; sub?: Record<string, string> };
+type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode; look?: number; sens?: Partial<Sens>; sub?: Record<string, string> };
 /** Fields of the Sensitivitas tab as typed (sens.ts); empty DPI / FOV = from the mouse / the game's default. */
 export type Sens = { from: string; to: string; sens: string; dpiA: string; dpiB: string; fovA: string; fovB: string };
 export type Mode = "dark" | "light" | "system";
 export const ui: Cfg = {
-  sound: true, volume: 0.5, mode: "dark", pack: "pop", motion: true, autoApply: false, theme: "lime", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
+  sound: true, volume: 0.5, mode: "system", pack: "pop", motion: true, autoApply: false, theme: "wispmouse", lang: "en", langSet: false, statsRange: "24h", batRange: "7d", tourDone: false,
   ...JSON.parse(localStorage.getItem(KEY) ?? "{}"),
 };
 // older saves: no mix yet, and "slider sounds off" was its own switch
@@ -29,6 +29,7 @@ export const saveUi = () => localStorage.setItem(KEY, JSON.stringify(ui));
 
 /** Accent themes; each has a dark and a light look (Settings > Tampilan > Mode). swatch: [dark bg, dark accent, light bg, light accent] */
 export const THEMES: [id: string, name: string, swatch: [string, string, string, string]][] = [
+  ["wispmouse", "Wispmouse", ["#121418", "#7cc0ff", "#e3eaf1", "#1b2733"]], // the look of the website (theme-wispmouse.css)
   ["lime", "Limau", ["#121315", "#bef264", "#f5f6f0", "#65a30d"]],
   ["ocean", "Samudra", ["#0e1319", "#38bdf8", "#f2f6fa", "#0284c7"]],
   ["sakura", "Sakura", ["#151113", "#f9a8d4", "#faf3f6", "#db2777"]],
@@ -40,9 +41,11 @@ export const THEMES: [id: string, name: string, swatch: [string, string, string,
   ["neon", "Neon", ["#08080f", "#2dffc4", "#f3f4fb", "#0d9488"]],
   ["mono", "Mono", ["#111111", "#f5f5f5", "#f4f4f4", "#171717"]],
 ];
+// 1.0.9: everyone moves to the Wispmouse look that follows Windows, once; a theme picked after that stays (also in look.js)
+if (!ui.look) (ui.look = 1), (ui.theme = "wispmouse"), (ui.mode = "system"), saveUi();
 // the light themes of older versions are now a mode: Kertas = Limau light, Langit = Samudra light
 if (ui.theme === "paper" || ui.theme === "sky") (ui.mode = "light"), (ui.theme = ui.theme === "paper" ? "lime" : "ocean");
-if (!THEMES.some((t) => t[0] === ui.theme)) ui.theme = "lime";
+if (!THEMES.some((t) => t[0] === ui.theme)) ui.theme = "wispmouse";
 
 // ---------------------------------------------------------------- synth
 
@@ -75,19 +78,17 @@ function create(): AudioContext {
 /**
  * Audio devices (Bluetooth / USB headsets, DACs, some drivers) switch themselves off after a moment of pure digital
  * silence, and then swallow the start of the next sound while they power up again. So instead of silence the
- * context plays a constant, inaudible hiss (about -80 dB, far below hearing) that keeps the device awake.
- * It bypasses the volume so it keeps working at any volume; it stops when click sounds are switched off (suspend).
+ * context plays a constant, very soft 18 Hz tone: never all zeros, and too low for the ear. (It used to be white noise
+ * at the same level, which could be heard as a hiss on sensitive headphones.) Same tone as mix() in sound.rs.
+ * It bypasses the volume so it keeps working at any volume; it stops when app sounds are switched off (closed).
  */
 function keepAlive(a: AudioContext) {
-  const len = a.sampleRate * 2;
-  const buf = a.createBuffer(1, len, a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 1e-4;
-  const src = a.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  src.connect(a.destination);
-  src.start();
+  const o = a.createOscillator();
+  const v = a.createGain();
+  o.frequency.value = 18;
+  v.gain.value = 2e-4; // about -77 dB
+  o.connect(v).connect(a.destination);
+  o.start();
 }
 
 /** Start waking the audio (no sound). Resolves once it is running. */
@@ -123,9 +124,9 @@ window.addEventListener("keydown", warm, true);
 window.addEventListener("focus", warm);
 
 /**
- * App sounds switched on/off in Settings. Off closes the audio completely: the keep-alive hiss stops and the
+ * App sounds switched on/off in Settings. Off closes the audio completely: the keep-awake tone stops and the
  * audio device is released (nothing of ours plays until it is switched on again). On builds it again and starts
- * the hiss, so sounds are instant again.
+ * the tone, so sounds are instant again.
  */
 function audioPower() {
   if (!ui.sound) {

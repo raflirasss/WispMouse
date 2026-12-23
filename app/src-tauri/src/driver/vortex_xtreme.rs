@@ -259,7 +259,7 @@ fn battery(r: &[u8]) -> Battery {
         let p = if p == 0.0 || p == 15.0 { p + 1.0 } else { p };
         Some(p.round() as u8)
     };
-    Battery { percent, charging }
+    Battery { percent, charging, ..Battery::now() }
 }
 
 /// Fastest polling of a connection (reply to 0x01, byte 12) without 8000 Hz: 0 wireless 1K, 1 wireless 4K, 2 cable 1K,
@@ -1073,7 +1073,7 @@ mod tests {
         };
         assert_eq!(r(77, 0, 0).percent, Some(77));
         assert_eq!(r(0, 0, 4200).percent, Some(100));
-        assert_eq!(r(0, 1, 4200), Battery { percent: Some(99), charging: true });
+        assert_eq!(r(0, 1, 4200), Battery { percent: Some(99), charging: true, ..Battery::now() });
         // `bN` counts from the first point above: 3800 (point 8) gives 40, half way to 3840 42.5
         assert_eq!(r(0, 0, 3800).percent, Some(40));
         assert_eq!(r(0, 0, 3820).percent, Some(43));

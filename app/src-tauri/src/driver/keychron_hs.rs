@@ -476,7 +476,7 @@ impl Driver for KeychronHs {
         let r = self.ask(C_STATUS).ok()?;
         let (state, percent) = if self.nordic { (r[10], r[11]) } else { (r[5], r[6]) };
         let charging = if self.nordic { state == 1 } else { state == 1 || state == 3 };
-        (percent <= 100).then(|| Battery { percent: Some(percent), charging })
+        (percent <= 100).then(|| Battery { percent: Some(percent), charging, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

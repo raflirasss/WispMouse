@@ -586,7 +586,7 @@ pub fn parse_battery(r: &[u8]) -> Option<Battery> {
     if r.len() < 10 || r[0] != 0xAA || r[1] != BATTERY || r[8] > 100 {
         return None;
     }
-    Some(Battery { percent: (r[8] >= 1).then_some(r[8]), charging: r[9] == 1 })
+    Some(Battery { percent: (r[8] >= 1).then_some(r[8]), charging: r[9] == 1, ..Battery::now() })
 }
 
 /// `AA FA` with [8] = 0xD0: the YJX chip's battery note, [9] percent 1..100, [10] = 1 while charging (captured on
@@ -595,20 +595,17 @@ pub fn parse_battery_note(r: &[u8]) -> Option<Battery> {
     if r.len() < 11 || r[0] != 0xAA || r[1] != NOTIFY || r[8] != 0xD0 || !(1..=100).contains(&r[9]) {
         return None;
     }
-    Some(Battery { percent: Some(r[9]), charging: r[10] == 1 })
+    Some(Battery { percent: Some(r[9]), charging: r[10] == 1, ..Battery::now() })
 }
 
 /// A battery reading as shown: the cable (or the dock note) means charging, an unknown level keeps the last known
 /// one. None when the level is unknown and nothing says charging (no reading worth showing).
 fn battery_shown(mut b: Battery, cable: bool, dock: bool, prev: Option<&Battery>) -> Option<Battery> {
     b.charging |= cable || dock;
-    if b.percent.is_none() {
-        if !b.charging {
-            return None;
-        }
-        b.percent = prev.and_then(|p| p.percent);
+    if b.percent.is_none() && !b.charging {
+        return None;
     }
-    Some(b)
+    Some(b.keep(prev))
 }
 
 /// A DPI-button stage the window can show: inside the mouse's stage count when the settings are known.
@@ -857,7 +854,11 @@ impl NoirYjx {
     fn battery(&mut self, cx: &Ctx, wait: Duration) -> Option<Battery> {
         let r = self.request(&req_battery(), wait).ok()?;
         let st = cx.state();
-        battery_shown(parse_battery(&r)?, st.cable, self.dock_charging, st.battery.as_ref())
+        let shown = battery_shown(parse_battery(&r)?, st.cable, self.dock_charging, st.battery.as_ref());
+        if shown.is_none() {
+            cx.level_is_old();
+        }
+        shown
     }
 
     fn emit_stage(&mut self, cx: &Ctx) {
@@ -1319,7 +1320,7 @@ mod tests {
         assert!(check_settings(&CAPS_YJX, DPI_MAX, &n, &s2).is_err());
         // short / foreign replies
         assert!(check_reply(&bytes(REPLY)[..20]).is_err());
-        assert_eq!(parse_battery(&bytes("AA 30 A5 0B 2E 01 01 01 57 01")), Some(Battery { percent: Some(87), charging: true }));
+        assert_eq!(parse_battery(&bytes("AA 30 A5 0B 2E 01 01 01 57 01")), Some(Battery { percent: Some(87), charging: true, ..Battery::now() }));
         assert_eq!(parse_battery(&bytes("AA 30 A5 0B 2E 01 01 01 C8 00")), None);
         assert_eq!(parse_notify(&bytes("AA FA 00 00 00 00 00 00 10 03 04")), Some((3, 4)));
         assert_eq!(parse_notify(&bytes("AA FA 00 00 00 00 00 00 11 03 04")), None);
@@ -1504,14 +1505,14 @@ mod tests {
     /// last known one.
     #[test]
     fn battery_rules() {
-        let bat = |p: Option<u8>, c: bool| Battery { percent: p, charging: c };
+        let bat = |p: Option<u8>, c: bool| Battery { percent: p, charging: c, ..Battery::now() };
         assert_eq!(parse_battery(&bytes("AA 30 A5 0B 2E 01 01 01 00 00")), Some(bat(None, false)));
         // reply says not charging, but the cable is in
         assert_eq!(battery_shown(bat(Some(64), false), true, false, None), Some(bat(Some(64), true)));
         assert_eq!(battery_shown(bat(Some(64), false), false, true, None), Some(bat(Some(64), true)), "dock note");
         assert_eq!(battery_shown(bat(Some(64), false), false, false, None), Some(bat(Some(64), false)));
         // unknown level: kept from before while charging, dropped otherwise
-        assert_eq!(battery_shown(bat(None, false), true, false, Some(&bat(Some(70), false))), Some(bat(Some(70), true)));
+        assert_eq!(battery_shown(bat(None, false), true, false, Some(&bat(Some(70), false))), Some(bat(Some(70), true).old()));
         assert_eq!(battery_shown(bat(None, false), false, false, Some(&bat(Some(70), false))), None);
         // the D0 note (frame as captured on the Spirit, same chip)
         let note = bytes("AA FA A5 58 38 00 00 00 D0 4F 01");

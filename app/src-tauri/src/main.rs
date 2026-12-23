@@ -691,6 +691,18 @@ fn export_app_settings(app: AppHandle, window: serde_json::Value) -> Result<Stri
     Ok(path.display().to_string())
 }
 
+/// The Donate button in the title bar: the donation page in the default browser. The address is fixed here, the window
+/// can't ask for another one. Not async on purpose: ShellExecute wants the main thread, where COM is already set up.
+#[tauri::command]
+fn open_donate() -> Result<(), String> {
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (verb, url) = (w("open"), w("https://wispmouse.rafliras.site/donate/"));
+    let null = std::ptr::null();
+    let code = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), null, null, SW_SHOWNORMAL) } as isize;
+    if code > 32 { Ok(()) } else { Err("Browser tidak bisa dibuka. Buka wispmouse.rafliras.site/donate sendiri, ya.".into()) } // 32 and below are errors
+}
+
 /// Read a file from export_app_settings: its app settings replace the current ones (the local ones stay), and
 /// its window settings go back to the window, which stores them and reloads.
 #[tauri::command]
@@ -885,7 +897,7 @@ fn set_osd_sound(app: AppHandle, enabled: bool) -> PrefsView {
     prefs_view(&app)
 }
 
-/// Main switch for all Wispmouse sound. Off closes the audio stream (no popup sounds, no keep-awake hiss) and leaves
+/// Main switch for all Wispmouse sound. Off closes the audio stream (no popup sounds, no keep-awake tone) and leaves
 /// `osd_sound` as it is, so switching back on restores the popup sounds as they were.
 #[tauri::command]
 fn set_sound_master(app: AppHandle, enabled: bool) -> PrefsView {
@@ -1289,6 +1301,7 @@ fn main() {
             reset_mouse,
             export_app_settings,
             import_app_settings,
+            open_donate,
             reset_app,
             clear_data,
             delete_presets,

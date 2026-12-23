@@ -160,7 +160,7 @@ impl Proto for Motospeed {
         }
         let d = raw(l).ok()?;
         let p = d[19] & 0x7F;
-        (p <= 100).then(|| Battery { percent: Some(p).filter(|&p| p > 0), charging: d[19] & 0x80 != 0 })
+        (p <= 100).then(|| Battery { percent: Some(p).filter(|&p| p > 0), charging: d[19] & 0x80 != 0, ..Battery::now() })
     }
 }
 

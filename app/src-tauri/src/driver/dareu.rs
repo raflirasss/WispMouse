@@ -275,7 +275,7 @@ impl Proto for Dareu {
         self.online(l).ok()?;
         let r = txn(l, packet(4, 0, 0, &[])).ok()?;
         let pct = r[5];
-        (pct <= 100).then(|| Battery { percent: Some(pct).filter(|&p| p > 0), charging: matches!(r[6], 1 | 2) })
+        (pct <= 100).then(|| Battery { percent: Some(pct).filter(|&p| p > 0), charging: matches!(r[6], 1 | 2), ..Battery::now() })
     }
 }
 

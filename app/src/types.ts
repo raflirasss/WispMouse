@@ -29,7 +29,8 @@ export interface DevState {
   mode: string | null;
   cable: boolean;
   firmware: { name: string; receiver: string; mouse: string; model: string; max_dpi: number } | null;
-  battery: { percent: number | null; charging: boolean } | null;
+  /** stale: the mouse sent no new level, so percent is the last known one. */
+  battery: { percent: number | null; charging: boolean; stale?: boolean } | null;
   settings: Settings | null;
   buttons: Button[] | null;
   official_app: boolean;
@@ -221,7 +222,7 @@ export interface Prefs {
   osd_sound: boolean;
   /** 0..100; missing on builds whose Rust has no popup volume yet (then the slider stays hidden) */
   osd_volume?: number;
-  /** Settings > Suara > Suara aplikasi: off = popup sounds and their hiss off too (osd_sound kept). Missing on older Rust. */
+  /** Settings > Suara > Suara aplikasi: off = popup sounds and their keep-awake tone off too (osd_sound kept). Missing on older Rust. */
   sound_master?: boolean;
   /** Settings > Update; missing on builds whose Rust has no update settings yet (then those rows stay hidden) */
   auto_update?: boolean;

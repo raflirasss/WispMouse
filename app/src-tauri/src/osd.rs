@@ -199,6 +199,9 @@ pub fn start() {
 }
 
 pub fn show(mut msg: Msg) {
+    if BUILT_IN.load(std::sync::atomic::Ordering::Relaxed) {
+        set_look(None); // Windows may have changed between light and dark
+    }
     crate::sound::play_for(&msg);
     if STYLE.load(Ordering::Relaxed) == 3 && msg.detail.is_none() {
         msg.detail = DETAIL.get().and_then(|f| f(&msg));
@@ -563,7 +566,7 @@ fn r(l: i32, t: i32, rr: i32, b: i32) -> RECT {
 }
 
 /// The popup's colours as `#rrggbb` strings, sent by the window (`set_osd_look`) already resolved for the theme and
-/// mode in use. Without one the popup keeps its dark default.
+/// mode in use. Without one the popup has the built-in look.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct OsdLook {
     pub bg: String,
@@ -596,19 +599,53 @@ struct Pal {
     amber: COLORREF,
 }
 
+const WHITE: COLORREF = rgb(255, 255, 255);
+
+/// The "wispmouse" theme (theme-wispmouse.css), for popups shown before the window ever sent its own look.
 const DARK: Pal = Pal {
-    bg: rgb(28, 30, 33),
-    edge: rgb(52, 55, 61),
-    dim: rgb(70, 74, 80),
-    muted: rgb(139, 142, 148),
-    text: rgb(236, 236, 230),
-    white: rgb(255, 255, 255),
-    flash: rgb(255, 255, 255),
-    accent: rgb(190, 242, 100),
-    red: rgb(248, 113, 113),
-    cyan: rgb(125, 211, 252),
-    amber: rgb(251, 191, 36),
+    bg: rgb(0x1a, 0x1d, 0x22),
+    edge: rgb(0x43, 0x49, 0x52),
+    dim: rgb(0x87, 0x8e, 0x99),
+    muted: rgb(0xa4, 0xab, 0xb5),
+    text: rgb(0xe9, 0xec, 0xf0),
+    white: WHITE,
+    flash: WHITE,
+    accent: rgb(0x7c, 0xc0, 0xff),
+    red: rgb(0xf2, 0x8b, 0x82),
+    cyan: rgb(0x7c, 0xc0, 0xff),
+    amber: rgb(0xf2, 0xc1, 0x4e),
 };
+
+const LIGHT: Pal = Pal {
+    bg: rgb(0xf4, 0xf8, 0xfb),
+    edge: rgb(0x7f, 0x88, 0x92),
+    dim: rgb(0x56, 0x67, 0x7c),
+    muted: rgb(0x3f, 0x50, 0x67),
+    text: rgb(0x1b, 0x27, 0x33),
+    white: WHITE,
+    flash: rgb(0x1b, 0x27, 0x33),
+    accent: rgb(0x1f, 0x4e, 0x7d),
+    red: rgb(0xa8, 0x32, 0x2d),
+    cyan: rgb(0x1f, 0x5f, 0xa8),
+    amber: rgb(0x8a, 0x5a, 0x00),
+};
+
+fn built_in(light: bool) -> Pal {
+    if light { LIGHT } else { DARK }
+}
+
+/// Windows' app mode (Settings > Personalisation > Colours); light when it was never chosen, like Windows itself.
+fn windows_light() -> bool {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), wide("AppsUseLightTheme"));
+    let (mut v, mut len) = (1u32, 4u32);
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), &mut v as *mut u32 as _, &mut len) };
+    r != 0 || v != 0
+}
+
+/// No look from the window yet: each popup takes the built-in one for the Windows mode of that moment.
+static BUILT_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 static PAL: Mutex<Pal> = Mutex::new(DARK);
 
@@ -633,28 +670,30 @@ pub fn check_look(l: &OsdLook) -> Result<(), String> {
     Ok(())
 }
 
-/// Draws the next popups with this look (`None` = the dark default). A colour that does not parse keeps its default.
+/// Draws the next popups with this look (`None` = the built-in one). A colour that does not parse is the built-in one.
 pub fn set_look(look: Option<&OsdLook>) {
     let p = match look {
-        None => DARK,
+        None => built_in(windows_light()),
         Some(l) => {
             let c = |v: &str, d: COLORREF| hex(v).unwrap_or(d);
-            let text = c(&l.text, DARK.text);
+            let d = built_in(l.light);
+            let text = c(&l.text, d.text);
             Pal {
-                bg: c(&l.bg, DARK.bg),
-                edge: c(&l.edge, DARK.edge),
-                dim: c(&l.dim, DARK.dim),
-                muted: c(&l.muted, DARK.muted),
+                bg: c(&l.bg, d.bg),
+                edge: c(&l.edge, d.edge),
+                dim: c(&l.dim, d.dim),
+                muted: c(&l.muted, d.muted),
                 text,
-                white: DARK.white,
-                flash: if l.light { text } else { DARK.flash },
-                accent: c(&l.accent, DARK.accent),
-                red: c(&l.red, DARK.red),
-                cyan: c(&l.cyan, DARK.cyan),
-                amber: c(&l.amber, DARK.amber),
+                white: WHITE,
+                flash: if l.light { text } else { WHITE },
+                accent: c(&l.accent, d.accent),
+                red: c(&l.red, d.red),
+                cyan: c(&l.cyan, d.cyan),
+                amber: c(&l.amber, d.amber),
             }
         }
     };
+    BUILT_IN.store(look.is_none(), std::sync::atomic::Ordering::Relaxed);
     *PAL.lock().unwrap_or_else(|e| e.into_inner()) = p;
 }
 
@@ -899,7 +938,7 @@ mod tests {
         OsdLook { bg: c(bg), edge: c("#e5e5e0"), dim: c("#d4d4cf"), muted: c("#6b6b66"), text: c("#1c1c1a"), accent: c("#65a30d"), red: c("#dc2626"), cyan: c("#0284c7"), amber: c("#d97706"), light }
     }
 
-    /// The window's theme colours reach the popup, a bad colour is refused, and no look means the dark default.
+    /// The window's theme colours reach the popup, a bad colour is refused, and no look means the built-in one.
     #[test]
     fn popup_takes_the_window_look() {
         assert_eq!(hex("#ffffff"), Some(rgb(255, 255, 255)));
@@ -913,7 +952,10 @@ mod tests {
         set_look(Some(&look("#101010", false)));
         assert_eq!(pal().flash, rgb(255, 255, 255));
         set_look(None);
-        assert_eq!((pal().bg, pal().accent), (rgb(28, 30, 33), rgb(190, 242, 100)));
+        assert_eq!(pal().bg, built_in(windows_light()).bg);
+        let (l, d) = (built_in(true), built_in(false));
+        assert_eq!((l.bg, l.accent, l.flash), (rgb(0xf4, 0xf8, 0xfb), rgb(0x1f, 0x4e, 0x7d), l.text));
+        assert_eq!((d.bg, d.accent, d.flash), (rgb(0x1a, 0x1d, 0x22), rgb(0x7c, 0xc0, 0xff), WHITE));
     }
 
     use super::*;

@@ -343,7 +343,7 @@ pub fn parse_battery(slot: u8, r: &[u8]) -> Option<Battery> {
         return None;
     }
     let level = r[3] as i8;
-    Some(Battery { percent: (level >= 0).then(|| (level as u8).min(100)), charging: false })
+    Some(Battery { percent: (level >= 0).then(|| (level as u8).min(100)), charging: false, ..Battery::now() })
 }
 
 /// DPI data (0x1800162B0 + the MS900's "dpiData" log): u16 LE value / min / max / step at bytes 5, 7, 9, 11.
@@ -769,6 +769,10 @@ impl Driver for Dell {
         Connect::Ok
     }
 
+    fn forget_waits(&mut self) {
+        self.idle_until = None;
+    }
+
     fn is_open(&self) -> bool {
         self.dev.is_some()
     }
@@ -818,7 +822,7 @@ impl Driver for Dell {
         });
     }
 
-    fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
+    fn read_battery(&mut self, cx: &Ctx) -> Option<Battery> {
         if self.dev.is_none() || self.slot == 0 {
             return None;
         }
@@ -829,7 +833,9 @@ impl Driver for Dell {
             b.charging = self.charge.update(p, Instant::now());
         } else {
             // no level now: keep the last known one rather than none (alerts and the tray number stay right)
-            b.percent = self.charge.last;
+            let mut last = cx.state().battery.unwrap_or_else(Battery::now);
+            last.percent = self.charge.last;
+            b = b.keep(Some(&last));
             b.charging = self.charge.charging;
         }
         Some(b)
@@ -946,6 +952,15 @@ impl Driver for Dell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        let mut d = Dell::new(Model::Receiver);
+        d.idle_until = Some(Instant::now() + SCAN_BACKOFF);
+        d.forget_waits();
+        assert!(d.idle_until.is_none());
+    }
 
     fn hex(f: &[u8]) -> String {
         f.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")

@@ -599,6 +599,7 @@ pub fn parse_info(p: &[u8], cable: bool) -> Info {
         battery: Battery {
             percent: (1..=100).contains(&pct).then_some(pct),
             charging: (!(wireless || pct >= 100) && p[13] == 1) || cable,
+            ..Battery::now()
         },
         receiver: fw_text(p[7], p[8]),
         mouse: fw_text(p[9], p[10]),
@@ -737,7 +738,7 @@ pub fn parse_note(d: &[u8]) -> Option<Note> {
     match d[2] {
         N_STAGE => Some(Note::Stage(d[3])),
         // 0 % is no reading (percent None), as in `parse_info`
-        N_POWER => Some(Note::Power(Battery { percent: (1..=100).contains(&d[3]).then_some(d[3]), charging: d[4] == 0 && d[5] != 0 })),
+        N_POWER => Some(Note::Power(Battery { percent: (1..=100).contains(&d[3]).then_some(d[3]), charging: d[4] == 0 && d[5] != 0, ..Battery::now() })),
         N_DETACHED => Some(Note::Detached),
         _ => None,
     }
@@ -803,10 +804,7 @@ pub struct IrisV2 {
 /// A battery reading with the cable folded into charging and, when it has no percent, the last known one kept.
 fn with_state(mut b: Battery, st: &crate::device::State) -> Battery {
     b.charging |= st.cable;
-    if b.percent.is_none() {
-        b.percent = st.battery.as_ref().and_then(|x| x.percent);
-    }
-    b
+    b.keep(st.battery.as_ref())
 }
 
 fn scan() -> (bool, bool) {
@@ -1648,25 +1646,25 @@ mod tests {
         p[14] = 73;
         let i = parse_info(&p, false);
         assert_eq!((i.receiver.as_str(), i.mouse.as_str(), i.wireless), ("1.0.13", "2.1.2", false));
-        assert_eq!(i.battery, Battery { percent: Some(73), charging: true });
+        assert_eq!(i.battery, Battery { percent: Some(73), charging: true, ..Battery::now() });
         p[16] = 1; // wireless: the Hub's flag is forced false
-        assert_eq!(parse_info(&p, false).battery, Battery { percent: Some(73), charging: false });
+        assert_eq!(parse_info(&p, false).battery, Battery { percent: Some(73), charging: false, ..Battery::now() });
         p[16] = 0;
         p[14] = 100;
         assert!(!parse_info(&p, false).battery.charging);
         // on the cable it charges whatever the flag says, also at 100 % (so "full" / "unplug" can fire)
-        assert_eq!(parse_info(&p, true).battery, Battery { percent: Some(100), charging: true });
+        assert_eq!(parse_info(&p, true).battery, Battery { percent: Some(100), charging: true, ..Battery::now() });
         p[13] = 0;
         assert!(parse_info(&p, true).battery.charging && !parse_info(&p, false).battery.charging);
         // 0 % is no reading
         p[14] = 0;
         assert_eq!(parse_info(&p, false).battery.percent, None);
-        assert_eq!(parse_note(&[NOTIFY, 3, 0xC4, 0, 0, 1, 0, 0]), Some(Note::Power(Battery { percent: None, charging: true })));
+        assert_eq!(parse_note(&[NOTIFY, 3, 0xC4, 0, 0, 1, 0, 0]), Some(Note::Power(Battery { percent: None, charging: true, ..Battery::now() })));
         // notifications
         let n = |code: u8, a: u8, b: u8, c: u8| [NOTIFY, 3, code, a, b, c, 0, 0];
         assert_eq!(parse_note(&n(0xC1, 2, 0, 0)), Some(Note::Stage(2)));
-        assert_eq!(parse_note(&n(0xC4, 55, 0, 1)), Some(Note::Power(Battery { percent: Some(55), charging: true })));
-        assert_eq!(parse_note(&n(0xC4, 55, 1, 1)), Some(Note::Power(Battery { percent: Some(55), charging: false })));
+        assert_eq!(parse_note(&n(0xC4, 55, 0, 1)), Some(Note::Power(Battery { percent: Some(55), charging: true, ..Battery::now() })));
+        assert_eq!(parse_note(&n(0xC4, 55, 1, 1)), Some(Note::Power(Battery { percent: Some(55), charging: false, ..Battery::now() })));
         assert_eq!(parse_note(&n(0xC7, 0, 0, 0)), Some(Note::Detached));
         assert_eq!(parse_note(&n(0xC2, 1, 0, 0)), None);
         assert_eq!(parse_note(&[INFO, 0, 0, 0, 0, 0]), None);
@@ -1786,10 +1784,10 @@ mod tests {
     #[test]
     fn battery_with_state() {
         let mut st = crate::device::State { cable: true, ..Default::default() };
-        st.battery = Some(Battery { percent: Some(64), charging: false });
-        assert_eq!(with_state(Battery { percent: None, charging: false }, &st), Battery { percent: Some(64), charging: true });
+        st.battery = Some(Battery { percent: Some(64), charging: false, ..Battery::now() });
+        assert_eq!(with_state(Battery { percent: None, charging: false, ..Battery::now() }, &st), Battery { percent: Some(64), charging: true, ..Battery::now() }.old());
         st.cable = false;
-        assert_eq!(with_state(Battery { percent: Some(80), charging: false }, &st), Battery { percent: Some(80), charging: false });
+        assert_eq!(with_state(Battery { percent: Some(80), charging: false, ..Battery::now() }, &st), Battery { percent: Some(80), charging: false, ..Battery::now() });
     }
 
     /// A pending re-read (after an unanswered write) waits until due and backs off when not answered; apply_settings

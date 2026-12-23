@@ -442,7 +442,7 @@ mod tests {
         State {
             connected: true,
             responding: true,
-            battery: Some(crate::protocol::Battery { percent: Some(55), charging: false }),
+            battery: Some(crate::protocol::Battery { percent: Some(55), charging: false, ..crate::protocol::Battery::now() }),
             settings: Some(crate::protocol::DEFAULT_SETTINGS),
             buttons: Some(crate::protocol::DEFAULT_BUTTONS),
             caps: Some(crate::driver::spirit::CAPS.clone()),
@@ -483,7 +483,7 @@ mod tests {
         let asleep = icon(&State { responding: false, ..charging.clone() }, TrayShows::Battery, 20);
         assert!(has(&asleep, GREY) && !has(&asleep, CYAN));
         let mut no_level = State { responding: false, ..charging };
-        no_level.battery = Some(crate::protocol::Battery { percent: None, charging: true });
+        no_level.battery = Some(crate::protocol::Battery { percent: None, charging: true, ..crate::protocol::Battery::now() });
         let bolt = icon(&no_level, TrayShows::Battery, 20);
         assert!(has(&bolt, GREY) && !has(&bolt, CYAN));
     }

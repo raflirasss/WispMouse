@@ -447,15 +447,7 @@ pub fn diff(old: &[u8], new: &[u8]) -> Vec<(usize, Vec<u8>)> {
 /// 0 % would not answer), like the Compx family's other drivers.
 pub fn parse_battery(r: &[u8]) -> Option<Battery> {
     let (&p, &c) = (r.get(6)?, r.get(7)?);
-    Some(Battery { percent: (1..=100).contains(&p).then_some(p), charging: c == 1 })
-}
-
-/// A battery answer as shown: no level keeps the last known one (the mouse answered, so it is still a reading).
-fn keep_level(mut b: Battery, prev: Option<&Battery>) -> Battery {
-    if b.percent.is_none() {
-        b.percent = prev.and_then(|p| p.percent);
-    }
-    b
+    Some(Battery { percent: (1..=100).contains(&p).then_some(p), charging: c == 1, ..Battery::now() })
 }
 
 /// Why a plugged-in Inno X1 id is not opened: no command / answer collection pair of the official app's shape.
@@ -515,6 +507,8 @@ pub struct Inno {
     saved: Vec<(bool, Option<u8>)>,
     /// The one frame outside the whitelist that may go out now: what a failed write replaced, put back as it was read.
     undo_frame: Option<[u8; LEN]>,
+    /// The last battery answer, for the report.
+    bat_raw: Option<super::BatteryRaw>,
     #[cfg(test)]
     sim: Option<tests::Sim>,
     /// The State.error this driver set while not connected, cleared again when its ids are gone.
@@ -851,7 +845,8 @@ impl Inno {
             return None;
         }
         let r = self.xfer_with(&req_battery(), t).ok()?;
-        Some(keep_level(parse_battery(&r)?, cx.state().battery.as_ref()))
+        self.bat_raw = super::battery_raw(&r);
+        Some(parse_battery(&r)?.keep(cx.state().battery.as_ref()))
     }
 
     fn drop_device(&mut self, cx: &Ctx, why: String) {
@@ -1001,7 +996,12 @@ impl Driver for Inno {
         self.cmd.is_some() && self.note.is_some()
     }
 
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        self.is_open().then(|| super::battery_note(self.bat_raw.as_ref(), false, cx))
+    }
+
     fn release(&mut self) {
+        self.bat_raw = None;
         self.cmd = None;
         self.note = None;
         self.ident = None;
@@ -1939,7 +1939,7 @@ mod tests {
         r[6] = 73;
         r[7] = 1;
         assert!(is_reply(&r, BATTERY) && !is_reply(&r, ONLINE));
-        assert_eq!(parse_battery(&r), Some(Battery { percent: Some(73), charging: true }));
+        assert_eq!(parse_battery(&r), Some(Battery { percent: Some(73), charging: true, ..Battery::now() }));
         r[6] = 0xFF;
         assert_eq!(parse_battery(&r).unwrap().percent, None);
         assert_eq!(parse_battery(&r[..7]), None);
@@ -1970,13 +1970,13 @@ mod tests {
         let mut r = vec![0u8; LEN];
         r[6] = 0;
         r[7] = 1;
-        assert_eq!(parse_battery(&r), Some(Battery { percent: None, charging: true }));
+        assert_eq!(parse_battery(&r), Some(Battery { percent: None, charging: true, ..Battery::now() }));
         r[6] = 1;
         assert_eq!(parse_battery(&r).unwrap().percent, Some(1));
-        let prev = Battery { percent: Some(58), charging: false };
-        assert_eq!(keep_level(Battery { percent: None, charging: true }, Some(&prev)), Battery { percent: Some(58), charging: true });
-        assert_eq!(keep_level(Battery { percent: Some(40), charging: false }, Some(&prev)).percent, Some(40));
-        assert_eq!(keep_level(Battery { percent: None, charging: false }, None).percent, None);
+        let prev = Battery { percent: Some(58), charging: false, ..Battery::now() };
+        assert_eq!(Battery { percent: None, charging: true, ..Battery::now() }.keep(Some(&prev)), Battery { percent: Some(58), charging: true, ..Battery::now() }.old());
+        assert_eq!(Battery { percent: Some(40), charging: false, ..Battery::now() }.keep(Some(&prev)).percent, Some(40));
+        assert_eq!(Battery { percent: None, charging: false, ..Battery::now() }.keep(None).percent, None);
         let n = no_config_note(&[(0x25A7, 0xFA7B)]);
         assert!(n.contains("Inno X1 terdeteksi (25A7:FA7B)") && n.contains("tidak ditemukan"), "{n}");
     }

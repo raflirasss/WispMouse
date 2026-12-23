@@ -630,7 +630,7 @@ impl Model {
             return None;
         }
         let pct = r[8];
-        Some(Battery { percent: (1..=100).contains(&pct).then_some(pct), charging: r[9] == 1 })
+        Some(Battery { percent: (1..=100).contains(&pct).then_some(pct), charging: r[9] == 1, ..Battery::now() })
     }
 
     /// FW reply (`E_` / `jv`), t = data[4..]: name t[4..16], receiver t[16..19], mouse version t[19..22].
@@ -717,11 +717,7 @@ fn battery_shown(mut b: Battery, dock: bool, cable: bool, via_cable: bool, prev:
     if b.percent.is_none() && !(b.charging || cable) {
         return None;
     }
-    let mut out = smooth_battery(b, cable, via_cable, prev);
-    if out.percent.is_none() {
-        out.percent = prev.and_then(|p| p.percent);
-    }
-    Some(out)
+    Some(smooth_battery(b, cable, via_cable, prev).keep(prev))
 }
 
 fn ascii(b: &[u8]) -> String {
@@ -757,7 +753,7 @@ pub fn parse_battery_note(r: &[u8]) -> Option<Battery> {
     if r.len() < 11 || r[0] != 0xAA || r[1] != NOTIFY || r[8] != 0xD0 || !(1..=100).contains(&r[9]) {
         return None;
     }
-    Some(Battery { percent: Some(r[9]), charging: r[10] == 1 })
+    Some(Battery { percent: Some(r[9]), charging: r[10] == 1, ..Battery::now() })
 }
 
 /// At most this many queued input reports are drained in one go (send / pump), so a device that never stops
@@ -1057,7 +1053,11 @@ impl Yjx {
         let b = m.parse_battery(&r)?;
         let st = cx.state();
         let via_cable = st.mode.as_deref() == Some(MODE_CABLE);
-        battery_shown(b, self.dock_charging, st.cable, via_cable, st.battery.as_ref())
+        let shown = battery_shown(b, self.dock_charging, st.cable, via_cable, st.battery.as_ref());
+        if shown.is_none() {
+            cx.level_is_old();
+        }
+        shown
     }
 
     /// Passes on what the mouse sent on its own: the battery notification and the DPI-button stage.
@@ -1153,7 +1153,9 @@ impl Driver for Yjx {
         let m = self.model;
         let bat = self.hello(cx, REPLY_TIMEOUT);
         let set = self.read_settings();
-        let fw = self.request(&m.req_firmware(), |_| true).ok().map(|r| m.parse_firmware(&r));
+        // a mouse silent to both is not asked for more: that would only hold up the next try
+        let heard = set.is_ok() || bat.is_some();
+        let fw = if heard { self.request(&m.req_firmware(), |_| true).ok().map(|r| m.parse_firmware(&r)) } else { None };
         // only when the settings were answered: a silent mouse is not asked three more times
         let active = set.as_ref().ok().and_then(|(b, _)| m.active_profile(b));
         let buttons = active.and_then(|p| self.read_buttons(p).ok()).map(|b| m.shown_buttons(&b));
@@ -1691,7 +1693,7 @@ mod tests {
         h[1] = HELLO;
         h[8] = 57;
         h[9] = 1;
-        assert_eq!(NOVA.parse_battery(&h), Some(Battery { percent: Some(57), charging: true }));
+        assert_eq!(NOVA.parse_battery(&h), Some(Battery { percent: Some(57), charging: true, ..Battery::now() }));
         h[8] = 0;
         assert_eq!(ATLAS.parse_battery(&h).unwrap().percent, None);
         h[1] = RD_SET;
@@ -1757,7 +1759,7 @@ mod tests {
     /// one with its charging flag, and the Spirit's cable smoothing applies.
     #[test]
     fn battery_notes_and_unknown_level() {
-        let bat = |p: Option<u8>, c: bool| Battery { percent: p, charging: c };
+        let bat = |p: Option<u8>, c: bool| Battery { percent: p, charging: c, ..Battery::now() };
         // the note as captured on the Spirit (same chip): dock on, 79 %
         let note = bytes("aa fa a5 58 38 00 00 00 d0 4f 01");
         assert_eq!(parse_battery_note(&note), Some(bat(Some(79), true)));
@@ -1773,13 +1775,13 @@ mod tests {
         zero[9] = 0;
         assert_eq!(parse_battery_note(&zero), None);
         // HELLO with an unknown level while charging: the last level stays, charging is kept
-        assert_eq!(battery_shown(bat(None, true), false, false, false, Some(&bat(Some(60), false))), Some(bat(Some(60), true)));
-        assert_eq!(battery_shown(bat(None, false), false, true, true, Some(&bat(Some(60), true))), Some(bat(Some(60), true)));
+        assert_eq!(battery_shown(bat(None, true), false, false, false, Some(&bat(Some(60), false))), Some(bat(Some(60), true).old()));
+        assert_eq!(battery_shown(bat(None, false), false, true, true, Some(&bat(Some(60), true))), Some(bat(Some(60), true).old()));
         assert_eq!(battery_shown(bat(None, false), true, false, false, None), Some(bat(None, true)), "dock flag kept");
         // unknown and nothing charging: dropped like the Hub does
         assert_eq!(battery_shown(bat(None, false), false, false, false, Some(&bat(Some(60), false))), None);
         // cable flat 100 keeps the last level (smooth_battery), a dongle 100 is real
-        assert_eq!(battery_shown(bat(Some(100), false), false, true, true, Some(&bat(Some(70), true))), Some(bat(Some(70), true)));
+        assert_eq!(battery_shown(bat(Some(100), false), false, true, true, Some(&bat(Some(70), true))), Some(bat(Some(70), true).old()));
         assert_eq!(battery_shown(bat(Some(100), false), false, true, false, Some(&bat(Some(97), true))), Some(bat(Some(100), true)));
         // dock flag ORed into an otherwise normal reading
         assert_eq!(battery_shown(bat(Some(55), false), true, false, false, None), Some(bat(Some(55), true)));

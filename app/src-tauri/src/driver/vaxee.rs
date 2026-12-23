@@ -502,7 +502,7 @@ impl Driver for Vaxee {
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let steps = self.read(C_BATTERY, 1).ok()?[0];
         let charging = self.read(C_CHARGING, 1).ok().is_some_and(|d| d[0] != 0);
-        Some(Battery { percent: (steps <= 20).then_some(steps * 5).filter(|&p| p > 0), charging })
+        Some(Battery { percent: (steps <= 20).then_some(steps * 5).filter(|&p| p > 0), charging, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

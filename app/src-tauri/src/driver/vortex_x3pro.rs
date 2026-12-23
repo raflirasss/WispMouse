@@ -701,7 +701,7 @@ impl X3Pro {
 
     fn battery(&mut self) -> Option<Battery> {
         let r = self.xfer(&read(BATTERY, 2, &[])).ok()?;
-        (r[3] == 2 && r[7] <= 100).then_some(Battery { percent: Some(r[7]), charging: r[6] == 1 })
+        (r[3] == 2 && r[7] <= 100).then_some(Battery { percent: Some(r[7]), charging: r[6] == 1, ..Battery::now() })
     }
 
     /// One input report, report ID first.
@@ -1259,7 +1259,7 @@ mod tests {
         let s = cx.state();
         let set = s.settings.unwrap();
         assert_eq!((s.profile, s.buttons), (Some(1), Some(DEFAULT_BUTTONS)));
-        assert_eq!(s.battery, Some(Battery { percent: Some(77), charging: true }));
+        assert_eq!(s.battery, Some(Battery { percent: Some(77), charging: true, ..Battery::now() }));
         assert_eq!((set.rate_idx, set.dpi_count, set.active_stage, set.debounce_ms), (4, 4, 2, 8));
         assert_eq!(set.dpi, [400, 800, 1600, 3200, 0, 0, 0, 0]);
         assert_eq!(set.extras.get("sleep"), Some(&60));

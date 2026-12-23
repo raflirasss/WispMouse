@@ -339,7 +339,7 @@ impl EggWe {
 
     fn battery(&mut self) -> Option<Battery> {
         let r = self.xfer(&req_battery()).ok()?;
-        (r[6] <= 100).then_some(Battery { percent: Some(r[6]), charging: r[7] != 0 })
+        (r[6] <= 100).then_some(Battery { percent: Some(r[6]), charging: r[7] != 0, ..Battery::now() })
     }
 
     fn publish(&self, cx: &Ctx, s: Settings) {

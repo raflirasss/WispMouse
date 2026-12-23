@@ -264,7 +264,7 @@ pub fn parse_battery(r: &[u8]) -> Option<Battery> {
     if r.len() < 4 || r[..2] != [0x51, 0x02] {
         return None;
     }
-    Some(Battery { percent: (r[2] <= 100).then_some(r[2]), charging: r[3] == 0x01 })
+    Some(Battery { percent: (r[2] <= 100).then_some(r[2]), charging: r[3] == 0x01, ..Battery::now() })
 }
 
 /// `hyperxUniversalDecodeConnection` (`53 01`): Some(true) = the mouse is awake.
@@ -485,11 +485,9 @@ impl HyperXUniversal {
         if !self.opened() {
             return None;
         }
-        let mut b = parse_battery(&self.xfer(&BATTERY).ok()?)?;
-        if b.percent.is_none() {
-            b.percent = cx.state().battery.and_then(|p| p.percent);
-        }
-        Some(b)
+        let b = parse_battery(&self.xfer(&BATTERY).ok()?)?;
+        // no level in this answer: the last known one stays
+        Some(b.keep(cx.state().battery.as_ref()))
     }
 
     fn confirm(&mut self, want: &Settings, cur: &Settings) -> Result<(([u8; TABLE_LEN], [u8; SENSOR_LEN]), Settings), String> {
@@ -867,7 +865,7 @@ pub mod tests {
         assert_eq!(info.pids, [0x0DB8, 0x0CB8, 0x0BB8, 0x0AB8]);
         assert_eq!((info.receiver_fw.as_deref(), info.mouse_fw.as_deref()), (Some("4.1.0.1"), Some("1.1.0.1")));
         // the real Haste 2 S battery packet: 51 02 2f 00 1c 00 e8 0e 01 01 0a -> 47 %, not charging
-        assert_eq!(parse_battery(&d.xfer(&BATTERY).unwrap()), Some(Battery { percent: Some(47), charging: false }));
+        assert_eq!(parse_battery(&d.xfer(&BATTERY).unwrap()), Some(Battery { percent: Some(47), charging: false, ..Battery::now() }));
         assert_eq!(parse_connection(&report(0x53, &[0x01, 0x00])), Some(false));
     }
 
@@ -915,7 +913,7 @@ pub mod tests {
         let (mut d, cx) = sim_mouse(&HASTE2S, Sim::new());
         let cur = cx.state().settings.unwrap();
         assert_eq!((cur.dpi_count, cur.active_stage, cur.rate_idx), (4, 2, 4));
-        assert_eq!(cx.state().battery, Some(Battery { percent: Some(47), charging: false }));
+        assert_eq!(cx.state().battery, Some(Battery { percent: Some(47), charging: false, ..Battery::now() }));
         assert_eq!(d.apply_settings(&cx, cur.clone()), Ok(()));
         assert_eq!(sent(&mut d), ["32 02 00", "36 02 00"], "nothing written");
         // 500 Hz, stage 4 -> 2000, stage 1 active: one table write, stage colours as read

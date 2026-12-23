@@ -12,6 +12,7 @@ import { initCursor, loadCursors } from "./cursor";
 import { holdLight, importLight, initLight, lightDirty, setLightDev } from "./light";
 import { setMacroNames } from "./actions";
 import { rebaseButtons, rebaseSettings } from "./rebase";
+import { wispCover } from "./wisp";
 import { initSounds, initUiSettings, paintRange, play, saveUi, slideTick, ui } from "./sound";
 import { initSelects } from "./select";
 import { initSmoothScroll } from "./smooth";
@@ -53,6 +54,8 @@ document.querySelector("header.top")!.addEventListener("mousedown", (e) => {
   if (ev.detail === 2) win.toggleMaximize();
   else win.drag();
 });
+$("wisp-bg").innerHTML = wispCover();
+$("donate").addEventListener("click", () => invoke("open_donate").catch((e) => say(String(e), "err")));
 $("wc-min").addEventListener("click", () => win.minimize());
 $("wc-max").addEventListener("click", () => win.toggleMaximize());
 $("wc-close").addEventListener("click", () => win.close());
@@ -306,7 +309,7 @@ function snapDpi(d: number) {
 function renderHeader() {
   const s = dev?.settings;
   const model = dev?.firmware?.model || caps()?.name || "Wispmouse";
-  $("model").textContent = tr(model).toUpperCase(); // tr: names like "ATK (model belum dikenal)" follow the language
+  $("model").textContent = tr(model); // tr: names like "ATK (model belum dikenal)" follow the language
   $("model").classList.toggle("long", model.length > 28); // smaller letters, so it fits in two lines
   $("model").title = model; // the full name when it ends in "…"
   $("unk-badge").hidden = !dev?.unknown_model;
@@ -331,12 +334,19 @@ function renderHeader() {
   $("bat-val").dataset.level = cells.dataset.level; // same colours as the tray icon
   // while charging over the cable the level is unknown: show all cells, animated
   cells.innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${charging || (pct != null && pct > i * 10) ? "on" : ""}" style="--i:${i}"></i>`).join("");
+  // the last known level, not a fresh one: say so, and give no estimate that is based on it
+  const old = pct != null && !!dev?.battery?.stale;
+  cells.classList.toggle("old", old);
   const est = battery?.estimate_hours ?? null;
   const cal = est == null && !charging && pct != null ? calibText(battery?.calib ?? null) : null;
   const note = $("bat-note");
-  note.textContent = charging ? "mengisi daya" : est != null && pct != null ? `${hoursText(est)} lagi` : cal ? "menghitung…" : "";
+  note.classList.toggle("old", old);
+  note.textContent = charging ? "mengisi daya" : old ? "angka terakhir" : est != null && pct != null ? `${hoursText(est)} lagi` : cal ? "menghitung…" : "";
   const by = !charging && pct != null && battery ? chargeBy(battery.samples, pct, prefs?.low_at[0] ?? 20) : null;
-  if (cal) note.dataset.tip = `${cal.line}\n${cal.tip}`; // two lines, each translated on its own
+  if (old) $("bat-val").dataset.tip = OLD_LEVEL;
+  else delete $("bat-val").dataset.tip;
+  if (old) note.dataset.tip = OLD_LEVEL;
+  else if (cal) note.dataset.tip = `${cal.line}\n${cal.tip}`; // two lines, each translated on its own
   else if (by) note.dataset.tip = `${by.label}: ${by.when}\n${by.sub}`;
   else delete note.dataset.tip;
 
@@ -353,6 +363,8 @@ function renderHeader() {
   if (hz) $("hz-val").dataset.tip = hzTip(hz);
   else delete $("hz-val").dataset.tip;
 }
+
+const OLD_LEVEL = "Mouse tidak mengirim angka baterai yang baru.\nIni angka terakhir yang diketahui, jadi isi sebenarnya bisa sudah berubah.";
 
 let tourAsked = false;
 let lastExtras = "";
@@ -802,7 +814,9 @@ const memoryUnused = () => {
 };
 /** Its DPI is set in the mouse's memory only: no "Mode profil" to choose. */
 const memoryMouse = () => stagesOnSave() || memoryUnused();
-const shownExtras = () => (caps()?.extras ?? []).filter((x) => x.key !== "profile_mode" || !memoryMouse());
+// a PAW3955 Master without a readable value for a setting does not have it: the driver refuses it, and ATK HUB hides it too
+const shownExtras = () =>
+  (caps()?.extras ?? []).filter((x) => (x.key !== "profile_mode" || !memoryMouse()) && !(caps()!.id === "atk-3955" && dev?.settings && dev.settings.extras?.[x.key] === undefined));
 /** Back to the mouse's own memory at once, with the other open edits; a DPI typed for "Dari PC" has no place there. */
 function toMemory() {
   if (!memoryUnused() || busy || !live()) return;
@@ -1061,9 +1075,11 @@ function renderBatteryView() {
   renderBattery($("chart"), battery, span);
   const estEl = $("est");
   const cal = calibText(battery.calib);
-  estEl.textContent =
+  const old = dev?.battery?.percent != null && !!dev.battery.stale;
+  estEl.textContent = old ? "angka terakhir, belum ada yang baru" :
     battery.estimate_hours != null ? `perkiraan sisa ${hoursText(battery.estimate_hours)}` : cal ? cal.line : "perkiraan muncul lagi setelah dicabut";
-  if (cal && battery.estimate_hours == null) estEl.dataset.tip = cal.tip;
+  if (old) estEl.dataset.tip = OLD_LEVEL;
+  else if (cal && battery.estimate_hours == null) estEl.dataset.tip = cal.tip;
   else delete estEl.dataset.tip;
   const since = Date.now() / 1000 - span;
   const b = batteryStats(battery.samples.filter((v) => v.t >= since));
@@ -1079,6 +1095,7 @@ function renderBatteryView() {
     ["Dicas", `${b.charges}×`, `dalam ${rangeLabel[range]}`],
     ["Terakhir dicas", lastCharge != null ? agoText(lastCharge) : "–", ""],
     ...(() => {
+      if (old) return [["Perlu dicas", "–", "menunggu angka baterai baru"]];
       const pct = dev?.battery?.charging ? null : (dev?.battery?.percent ?? null);
       const by = pct != null ? chargeBy(battery.samples, pct, prefs?.low_at[0] ?? 20) : null;
       return [["Perlu dicas", by ? by.when : "–", by ? by.sub : dev?.battery?.charging ? "sedang dicas" : "muncul setelah 1 hari data"]];
@@ -1127,7 +1144,7 @@ function syncOsdVolume() {
   paintRange(r);
   $("osd-volume-out").textContent = prefs.osd_volume ? `${prefs.osd_volume}%` : tr("Mati");
 }
-/** Settings > Suara > Suara aplikasi is the main switch: off also stops the popup sounds and their keep-alive hiss
+/** Settings > Suara > Suara aplikasi is the main switch: off also stops the popup sounds and their keep-awake tone
  * in Rust (osd_sound itself is kept, so they come back as they were). Older Rust without it: nothing to do. */
 function syncSoundMaster() {
   syncOsdVolume();
@@ -1329,7 +1346,10 @@ async function importAppSettings(file: File) {
   if (!yes) return;
   try {
     const win = await invoke<Record<string, unknown> | null>("import_app_settings", { json: await file.text() });
-    if (win && typeof win === "object") localStorage.setItem("spirit-ui", JSON.stringify(win)); // theme, sounds, language, ...
+    if (win && typeof win === "object") {
+      if (!win.look) Object.assign(win, { theme: ui.theme, mode: ui.mode, look: ui.look }); // a file from before 1.0.9: keep the look in use
+      localStorage.setItem("spirit-ui", JSON.stringify(win)); // theme, sounds, language, ...
+    }
     location.reload();
   } catch (err) {
     say(String(err), "err");
@@ -1519,6 +1539,7 @@ async function loadPrefs() {
   $<HTMLSelectElement>("osd-time").value = prefs.osd_time;
   $<HTMLSelectElement>("osd-style").value = prefs.osd_style;
   $<HTMLInputElement>("osd-opacity").value = String(prefs.osd_opacity);
+  paintRange($("osd-opacity")); // the coloured part of the slider starts at the saved value
   $("osd-opacity-out").textContent = `${prefs.osd_opacity}%`;
   $<HTMLInputElement>("low-hi").value = String(prefs.low_at[0]);
   $<HTMLInputElement>("low-lo").value = String(prefs.low_at[1]);
@@ -1795,9 +1816,11 @@ $("debounce").addEventListener("input", (e) => {
 });
 
 // ---- DPI sliders: log scale (so 400–1600 get as much room as 6400–26000), 100 DPI steps
-const dpiToPos = (d: number) => Math.round((Math.log(d / dpiMin()) / Math.log(maxDpi() / dpiMin())) * 1000);
+// the slider starts at 10 DPI on a mouse that goes down to 1: half of it would be for 1 to 224 DPI (typing still takes 1)
+const sliderMin = () => Math.max(10, dpiMin());
+const dpiToPos = (d: number) => Math.max(0, Math.round((Math.log(d / sliderMin()) / Math.log(maxDpi() / sliderMin())) * 1000));
 const posToDpi = (p: number) => {
-  return snapDpi(dpiMin() * Math.exp((p / 1000) * Math.log(maxDpi() / dpiMin())));
+  return snapDpi(sliderMin() * Math.exp((p / 1000) * Math.log(maxDpi() / sliderMin())));
 };
 let dpiDrag: number | null = null;
 $("stages").addEventListener("pointerdown", (e) => {

@@ -408,7 +408,7 @@ impl Driver for Huawei {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let r = self.xfer(&battery_request(self.rid)).ok()?;
-        decode_battery(&r).map(|p| Battery { percent: Some(p), charging: false })
+        decode_battery(&r).map(|p| Battery { percent: Some(p), charging: false, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

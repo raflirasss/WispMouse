@@ -33,14 +33,17 @@ Hub command enum (all codes from the bundle):
 |---|---|---|
 | 03 | GetWirelessMouseOnline | sends. Reply [6] == 1 = online. The hub asks it for **every** mouse connection, cable too |
 | 04 | GetBatteryLevel | sends. [6] percent, [7] 1 = charging, [8..9] mV big-endian |
-| 08 | GetEEPROM | sends, len 1..10, inside 0–189, the shortcuts (0x100–0x1BF) or the macros (0x300–0x14FF) |
+| 08 | GetEEPROM | sends, len 1..10, inside 0–189, the shortcuts (0x100–0x1BF), the macros (0x300–0x14FF) or the PAW3955 records below |
 | 07 | SetEEPROM | sends, only the hub's blocks below |
 | 01 | DownLoadData | sends: 4 bytes of our choice + 4 zeros. The reply's [12] is the connection type (see Polling) |
 | 0E / 0F | get / set config profile | sends. [6] = profile, 0-based; set has len 1 and one of 0..3 |
 | 10 | GetMouseCIDMID | sends. [6] CID, [7] MID, [12..15] unique id. Identifies the model |
 | 12 | GetMouseVersion | sends. [6].[7] shown as hex, [8] bit 0 = turn-around/13K feature |
+| 1D | GetDongleVersion | sends (PAW3955 Master and the report). [6].[7] as hex |
+| 17 / 16 | get / set far-distance mode ("Ultra Long Range") | sends on a PAW3955 Master. [6] = 0/1, set has len 10 |
+| 15 / 14 | get / set 4K-RGB mode | sends on a PAW3955 Master behind a `singleRgb` receiver. [6] = 0 off, 1 polling rate, 2 battery, 3 low battery, set has len 10 |
 | 0A | ReportMouseStatus | receives. [6] bit 0 DPI, bit 1 polling, bit 2 profile, bit 3 DPI light, bit 6 battery |
-| 02 DownLoadDriverStatus, 05/06/13 pairing, 09 RestoreFactory, 0D EnterUSBUpgradeMode, 14/15 4K-RGB mode, 16/17 far-distance mode, 18/19 dongle light, 1D dongle version, 5A/5B upgrade reports | | **never** |
+| 02 DownLoadDriverStatus, 05/06/13 pairing, 09 RestoreFactory, 0D EnterUSBUpgradeMode, 18/19 full-RGB dongle light, 5A/5B upgrade reports | | **never** |
 
 ## Which collection (2026-12-22)
 
@@ -75,9 +78,9 @@ Each value is stored as `[v, 0x55 - v]`. Addresses from the hub enum `Address`:
 | Addr | Field (hub name) | Values (hub UI) | Wispmouse |
 |---|---|---|---|
 | 0 | reportRate | 1/2/4/8 = 1000/500/250/125 Hz; 16/32/64 = 2K/4K/8K | 125–8000 (by connection); a model in no list up to 4000 |
-| 2 | maxDpi (= stage count) | 1..8 | read only |
+| 2 | maxDpi (= stage count) | 1..8 | read only; written on a PAW3955 Master |
 | 4 | currentDpi (active stage, 0-based) | | yes |
-| 6 | bhop (×10 ms) | | kept as read |
+| 6 | bhop (×10 ms), "Scroll Wheel Anti-Mistouch" | 0, 100..1000 ms | PAW3955 Master with CID 1 (steps of 50); else kept as read |
 | 8 | buttonOperationMode (bit 7 DPI toggle, bits 0–1 fast trigger) | | kept as read |
 | 10 | silentHeight (LOD) | see LOD below | yes |
 | 12 + 4n | dpi1..dpi8: `[x, y, flags, ck]` | see DPI below | yes, all 8 |
@@ -93,12 +96,16 @@ Each value is stored as `[v, 0x55 - v]`. Addresses from the hub enum `Address`:
 | 175 | linearCorrection (angle snapping) | 0/1 | yes |
 | 177 | rippleControl | 0/1 | yes |
 | 179 | moveCloseLights | | never |
-| 181, 183 | sensorEnable, sensorTime (×10 s) | | kept as read |
-| 185 | sensorModel | 0 basic, 1 competitive; 2 (20K "max") and 3 (13K) only on mice the hub's server data allows | 0/1 |
+| 181, 183 | sensorEnable, sensorTime (×10 s) | | kept as read; a sleep change on a PAW3955 Master sets 1 and the same time, as the hub does |
+| 185 | sensorModel | 0 basic, 1 competitive; 2 (20K "max") and 3 (13K) only on mice the hub's server data allows; 2 without a check on CID 1 | 0/1; 2 on a PAW3955 Master with CID 1 |
 | 187 | rfTxTime | | never |
-| 189 | angle (sensor angle) + switch | | never |
+| 189 | angle (sensor angle, i8) + switch | −30..30 | PAW3955 Master with CID 1 |
 | 227 | rollingDelay (wheel debounce) | | never (options not proven) |
-| 6912+ | PAW3955 DPI (6 bytes per stage), dynamic sensitivity, center point | | never |
+| 6912 + 6n | PAW3955 DPI rows | see DPI below | PAW3955 Master |
+| 6960 | dynamic sensitivity: switch, curve | curve 0 classic, 1 natural, 2 jump, 3 custom | 0..2 |
+| 6964–6983 | points of the custom curve | | never |
+| 6984 | center point: switch, position | 0..100 = 0..100, 101..200 = −1..−100 | yes |
+| 6992 | center point with x and y (`SensorCenterPointV2`, 4 mice) | | never |
 
 ### Blocks the hub writes (and the only writes Wispmouse sends)
 
@@ -119,7 +126,7 @@ Wispmouse reads the image first, changes only its own fields and writes the whol
 manage (bhop, button mode, the other stage of a DPI pair, sensor sleep) go back exactly as read. The whitelist also
 checks block contents: valid `[v, ck]` pairs in every managed and kept field, polling code 1/2/4/8/16/32 only, stage
 count 1..8 and stage below the count, debounce one of 0/1/2/4/8/15/20, sleep one of the hub's codes
-(3, 6, 12, 18, 30, 120, 150, 180), sensor mode 0/1, LOD 1..11, both DPI records with valid check
+(3, 6, 12, 18, 30, 120, 150, 180), sensor mode 0..2, LOD 1..11, both DPI records with valid check
 bytes. `Group::patch` runs every block through the same whitelist first, so a stored value it would refuse gives a clear error instead of a frame error.
 
 ### Reading safely
@@ -182,7 +189,11 @@ x = y; it reads x.
 | CORE26K | 50–26000 / 50 | `code = dpi/50 - 1`, flags 0 |
 | PAW3950 Ultra | 10–42000, steps 10 (≤ 10000), 50 (≤ 30000), 100 | ≤ 10000: `code = dpi/10 - 1`; ≤ 30000: `code = (dpi - 10050)/50`, flags `0x22`; above: `code = (dpi/2 - 10050)/50`, flags `0x33` |
 | PAW3311, PAW3395SE, PAW3315 | 15000/18000/16000 | lookup tables (not arithmetic): **not supported yet** |
-| PAW3955 MASTER | 1–50000 | separate area at 6912+: **not supported yet** |
+| PAW3955 MASTER | 1–50000, steps 1 (< 40000), 2 | 8 rows at 6912: `[x lo, x hi, y lo, y hi, flags, ck]`, value − 1; from 40000 up halved with flags `0x11` |
+
+A PAW3955 row is read like the hub reads it: 6 bytes, one row per request. The hub only warns about a wrong check byte and
+lets X and Y differ, so Wispmouse shows X in both cases. A row of all FF or 00, or outside 1–50000, shows no DPI for that
+stage only. A stage that is not changed is never rewritten; a changed one gets a clean row with X = Y.
 
 Test vectors in the driver were computed with a line-by-line copy of the hub's JS encoders, e.g. PAW3395 26000 →
 `07 07 88 BF` (identical to the Spirit Pro), PAW3950 Ultra 10050 → `00 00 22 33`, 42000 → `DB DB 33 6C`.
@@ -242,19 +253,37 @@ Four (0E reads, 0F selects). The hub waits 500 ms and reads everything again, an
 | `atk-3950` | PAW3950, PAW3950DM | 12: ATK X1 / F1 / Z1 PRO (MAX), U2 Ultra, U2 MINI, Y9 PRO MAX, MAD R MAJOR (+), X1 Ultra Max 2.0 (DM) |
 | `atk-26k` | CORE26K | 2: VXE R1SE+, R1SE+ Silent |
 | `atk-3950u` | PAW3950 Ultra | 45: ATK X1 / F1 / A9 / U2 / Z1 / Ghost / Duckbill Ultimate, EXTREME, Ultra, ZERO (EX), Flow 7, MAD R+, VXE R1 (PRO) 3950U revisions, … |
+| `atk-3955` | PAW3955 Master | 40: ATK A9 Air + (1,40 and 1,54), A9 Mini + / Ultimate +, X1 / F1 / U2 / Z1 / Ghost / ZERO EX +, PHANTOM, ARC 01, A9 / X1 MAG, … (six have no name in the hub) |
 
 Each group's `usb_ids` = the wired PIDs of its mice + all 45 receivers (any receiver can hold any of them). None of
 these IDs is a Press Play ID. The full table (CID, MID, name, sensor) is at the bottom of `compx_brands.rs`, generated
 from the hub's filter list.
 
+### What a PAW3955 Master offers (`caps_3955`)
+
+From the hub's conditions (3.2.37, static reading). Not verified on a real mouse; one report from an A9 Air + proves reading.
+
+| Setting | Offered on |
+|---|---|
+| Sensor mode MAX, sensor angle, bhop | CID 1 (the hub asks nothing else there; on CID 2 it asks its server) |
+| Dynamic sensitivity | all but 2,134 and 2,135 |
+| Center point | the same, without the four mice with the x/y record |
+| Long range | all |
+| Receiver light | behind the nine `singleRgb` receivers, among them 373B:1278 |
+
+A setting whose bytes have no valid check in the mouse is not shown and not written: its firmware may not have it. The report
+("Bacaan driver") reads all of this and never writes; it leaves out the unique id of cmd 10.
+
 ## Left out on purpose
 
-- 8000 Hz on a model that is in no list. Changing the number of DPI stages.
-- Sensor modes 2/3 (20K/13K "max"): the hub gates them on server-side upgrade data and firmware version.
-- Sensor angle (189): the hub shows it only from certain firmware versions per mouse.
-- Bhop, fast trigger, center point, wheel debounce, turn-around, decoration and receiver lights, far-distance mode,
-  pairing, factory reset, firmware upgrade.
-- Table-encoded sensors (PAW3311, PAW3395SE, PAW3315), PAW3955 MASTER, and the BITMOUSE (FF05) family.
+- 8000 Hz on a model that is in no list. Changing the number of DPI stages, except on a PAW3955 Master.
+- Sensor modes 2/3 (20K/13K "max") on the other groups: the hub gates them on server-side upgrade data and firmware
+  version. Mode 3 also needs a feature bit; it is offered nowhere.
+- On the other groups also: sensor angle, bhop, far-distance mode and the receiver light.
+- Custom dynamic-sensitivity curve, center point with x and y, fast trigger, DPI toggle, turn-around, wheel debounce (227: the hub
+  has no control for it), decoration light, full-RGB receiver light.
+- Never: pairing, factory reset, firmware upgrade.
+- Table-encoded sensors (PAW3311, PAW3395SE, PAW3315) and the BITMOUSE (FF05) family.
 - `official_exe`: the ATK HUB desktop client's process name is not proven. The web hub needs no exe, so it is `None`.
 
 ## MCHOSE: not Compx (no driver yet)

@@ -1071,7 +1071,7 @@ pub fn match_reply(q: &[u8], r: &[u8]) -> Option<Reply> {
 /// Battery from GetBatteryLevelStatus / its event: `[level %, next level, status]`. Level 0 = unknown.
 pub fn parse_battery(p: &[u8]) -> Battery {
     let charging = matches!(p[2], 1 | 2 | 3 | 4);
-    Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging }
+    Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging, ..Battery::now() }
 }
 
 /// CRC-16/CCITT-FALSE over a profile sector without its last two bytes, which hold it big-endian.
@@ -1157,7 +1157,7 @@ pub fn parse_dpi_list_2201(payload: &[u8]) -> Option<Vec<DpiRange>> {
 /// 0x1004 GetStatus reply payload: `[state of charge %, level bitmap, charging status, external power, ..]`.
 pub fn parse_unified_battery(p: &[u8]) -> Battery {
     // chargingStatus: 0 discharging, 1 charging, 2 charging slowly, 3 full, 4 fault (not 0x1000's numbering)
-    Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging: matches!(p[2], 1 | 2 | 3) }
+    Battery { percent: (1..=100).contains(&p[0]).then_some(p[0]), charging: matches!(p[2], 1 | 2 | 3), ..Battery::now() }
 }
 
 /// Lithium cell voltage to percent (OpenMouse's curve). An estimate: the mouse gives no percentage here.
@@ -1184,16 +1184,16 @@ pub fn parse_voltage(p: &[u8]) -> Battery {
     let mv = u16::from_be_bytes([p[0], p[1]]);
     let charging = p[2] & 0x80 != 0;
     let percent = if charging && p[2] & 0x03 == 2 { Some(100) } else { Some(percent_from_mv(mv)).filter(|&p| p > 0) };
-    Battery { percent, charging }
+    Battery { percent, charging, ..Battery::now() }
 }
 
 /// 0x1F20 getAdcMeasurement: `[mV MSB, mV LSB, flags]`, flags bit 0 = reading valid, bit 1 = charging.
 pub fn parse_adc(p: &[u8]) -> Battery {
     let mv = u16::from_be_bytes([p[0], p[1]]);
     if p[2] & 1 == 0 || mv == 0 {
-        return Battery { percent: None, charging: false };
+        return Battery { percent: None, charging: false, ..Battery::now() };
     }
-    Battery { percent: Some(percent_from_mv(mv)).filter(|&p| p > 0), charging: p[2] & 2 != 0 }
+    Battery { percent: Some(percent_from_mv(mv)).filter(|&p| p > 0), charging: p[2] & 2 != 0, ..Battery::now() }
 }
 
 /// A battery reading with the cable taken into account: a mouse on its USB cable is charging, whatever it reports.
@@ -3158,6 +3158,11 @@ impl Driver for Logitech {
         }
     }
 
+    fn forget_waits(&mut self) {
+        self.quiet_until = None;
+        self.family_tried.clear();
+    }
+
     fn is_open(&self) -> bool {
         self.open()
     }
@@ -3442,6 +3447,15 @@ pub fn superlight_caps() -> &'static Caps {
 mod tests {
     use super::*;
 
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        let later = Instant::now() + FAMILY_RETRY;
+        let mut d = Logitech { quiet_until: Some(later), family_tried: vec![(0xC5FF, later)], ..Default::default() };
+        d.forget_waits();
+        assert!(d.quiet_until.is_none() && d.family_tried.is_empty());
+    }
+
     fn hex(s: &str) -> Vec<u8> {
         s.split_whitespace().map(|b| u8::from_str_radix(b, 16).unwrap()).collect()
     }
@@ -3508,8 +3522,8 @@ mod tests {
         assert!(allowed(&st, &ft));
         assert!(!allowed(&req(false, 1, 8, 0, SWID, &[]), &ft)); // capabilities: not needed
         assert!(!allowed(&req(false, 1, 8, 2, SWID, &[]), &ft));
-        assert_eq!(parse_unified_battery(&[73, 0x04, 0, 0]), Battery { percent: Some(73), charging: false });
-        assert_eq!(parse_unified_battery(&[0, 0x02, 0, 0]), Battery { percent: None, charging: false });
+        assert_eq!(parse_unified_battery(&[73, 0x04, 0, 0]), Battery { percent: Some(73), charging: false, ..Battery::now() });
+        assert_eq!(parse_unified_battery(&[0, 0x02, 0, 0]), Battery { percent: None, charging: false, ..Battery::now() });
     }
 
     #[test]
@@ -3568,8 +3582,8 @@ mod tests {
         assert_eq!(rate_idx_from_ms(8), 1);
         assert_eq!(rate_idx_from_ms(3), 0);
         // 0x1000: level %, next level, status (1 = recharging)
-        assert_eq!(parse_battery(&[50, 30, 0]), Battery { percent: Some(50), charging: false });
-        assert_eq!(parse_battery(&[0, 0, 1]), Battery { percent: None, charging: true });
+        assert_eq!(parse_battery(&[50, 30, 0]), Battery { percent: Some(50), charging: false, ..Battery::now() });
+        assert_eq!(parse_battery(&[0, 0, 1]), Battery { percent: None, charging: true, ..Battery::now() });
     }
 
     /// The three examples of getSensorDpiRanges in the 0x2202 document.
@@ -3678,12 +3692,12 @@ mod tests {
     #[test]
     fn unified_battery_charging_from_cable() {
         let b = parse_unified_battery(&[73, 0x04, 0, 0]);
-        assert_eq!(b, Battery { percent: Some(73), charging: false });
+        assert_eq!(b, Battery { percent: Some(73), charging: false, ..Battery::now() });
         // chargingStatus says it, also behind a receiver
         for (status, on) in [(1, true), (2, true), (3, true), (4, false), (7, false)] {
             assert_eq!(parse_unified_battery(&[73, 0x04, status, 1]).charging, on, "{status}");
         }
-        assert_eq!(with_cable(b.clone(), true), Battery { percent: Some(73), charging: true });
+        assert_eq!(with_cable(b.clone(), true), Battery { percent: Some(73), charging: true, ..Battery::now() });
         assert_eq!(with_cable(b, false).charging, false);
         // 0x1000 keeps its own documented status, the cable only adds to it
         assert!(with_cable(parse_battery(&[50, 30, 1]), false).charging);
@@ -3709,7 +3723,7 @@ mod tests {
         // 0x1000 event on the cable: charging from the cable even when the status byte says discharging
         let mut wired = Logitech { ix: WIRED_IX, feats: Feats { battery: 5, ..Default::default() }, ..Default::default() };
         wired.on_input(&c, &hex("10 FF 05 00 3C 00 00"));
-        assert_eq!(c.state().battery, Some(Battery { percent: Some(60), charging: true }));
+        assert_eq!(c.state().battery, Some(Battery { percent: Some(60), charging: true, ..Battery::now() }));
     }
 
     /// Receiver present but nothing to use: a reason in State.error; "connected" is kept only for our own mouse.
@@ -5146,16 +5160,16 @@ mod tests {
     fn voltage_battery_and_charging() {
         assert_eq!((percent_from_mv(4300), percent_from_mv(4186), percent_from_mv(3811), percent_from_mv(3400)), (100, 100, 50, 0));
         assert_eq!(percent_from_mv(3835), 55);
-        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x00]), Battery { percent: Some(50), charging: false });
-        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x80]), Battery { percent: Some(50), charging: true });
-        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x82]), Battery { percent: Some(100), charging: true });
-        assert_eq!(parse_voltage(&[0, 0, 0]), Battery { percent: None, charging: false });
-        assert_eq!(parse_adc(&[0x0E, 0xE3, 0x03]), Battery { percent: Some(50), charging: true });
-        assert_eq!(parse_adc(&[0x0E, 0xE3, 0x02]), Battery { percent: None, charging: false });
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x00]), Battery { percent: Some(50), charging: false, ..Battery::now() });
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x80]), Battery { percent: Some(50), charging: true, ..Battery::now() });
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x82]), Battery { percent: Some(100), charging: true, ..Battery::now() });
+        assert_eq!(parse_voltage(&[0, 0, 0]), Battery { percent: None, charging: false, ..Battery::now() });
+        assert_eq!(parse_adc(&[0x0E, 0xE3, 0x03]), Battery { percent: Some(50), charging: true, ..Battery::now() });
+        assert_eq!(parse_adc(&[0x0E, 0xE3, 0x02]), Battery { percent: None, charging: false, ..Battery::now() });
 
         let (mut lg, c) = onboard_mouse(c094_sector());
         lg.fake.as_mut().unwrap().volt = [0x0E, 0xE3, 0x80];
-        assert_eq!(lg.read_battery(&c), Some(Battery { percent: Some(50), charging: true }));
+        assert_eq!(lg.read_battery(&c), Some(Battery { percent: Some(50), charging: true, ..Battery::now() }));
         lg.fake.as_mut().unwrap().volt[2] = 0x03; // the ADC feature has its own flags
         // the ADC feature alone, and a voltage event asks again
         lg.feats = Feats { volt: 0, adc: 14, ..lg.feats };

@@ -90,8 +90,8 @@ impl Proto for Bytech {
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = ask(l, 0x02, 0x81)?;
         match r[5] {
-            0xE4 => Some(Battery { percent: Some(100), charging: false }),
-            p if p <= 100 => Some(Battery { percent: Some(p).filter(|&p| p > 0), charging: false }),
+            0xE4 => Some(Battery { percent: Some(100), charging: false, ..Battery::now() }),
+            p if p <= 100 => Some(Battery { percent: Some(p).filter(|&p| p > 0), charging: false, ..Battery::now() }),
             _ => None,
         }
     }

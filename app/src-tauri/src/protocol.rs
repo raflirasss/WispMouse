@@ -317,11 +317,46 @@ pub fn parse_firmware(r: &[u8]) -> Firmware {
 pub struct Battery {
     pub percent: Option<u8>,
     pub charging: bool,
+    /// `percent` is an earlier level: the mouse answered without one since. The next real level clears it.
+    pub stale: bool,
+    #[serde(skip)]
+    pub at: LevelAt,
+}
+
+/// When `Battery.percent` was read. Only for the report: two readings that differ in time alone are the same reading.
+#[derive(Clone, Copy, Debug)]
+pub struct LevelAt(pub std::time::Instant);
+
+impl PartialEq for LevelAt {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Battery {
+    /// The base of a reading that was just taken: `Battery { percent, charging, ..Battery::now() }`.
+    pub fn now() -> Battery {
+        Battery { percent: None, charging: false, stale: false, at: LevelAt(std::time::Instant::now()) }
+    }
+
+    /// A reading without a level keeps the last known one (the tray number stays, "full" can still fire), marked stale.
+    pub fn keep(mut self, prev: Option<&Battery>) -> Battery {
+        if let (None, Some(p)) = (self.percent, prev.filter(|p| p.percent.is_some())) {
+            (self.percent, self.at) = (p.percent, p.at);
+            self.stale = true;
+        }
+        self
+    }
+
+    /// The same level, no longer confirmed by the mouse.
+    pub fn old(self) -> Battery {
+        Battery { stale: self.percent.is_some(), ..self }
+    }
 }
 
 pub fn parse_battery(r: &[u8]) -> Battery {
     let pct = r[8];
-    Battery { percent: (1..=100).contains(&pct).then_some(pct), charging: r[9] == 1 }
+    Battery { percent: (1..=100).contains(&pct).then_some(pct), charging: r[9] == 1, ..Battery::now() }
 }
 
 /// The 60-byte settings payload exactly as the mouse returned it (unknown bytes are preserved on write).
@@ -621,7 +656,9 @@ mod tests {
         off[4 + 19..4 + 22].fill(0);
         let fw = parse_firmware(&off);
         assert_eq!((fw.model.as_str(), fw.max_dpi, fw.known()), ("Spirit", 12000, false));
-        assert_eq!(parse_battery(&hexf(BAT)), Battery { percent: Some(44), charging: false });
+        assert_eq!(parse_battery(&hexf(BAT)), Battery { percent: Some(44), charging: false, ..Battery::now() });
+        // what the window gets
+        assert_eq!(serde_json::to_string(&parse_battery(&hexf(BAT))).unwrap(), r#"{"percent":44,"charging":false,"stale":false}"#);
         let (_, s) = parse_settings(&hexf(SET)).unwrap();
         assert_eq!(
             s,

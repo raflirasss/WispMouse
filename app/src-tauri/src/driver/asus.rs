@@ -567,7 +567,7 @@ pub fn parse_power(d: &[u8]) -> Option<Power> {
 /// `12 07`: battery percent and charging; 0 % is what a sleeping mouse answers (no level).
 pub fn parse_battery(d: &[u8]) -> Option<Battery> {
     (d.len() >= 10 && d[..2] == READ_POWER)
-        .then(|| Battery { percent: (d[4] > 0).then(|| d[4].min(100)), charging: d[9] > 0 })
+        .then(|| Battery { percent: (d[4] > 0).then(|| d[4].min(100)), charging: d[9] > 0, ..Battery::now() })
 }
 
 /// Receiver pair list `a0 00 <count LE16> [pid LE16, report, notify] ...`: (pid, report).
@@ -923,10 +923,8 @@ impl Asus {
         let mut b = parse_battery(&self.exchange(&READ_POWER).ok()?)?;
         let st = cx.state();
         b.charging |= st.cable;
-        if b.percent.is_none() {
-            b.percent = st.battery.and_then(|p| p.percent);
-        }
-        Some(b)
+        // no level in this answer: the last known one stays
+        Some(b.keep(st.battery.as_ref()))
     }
 
     /// Puts `h` in State (settings, profile, mouse firmware).
@@ -1098,6 +1096,10 @@ impl Driver for Asus {
         Connect::Ok
     }
 
+    fn forget_waits(&mut self) {
+        self.omni_miss = None;
+    }
+
     fn is_open(&self) -> bool {
         self.pid.is_some()
     }
@@ -1227,6 +1229,15 @@ impl Driver for Asus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        let mut d = Asus::new(&GLADIUS2);
+        d.omni_miss = Some((vec![OMNI_PID], Instant::now()));
+        d.forget_waits();
+        assert!(d.omni_miss.is_none());
+    }
     use std::sync::{Arc, Mutex};
 
     fn hex(f: &[u8]) -> String {
@@ -1319,7 +1330,7 @@ mod tests {
         // "decodes the power page block from 12 07"
         let mut r = packet("12 07 00 00 64 04 1e 04 10 01 01 00");
         assert_eq!(parse_power(&r), Some(Power { sleep: 4, warn: 30, btype: 1, charge: 0 }));
-        assert_eq!(parse_battery(&r), Some(Battery { percent: Some(100), charging: true }));
+        assert_eq!(parse_battery(&r), Some(Battery { percent: Some(100), charging: true, ..Battery::now() }));
         r[5] = 0xFF;
         assert_eq!(parse_power(&r).unwrap().sleep, SLEEP_NEVER);
         r[5] = 9;
@@ -1591,7 +1602,7 @@ mod tests {
         assert_eq!(s.rate_idx, 4); // 1000 Hz
         let x = |k: &str| s.extras.get(k).copied();
         assert_eq!((x("lod"), x("angle_snap"), x("angle_tune"), x("sleep"), x("low_battery")), (Some(0), Some(0), Some(0), Some(3), Some(10)));
-        assert_eq!(st.battery, Some(Battery { percent: Some(80), charging: false }));
+        assert_eq!(st.battery, Some(Battery { percent: Some(80), charging: false, ..Battery::now() }));
         assert_eq!((st.profile, st.firmware.unwrap().mouse.as_str()), (Some(1), "1.00.15"));
         assert_eq!(sent(&mut d), ["12 07", "12 04 00", "12 04 02", "12 04 03", "12 00", "12 06", "12 07"]);
         // a rate outside Wispmouse's list is shown as 0 and kept

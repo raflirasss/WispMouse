@@ -303,7 +303,7 @@ impl Driver for AjazzNj {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let r = self.send(&request(GET_BATTERY), true).ok()?;
-        (r.len() >= 9 && r[0] == GET_BATTERY).then(|| Battery { percent: Some(r[7].min(100)), charging: r[8] != 0 })
+        (r.len() >= 9 && r[0] == GET_BATTERY).then(|| Battery { percent: Some(r[7].min(100)), charging: r[8] != 0, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

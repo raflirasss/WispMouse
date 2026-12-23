@@ -370,7 +370,7 @@ fn battery(p: &[u8]) -> Option<Battery> {
     }
     let word = u16::from_le_bytes([p[1], p[2]]);
     let percent = if p.len() >= 7 && p[2] <= 100 { p[2] } else if word <= 100 { word as u8 } else { return None };
-    Some(Battery { percent: Some(percent), charging: p.len() >= 5 && p[1] != 0 })
+    Some(Battery { percent: Some(percent), charging: p.len() >= 5 && p[1] != 0, ..Battery::now() })
 }
 
 #[cfg(test)]

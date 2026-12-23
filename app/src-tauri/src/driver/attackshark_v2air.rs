@@ -358,7 +358,7 @@ impl Proto for V2Air {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = ask(l, frame(BATTERY, 0, 0, &[])).ok()?;
-        (r[6] <= 100).then(|| Battery { percent: Some(r[6]), charging: r[7] == 1 })
+        (r[6] <= 100).then(|| Battery { percent: Some(r[6]), charging: r[7] == 1, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

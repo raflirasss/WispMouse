@@ -669,7 +669,7 @@ impl Driver for Darmoshark {
         match res {
             Ok((st, s, y)) => {
                 self.max_rates = st.max_rates;
-                let bat = Battery { percent: Some(st.battery), charging: st.charge == 1 };
+                let bat = Battery { percent: Some(st.battery), charging: st.charge == 1, ..Battery::now() };
                 cx.update(|state| {
                     state.battery = Some(bat);
                     if let (Some(f), Some(v)) = (state.firmware.as_mut(), fw) {
@@ -687,7 +687,7 @@ impl Driver for Darmoshark {
 
     fn read_battery(&mut self, _cx: &Ctx) -> Option<Battery> {
         let st = self.read_status().ok()?;
-        Some(Battery { percent: Some(st.battery), charging: st.charge == 1 })
+        Some(Battery { percent: Some(st.battery), charging: st.charge == 1, ..Battery::now() })
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {

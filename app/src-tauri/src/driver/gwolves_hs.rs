@@ -327,7 +327,7 @@ impl Proto for GWolvesHs {
 
     fn battery(&mut self, l: &mut dyn Link) -> Option<Battery> {
         let r = transact(l, simple(BATTERY)).ok()?;
-        (r[5] <= 100).then(|| Battery { percent: Some(r[5]).filter(|&p| p > 0), charging: r[6] == 1 })
+        (r[5] <= 100).then(|| Battery { percent: Some(r[5]).filter(|&p| p > 0), charging: r[6] == 1, ..Battery::now() })
     }
 
     fn firmware(&mut self, l: &mut dyn Link) -> Option<Firmware> {

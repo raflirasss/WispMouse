@@ -457,7 +457,7 @@ fn parse_note(buf: &[u8]) -> Option<(u8, Option<Note>)> {
         // the level is 1..10 (`ef`: 10 steps for every model), anything else is a percentage
         0x40 | 0x41 if b <= 100 => {
             let percent = if (1..=10).contains(&b) { b * 10 } else { b };
-            Some(Note::Battery(Battery { percent: Some(percent), charging: a == 3 }))
+            Some(Note::Battery(Battery { percent: Some(percent), charging: a == 3, ..Battery::now() }))
         }
         0x50 => Some(Note::Ack { ok: a == 0, id: b }),
         0x10 | 0x40 | 0x41 | 0x70 | 0x90 => None,
@@ -884,7 +884,7 @@ impl Driver for IgnixV2 {
     fn read_battery(&mut self, cx: &Ctx) -> Option<Battery> {
         self.profile().ok()?;
         let shown = cx.state();
-        Some(self.battery.clone().or(shown.battery).unwrap_or(Battery { percent: None, charging: shown.cable }))
+        Some(self.battery.clone().or(shown.battery.map(Battery::old)).unwrap_or(Battery { percent: None, charging: shown.cable, ..Battery::now() }))
     }
 
     fn fresh_settings(&mut self, cx: &Ctx) -> Result<Option<Settings>, String> {
@@ -1196,8 +1196,8 @@ mod tests {
     #[test]
     fn reports_from_the_mouse() {
         assert_eq!(parse_note(&[3, 0xAD, 0x10, 4, 0, 0]), Some((0xAD, Some(Note::Stage(4)))));
-        assert_eq!(parse_note(&[3, 0xD0, 0x40, 1, 7]), Some((0xD0, Some(Note::Battery(Battery { percent: Some(70), charging: false })))));
-        assert_eq!(parse_note(&[3, 0xD0, 0x41, 3, 85]), Some((0xD0, Some(Note::Battery(Battery { percent: Some(85), charging: true })))));
+        assert_eq!(parse_note(&[3, 0xD0, 0x40, 1, 7]), Some((0xD0, Some(Note::Battery(Battery { percent: Some(70), charging: false, ..Battery::now() })))));
+        assert_eq!(parse_note(&[3, 0xD0, 0x41, 3, 85]), Some((0xD0, Some(Note::Battery(Battery { percent: Some(85), charging: true, ..Battery::now() })))));
         assert_eq!(parse_note(&[3, 0xA8, 0x50, 0, 4]), Some((0xA8, Some(Note::Ack { ok: true, id: 4 }))));
         assert_eq!(parse_note(&[3, 0xA8, 0x80, 0, 2]), Some((0xA8, Some(Note::Changed))));
         assert_eq!(parse_note(&[3, 0x10, 0x10, 9, 0]), Some((0x10, None)));
@@ -1339,7 +1339,7 @@ mod tests {
         sim!().events.extend([vec![3, 0xAF, 0x10, 5, 0], vec![3, 0xAF, 0x40, 1, 6]]);
         d.pump(&cx);
         let s = cx.state();
-        assert_eq!((s.settings.unwrap().active_stage, s.battery), (5, Some(Battery { percent: Some(60), charging: false })));
+        assert_eq!((s.settings.unwrap().active_stage, s.battery), (5, Some(Battery { percent: Some(60), charging: false, ..Battery::now() })));
         // another mouse talks on the receiver: nothing more goes there
         d.dongle = true;
         sim!().events.push_back(vec![3, 0x10, 0x40, 1, 60]);

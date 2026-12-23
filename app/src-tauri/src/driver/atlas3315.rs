@@ -381,7 +381,7 @@ fn parse_note(buf: &[u8]) -> Option<Note> {
     match (r, i) {
         (0x10, 0x50) => Some(Note::Ack { ok: a == 0, id: o }),
         (0x10, 0x20) => None,
-        (0x10, _) if i & 0x40 != 0 => Some(Note::Power(Battery { percent: Some(o.min(100)), charging: a == 3 })),
+        (0x10, _) if i & 0x40 != 0 => Some(Note::Power(Battery { percent: Some(o.min(100)), charging: a == 3, ..Battery::now() })),
         _ => None,
     }
 }
@@ -389,10 +389,8 @@ fn parse_note(buf: &[u8]) -> Option<Note> {
 /// Battery shown on a tick that only proved the mouse answers: the last power event, else the level State already
 /// shows (never an unknown that wipes a known level); the cable means charging.
 fn battery_now(event: Option<&Battery>, cable: bool, shown: Option<&Battery>) -> Battery {
-    let mut b = event.or(shown).cloned().unwrap_or(Battery { percent: None, charging: false });
-    if b.percent.is_none() {
-        b.percent = shown.and_then(|s| s.percent);
-    }
+    // the last event is the newest level this mouse gives, so it is not stale; one from before this connection is
+    let mut b = event.cloned().unwrap_or_else(Battery::now).keep(shown);
     if event.is_none() {
         // the shown flag may be an old cable one: only the cable (or a power event) says charging
         b.charging = false;
@@ -1719,9 +1717,9 @@ mod tests {
         assert_eq!(parse_note(&[3, 0x00, 0x10, 0x09, 0x00]), None);
         assert_eq!(
             parse_note(&[3, 0x10, 0x41, 0x03, 0x55]),
-            Some(Note::Power(Battery { percent: Some(85), charging: true }))
+            Some(Note::Power(Battery { percent: Some(85), charging: true, ..Battery::now() }))
         );
-        assert_eq!(parse_note(&[3, 0x10, 0x41, 0x02, 0xC8]), Some(Note::Power(Battery { percent: Some(100), charging: false })));
+        assert_eq!(parse_note(&[3, 0x10, 0x41, 0x02, 0xC8]), Some(Note::Power(Battery { percent: Some(100), charging: false, ..Battery::now() })));
         assert_eq!(parse_note(&[3, 0x10, 0x20, 0x01, 0x00]), None, "polling change is ignored like the Hub's listener");
         assert_eq!(parse_note(&[1, 0x10, 0x41, 0x03, 0x55]), None, "other report IDs are not notifications");
     }
@@ -2041,7 +2039,7 @@ mod tests {
     /// turns a known level into an unknown one.
     #[test]
     fn battery_kept_across_reconnect() {
-        let bat = |p: Option<u8>, c: bool| Battery { percent: p, charging: c };
+        let bat = |p: Option<u8>, c: bool| Battery { percent: p, charging: c, ..Battery::now() };
         let mut d = Atlas3315 { battery: Some(bat(Some(66), false)), ..Default::default() };
         d.release();
         assert_eq!(d.battery, Some(bat(Some(66), false)), "release keeps the level");
@@ -2049,8 +2047,8 @@ mod tests {
         // tick: event wins, cable means charging
         assert_eq!(battery_now(Some(&bat(Some(40), false)), true, Some(&bat(Some(66), false))), bat(Some(40), true));
         // no event since start: the level State shows stays, without an old charging flag
-        assert_eq!(battery_now(None, false, Some(&bat(Some(66), true))), bat(Some(66), false));
-        assert_eq!(battery_now(None, true, Some(&bat(Some(66), false))), bat(Some(66), true));
+        assert_eq!(battery_now(None, false, Some(&bat(Some(66), true))), bat(Some(66), false).old());
+        assert_eq!(battery_now(None, true, Some(&bat(Some(66), false))), bat(Some(66), true).old());
         // nothing known at all: unknown, as before
         assert_eq!(battery_now(None, false, None), bat(None, false));
     }

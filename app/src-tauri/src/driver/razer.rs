@@ -724,7 +724,7 @@ pub fn parse_battery(level: &[u8], charging: Option<&[u8]>) -> Battery {
     let raw = level.get(1).copied().unwrap_or(255);
     let percent = (raw != 255).then_some((raw as u16 * 100 / 255) as u8);
     let charging = charging.and_then(|c| c.get(1)).is_some_and(|s| matches!(s, 1 | 4));
-    Battery { percent, charging }
+    Battery { percent, charging, ..Battery::now() }
 }
 
 /// High-speed wire code -> rate index (0 = not one of ours, e.g. 250 Hz).
@@ -1803,6 +1803,10 @@ impl Driver for Razer {
         if failed { Connect::Failed } else { Connect::Absent }
     }
 
+    fn forget_waits(&mut self) {
+        self.failed.clear();
+    }
+
     fn is_open(&self) -> bool {
         self.mouse.is_some()
     }
@@ -2213,6 +2217,15 @@ impl Driver for Razer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        let mut d = Razer::default();
+        d.failed = vec![Failed { pid: 0x00BE, until: None }, Failed { pid: 0x00BF, until: Some(Instant::now() + NO_PATH_RETRY) }];
+        d.forget_waits();
+        assert!(d.failed.is_empty());
+    }
     use std::sync::{Arc, Mutex};
 
     fn hex(s: &str) -> Vec<u8> {
@@ -2439,10 +2452,10 @@ mod tests {
         assert_eq!(parse_reply(&q, &r), Reply::Other);
         assert_eq!(parse_reply(&q, &r[..20]), Reply::Other);
         // battery: level / 255 * 100 floored; only 255 = no reading; charging 1 / 4
-        assert_eq!(parse_battery(&[0, 128], Some(&[0, 1])), Battery { percent: Some(50), charging: true });
-        assert_eq!(parse_battery(&[0, 255], Some(&[0, 0])), Battery { percent: None, charging: false });
-        assert_eq!(parse_battery(&[0, 254], Some(&[0, 5])), Battery { percent: Some(99), charging: false });
-        assert_eq!(parse_battery(&[0, 200], None), Battery { percent: Some(78), charging: false });
+        assert_eq!(parse_battery(&[0, 128], Some(&[0, 1])), Battery { percent: Some(50), charging: true, ..Battery::now() });
+        assert_eq!(parse_battery(&[0, 255], Some(&[0, 0])), Battery { percent: None, charging: false, ..Battery::now() });
+        assert_eq!(parse_battery(&[0, 254], Some(&[0, 5])), Battery { percent: Some(99), charging: false, ..Battery::now() });
+        assert_eq!(parse_battery(&[0, 200], None), Battery { percent: Some(78), charging: false, ..Battery::now() });
         assert!(parse_battery(&[0, 10], Some(&[0, 4])).charging);
         // an empty battery is 0 %, not "no reading"
         assert_eq!(parse_battery(&[0, 0], None).percent, Some(0));

@@ -608,7 +608,7 @@ impl Mm712 {
 
     fn put_state(&self, cx: &Ctx, st: &Status, set: Settings, ev: Event) {
         let profile = (self.full()).then_some(st.profile + 1);
-        let bat = Battery { percent: Some(st.battery), charging: st.charging };
+        let bat = Battery { percent: Some(st.battery), charging: st.charging, ..Battery::now() };
         cx.update_event(
             |s| {
                 s.settings = Some(set);
@@ -785,7 +785,7 @@ impl Driver for Mm712 {
                 s.mode = Some(if st.wireless { MODE_DONGLE } else { MODE_CABLE }.into());
             });
         }
-        Some(Battery { percent: Some(st.battery), charging: st.charging })
+        Some(Battery { percent: Some(st.battery), charging: st.charging, ..Battery::now() })
     }
 
     fn refresh_model(&mut self, cx: &Ctx) {
@@ -1138,7 +1138,7 @@ pub mod tests {
             let st = cx.state();
             let s = st.settings.unwrap();
             assert_eq!((s.dpi, s.active_stage, s.debounce_ms), (stages([800, 1600]), 2, 3));
-            assert_eq!(st.battery, Some(Battery { percent: Some(42), charging: size == 64 }));
+            assert_eq!(st.battery, Some(Battery { percent: Some(42), charging: size == 64, ..Battery::now() }));
             assert_eq!((st.profile, st.cable, st.responding), (Some(1), size == 64, true));
             assert_eq!(st.mode.as_deref(), Some(if size == 32 { MODE_DONGLE } else { MODE_CABLE }));
         }

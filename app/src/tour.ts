@@ -102,6 +102,12 @@ function buildSteps(): Step[] {
       title: "Tetap jalan di tray",
       text: "Menutup jendela tidak mematikan app: app tetap di tray (pojok kanan bawah layar). Klik kanan ikonnya untuk ganti DPI atau polling dengan cepat.",
     },
+    {
+      tab: null,
+      target: q("#donate"),
+      title: "Dukung Wispmouse",
+      text: "Wispmouse gratis, dan semua fiturnya tetap gratis. Kalau kamu terbantu, donasimu dipakai untuk memperbaiki bug dan menambah fitur, menambah dan mengetes mouse baru, serta sertifikat installer. Tombol ini membuka halaman donasi di browser.",
+    },
   ];
   return all.filter((s) => !!s) as Step[];
 }
@@ -130,7 +136,8 @@ function place() {
   const vw = innerWidth;
   const vh = innerHeight;
   const r = t?.getBoundingClientRect();
-  const hole = r ? { x: Math.max(0, r.left - PAD), y: Math.max(0, r.top - PAD), w: Math.min(vw, r.width + PAD * 2), h: Math.min(vh, r.height + PAD * 2) } : { x: vw, y: vh, w: 0, h: 0 };
+  const pad = t?.closest(".titlebar") ? 2 : PAD; // the title bar has no room for more
+  const hole = r ? { x: Math.max(0, r.left - pad), y: Math.max(0, r.top - pad), w: Math.min(vw, r.width + pad * 2), h: Math.min(vh, r.height + pad * 2) } : { x: vw, y: vh, w: 0, h: 0 };
   const page = t?.closest("main")?.getBoundingClientRect();
   if (page) {
     // part of a page: never over the tabs or the footer, however tall it is
@@ -138,7 +145,7 @@ function place() {
     hole.y = Math.max(hole.y, page.top);
     hole.h = end - hole.y;
   }
-  if (r) hole.w = Math.min(r.right + PAD, vw - 4) - hole.x; // the ring stays visible at the right edge
+  if (r) hole.w = Math.min(r.right + pad, vw - 4) - hole.x; // the ring stays visible at the right edge
   const [top, bottom, left, right, ring, card] = [...root.children] as HTMLElement[];
   const set = (e: HTMLElement, x: number, y: number, w: number, h: number) => Object.assign(e.style, { left: `${x}px`, top: `${y}px`, width: `${Math.max(0, w)}px`, height: `${Math.max(0, h)}px` });
   set(top, 0, 0, vw, hole.y);

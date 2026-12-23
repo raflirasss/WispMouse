@@ -701,7 +701,7 @@ impl Corsair {
         let level = self.b_value(s, 0x0F).ok()?;
         let charging = self.b_value(s, 0x10).ok() == Some(1);
         let pct = (level <= 1000).then(|| ((level + 5) / 10) as u8).filter(|p| (1..=100).contains(p));
-        Some(Battery { percent: pct, charging })
+        Some(Battery { percent: pct, charging, ..Battery::now() })
     }
 
     /// Back to hardware mode (mode 1), retried; Err while the mouse is still in software mode.

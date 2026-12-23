@@ -33,9 +33,13 @@
 //! An unreadable polling or stage (and 8000 Hz on a model that is in no list) or a DPI record that does not decode is shown as 0 (`KEEP`); 0 in a request keeps the
 //! stored value, 1..n is an explicit pick (see `Group::patch`).
 //!
-//! Not handled here (left for later, see the doc): mice with table-encoded DPI (PAW3311, PAW3315, PAW3395SE),
-//! PAW3955 MASTER (other DPI area), and the hub's second family on usage page FF05 ("BITMOUSE", other protocol).
+//! PAW3955 Master mice (`ATK_3955`) have their DPI rows at 0x1B00 and a few settings of their own; both are appended to the
+//! image (see `IMAGE3955`), so they are compared, written and read back like the rest.
+//!
+//! Not handled here (left for later, see the doc): mice with table-encoded DPI (PAW3311, PAW3315, PAW3395SE)
+//! and the hub's second family on usage page FF05 ("BITMOUSE", other protocol).
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -76,6 +80,14 @@ const PROFILE_READ: u8 = 0x0E;
 const PROFILE_SET: u8 = 0x0F;
 const PROFILES: u8 = 4;
 const VERSION: u8 = 0x12;
+/// Firmware of the receiver (the hub's `GetDongleVersion`).
+const RX_VERSION: u8 = 0x1D;
+/// The light of a receiver with one LED group (the hub's `singleRgb`: `Set4KRGBMode` / `Get4KRGBMode`).
+const LED_SET: u8 = 0x14;
+const LED_GET: u8 = 0x15;
+/// The hub's "Ultra Long Range Mode" (`SetFarDistanceMode` / `GetFarDistanceMode`).
+const FAR_SET: u8 = 0x16;
+const FAR_GET: u8 = 0x17;
 const CHUNK: usize = 10;
 /// Bytes of the settings image we read: everything up to the sensor block (181..186) and the RF byte after it.
 const IMAGE: usize = 190;
@@ -92,9 +104,16 @@ const REPLY_ECHOES_ADDR: bool = false;
 
 // flash addresses (ATK hub enum `Address`)
 const A_RATE: usize = 0;
-const A_COUNT: usize = 2; // "maxDpi": number of stages, never written by us
+const A_COUNT: usize = 2; // "maxDpi": number of stages, only written on a PAW3955 Master
 const A_STAGE: usize = 4;
+const A_BHOP: usize = 6; // the hub's wheel anti-mistouch, ms / 10, 0 = off
 const A_LOD: usize = 10; // "silentHeight"
+const A_ANGLE: usize = 189; // sensor angle: [degrees (i8), check, on, check]
+const A_DYNAMIC: usize = 6960; // dynamic sensitivity: [on, check, curve, check]
+const A_CENTER: usize = 6984; // sensor centre point: [on, check, position, check]
+/// Settings with a command of their own, no flash address: they get a number behind the flash.
+const V_FAR: usize = 0x1_0000;
+const V_LED: usize = 0x1_0001;
 const A_DPI: usize = 12; // dpi1..dpi8, 4 bytes each
 const A_DEBOUNCE: usize = 169; // "stabilizationTime"
 const A_MOTION_SYNC: usize = 171;
@@ -102,7 +121,7 @@ const A_SLEEP: usize = 173; // "closeLedTime", seconds / 10
 const A_ANGLE_SNAP: usize = 175; // "linearCorrection"
 const A_RIPPLE: usize = 177;
 const A_SENSOR_BLOCK: usize = 181; // sensorEnable, sensorTime, sensorModel
-const A_SENSOR_MODE: usize = 185; // "sensorModel": 0 basic, 1 competitive firmware
+const A_SENSOR_MODE: usize = 185; // "sensorModel": 0 basic, 1 competitive, 2 MAX (PAW3955 Master with CID 1)
 const A_COLOR: usize = 44; // dpi1Color..dpi8Color, [r, g, b, check] each, two at a time like the DPI
 const A_EFFECT: usize = 76; // "dpiRGBLightingEffects": 1 steady, 2 breathing; [0, 0] while the light is off
 const A_BRIGHT: usize = 78;
@@ -153,7 +172,8 @@ pub enum Sensor {
     Core26k,
     /// PAW3950 Ultra: 10..42000; 10 steps up to 10000, 50 up to 30000 (flags 0x22), 100 above (flags 0x33).
     P3950Ultra,
-    /// PAW3955 Master: 8 rows of 6 bytes at 0x1B00 (`[x lo, x hi, y lo, y hi, flags, check]`, value - 1), 50..39990 in steps of 10.
+    /// PAW3955 Master: 8 rows of 6 bytes at 0x1B00 (`[x lo, x hi, y lo, y hi, flags, check]`, value - 1), 1..39999 in steps
+    /// of 1, 40000..50000 in steps of 2 (stored halved, flags 0x11).
     /// ATK HUB 3.2.37 (`paw3955Dpi1..8`, `MousePaw3955DpiGear`, `kr()`) and OpenMouse (atk/index.ts, tested on its A9 Mini +) agree.
     P3955,
 }
@@ -239,6 +259,48 @@ macro_rules! extras {
 static EXTRAS_12: [Extra; 6] = extras!(LOD_12);
 static EXTRAS_3950: [Extra; 6] = extras!(LOD_3950);
 static EXTRAS_ULTRA: [Extra; 6] = extras!(LOD_ULTRA);
+const SENSOR_MODE_MAX: &[(u16, &str)] = &[(0, "Dasar"), (1, "Kompetitif"), (2, "MAX")];
+/// Everything a PAW3955 Master can have; `caps_3955` leaves out what the open one has not.
+static EXTRAS_3955: [Extra; 12] = {
+    let [lod, sync, snap, ripple, _, sleep] = extras!(LOD_ULTRA);
+    [
+        lod,
+        sync,
+        snap,
+        ripple,
+        Extra { key: "sensor_mode", label: "Mode sensor", options: SENSOR_MODE_MAX },
+        sleep,
+        Extra { key: FAR, label: "Mode jarak jauh", options: TOGGLE },
+        Extra {
+            key: LED,
+            label: "Lampu receiver",
+            options: &[(0, "Mati"), (1, "Polling rate"), (2, "Level baterai"), (3, "Baterai lemah")],
+        },
+        Extra { key: ANGLE, label: "Sudut sensor", options: &[] },
+        Extra { key: CENTER, label: "Titik tengah sensor", options: &[] },
+        Extra {
+            key: DYNAMIC,
+            label: "Sensitivitas dinamis",
+            options: &[(0, "Mati"), (1, "Klasik"), (2, "Natural"), (3, "Lompat")],
+        },
+        Extra {
+            key: BHOP,
+            label: "Anti salah scroll",
+            options: &[
+                (0, "Mati"), (100, "100 ms"), (150, "150 ms"), (200, "200 ms"), (250, "250 ms"), (300, "300 ms"),
+                (350, "350 ms"), (400, "400 ms"), (450, "450 ms"), (500, "500 ms"), (550, "550 ms"), (600, "600 ms"),
+                (650, "650 ms"), (700, "700 ms"), (750, "750 ms"), (800, "800 ms"), (850, "850 ms"), (900, "900 ms"),
+                (950, "950 ms"), (1000, "1000 ms"),
+            ],
+        },
+    ]
+};
+const FAR: &str = "far_distance";
+const LED: &str = "dongle_led";
+const ANGLE: &str = "angle_tune"; // slider, 0 = off
+const CENTER: &str = "sensor_center"; // slider, 0 = off
+const DYNAMIC: &str = "dynamic_sens"; // 0 = off, else the hub's curve + 1 (its custom curve is not offered)
+const BHOP: &str = "bhop"; // ms
 
 const RATES: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
 /// For a model that is in no list.
@@ -342,6 +404,62 @@ pub static CAPS_ATK_3950U: [Caps; 4] = variants!(
     &EXTRAS_ULTRA,
     USB_P3950ULTRA,
 );
+/// The hub's limits for this sensor. Stage 40000 and up is stored halved, so only even values.
+pub static CAPS_ATK_3955: [Caps; 4] = {
+    const R: &[DpiRange] = &[DpiRange { min: 1, max: 39999, step: 1 }, DpiRange { min: 40000, max: 50000, step: 2 }];
+    let [mut a, mut b, mut c, mut d] =
+        variants!("atk-3955", "ATK (PAW3955 Master)", NAMES_P3955, (1, 50000, 1), R, &EXTRAS_3955, USB_P3955);
+    a.onboard.stages_editable = true;
+    b.onboard.stages_editable = true;
+    c.onboard.stages_editable = true;
+    d.onboard.stages_editable = true;
+    [a, b, c, d]
+};
+
+/// The caps of one PAW3955 Master, made once: what the hub offers depends on the model, and the light on the receiver.
+fn caps_3955(m: &Mouse, led: bool) -> &'static Caps {
+    static MADE: Mutex<Vec<((u8, u8, bool), &'static Caps)>> = Mutex::new(Vec::new());
+    let id = (m.cid, m.mid);
+    let mut made = MADE.lock().unwrap();
+    if let Some((_, c)) = made.iter().find(|(k, _)| *k == (m.cid, m.mid, led)) {
+        return c;
+    }
+    let mut c = CAPS_ATK_3955[2 * NO_LIGHT.contains(&id) as usize + NO_BOTTOM_BUTTON.contains(&id) as usize].clone();
+    let mag = [(2, 134), (2, 135)].contains(&id);
+    let mut extras = EXTRAS_3955.to_vec();
+    extras.retain(|x| match x.key {
+        LED => led,
+        // the hub offers these on CID 1 without looking at the firmware; on CID 2 it asks its server
+        ANGLE | BHOP => m.cid == 1,
+        DYNAMIC => !mag,
+        // the four mice with the other centre record (x and y) are left out
+        CENTER => !mag && !CENTER_XY.contains(&id),
+        _ => true,
+    });
+    if m.cid != 1 {
+        extras.iter_mut().filter(|x| x.key == "sensor_mode").for_each(|x| x.options = SENSOR_MODE);
+    }
+    c.extras = Box::leak(extras.into_boxed_slice());
+    let c: &'static Caps = Box::leak(Box::new(c));
+    made.push(((m.cid, m.mid, led), c));
+    c
+}
+/// The ATK A9 Air + behind its 8K receiver, for the window's preview (`export_mock_caps`).
+#[cfg(test)]
+pub fn a9_air_plus_caps() -> &'static Caps {
+    caps_3955_of(1, 54, true)
+}
+#[cfg(test)]
+pub fn caps_3955_of(cid: u8, mid: u8, led: bool) -> &'static Caps {
+    caps_3955(ATK_3955.mouse(cid, mid).unwrap(), led)
+}
+/// `SensorCenterPointV2` in the hub's list.
+const CENTER_XY: &[(u8, u8)] = &[(1, 80), (1, 84), (1, 92), (1, 94)];
+/// Receivers the hub marks `singleRgb`.
+const LED_RECEIVERS: &[(u16, u16)] = &[
+    (0x373B, 0x11CD), (0x373B, 0x11D8), (0x373B, 0x11D9), (0x373B, 0x11FD), (0x373B, 0x1278), (0x373B, 0x1279),
+    (0x373B, 0x12CC), (0x373B, 0x12E9), (0x373B, 0x1303),
+];
 
 const fn atk(variants: &'static [Caps; 4], sensor: Sensor) -> Group {
     let caps = &variants[0];
@@ -351,6 +469,7 @@ pub static ATK_3395: Group = atk(&CAPS_ATK_3395, Sensor::P3395);
 pub static ATK_3950: Group = atk(&CAPS_ATK_3950, Sensor::P3950);
 pub static ATK_26K: Group = atk(&CAPS_ATK_26K, Sensor::Core26k);
 pub static ATK_3950U: Group = atk(&CAPS_ATK_3950U, Sensor::P3950Ultra);
+pub static ATK_3955: Group = atk(&CAPS_ATK_3955, Sensor::P3955);
 
 /// `Driver::family`: ATK's vendor id on the Compx config page. BITMOUSE mice use FF05 (bitmouse.rs), never FF04.
 static ATK_FAMILY: [(u16, u16); 1] = [(0x373B, 0xFF04)];
@@ -388,40 +507,9 @@ fn mice_only(ids: Vec<u16>, is_mouse: impl Fn(u16) -> bool) -> Vec<u16> {
     ids.into_iter().filter(|&p| is_mouse(p)).collect()
 }
 
-/// (CID, MID, name) of ATK models in the hub's list whose sensor this codec does not have (PAW3955 Master, PAW3311,
-/// PAW3395SE): they stay on the unknown-model path (`ATK_BASIC`, DPI read-only) and only show their real name here.
+/// (CID, MID, name) of ATK models in the hub's list whose sensor this codec does not have (PAW3311, PAW3395SE): they stay on the unknown-model path (`ATK_BASIC`, DPI read-only) and only show their real name here.
 /// From ATK HUB 3.2.37 (static analysis of its public JS bundles, nothing executed). The sensor is in the comment.
 const UNLISTED_NAMES: &[(u8, u8, &str)] = &[
-    (1, 30, "ATK PHANTOM EXTREME"), // PAW3955MASTER
-    (1, 31, "ATK A9 Mini +"), // PAW3955MASTER
-    (1, 39, "ATK A9 Ultimate +"), // PAW3955MASTER
-    (1, 40, "ATK A9 Air +"), // PAW3955MASTER
-    (1, 42, "ATK X1 Air +"), // PAW3955MASTER
-    (1, 45, "ATK X1 EXTREME 2.0 +"), // PAW3955MASTER
-    (1, 46, "ATK X1 Ultimate 2.0 +"), // PAW3955MASTER
-    (1, 47, "ATK ZERO EX +"), // PAW3955MASTER
-    (1, 48, "ATK Ghost EXTREME +"), // PAW3955MASTER
-    (1, 49, "ATK Ghost Ultimate +"), // PAW3955MASTER
-    (1, 50, "ATK U2 Ultimate 2.0 +"), // PAW3955MASTER
-    (1, 51, "ATK U2 Mini 2.0 +"), // PAW3955MASTER
-    (1, 52, "ATK A9 Mini +"), // PAW3955MASTER
-    (1, 53, "ATK A9 Ultimate +"), // PAW3955MASTER
-    (1, 54, "ATK A9 Air +"), // PAW3955MASTER
-    (1, 55, "ATK PHANTOM ULTIMATE"), // PAW3955MASTER
-    (1, 58, "ATK F1 V3 EXTREME +"), // PAW3955MASTER
-    (1, 59, "ATK F1 Ultimate 2.0 +"), // PAW3955MASTER
-    (1, 60, "ATK F1 V3 LEVIATAN +"), // PAW3955MASTER
-    (1, 61, "ATK X1 Air +"), // PAW3955MASTER
-    (1, 62, "ATK F1 V3 ULTIMATE +"), // PAW3955MASTER
-    (1, 63, "ATK F1 V3 ULTIMATE +"), // PAW3955MASTER
-    (1, 64, "ATK F1 V3 ULTIMATE +"), // PAW3955MASTER
-    (1, 67, "ATK Z1 Ultimate 2.0 +"), // PAW3955MASTER
-    (1, 71, "ATK A9 Wireless Charging"), // PAW3955MASTER
-    (1, 75, "ATK A9 Ultimate Silent"), // PAW3955MASTER
-    (1, 76, "ATK X1 Ultimate 2.0 Silent"), // PAW3955MASTER
-    (1, 80, "ATK ARC 01 ULTIMATE+"), // PAW3955MASTER
-    (1, 90, "ATK F1 V3 PIKACHU Edition"), // PAW3955MASTER
-    (1, 91, "ATK A9 Mini SPRIGATITO Edition"), // PAW3955MASTER
     (2, 77, "ATK X1 SE NK"), // PAW3395SE
     (2, 79, "ATK U2 NK"), // PAW3395SE
     (2, 84, "ATK A9 NK"), // PAW3395SE
@@ -436,9 +524,6 @@ const UNLISTED_NAMES: &[(u8, u8, &str)] = &[
     (2, 107, "ATK A9 X"), // PAW3395SE
     (2, 109, "ATK U2"), // PAW3395SE
     (2, 120, "ATK A9 NB"), // PAW3395SE
-    (2, 129, "ATK A9 NB ULTRA +"), // PAW3955MASTER
-    (2, 134, "ATK A9 MAG"), // PAW3955MASTER
-    (2, 135, "ATK X1 MAG"), // PAW3955MASTER
 ];
 
 /// The stand-in `Mouse` of an unknown ATK model, made once per CID/MID (reconnects reuse it).
@@ -456,18 +541,6 @@ fn stand_in(cid: u8, mid: u8, sensor: Sensor) -> &'static Mouse {
 
 /// Debounce every ATK mouse takes (`no_zero_debounce` mice have no 0 ms).
 const DEBOUNCE_NO_ZERO: &[u8] = &[1, 2, 4, 8, 15, 20];
-
-/// The same for a PAW3955 Master model that is in no list, once its DPI rows were read and check out: DPI can be set
-/// (rows at 0x1B00, 50..39990 in steps of 10), everything else stays as in `ATK_BASIC`.
-pub static ATK_3955: Caps = {
-    let mut c = caps("atk-3955", "ATK (PAW3955 Master, model belum dikenal)", &[], (50, 39990, 10), &[], &[], &[], false, false);
-    c.buttons = false;
-    c.macros = false;
-    c.rates_hz = &RATES_4K;
-    c.debounce_opts = DEBOUNCE_NO_ZERO;
-    c.onboard = Onboard { dpi_readonly: false, ..super::NO_ONBOARD };
-    c
-};
 
 /// An ATK Compx mouse whose model is in no list (`model_known` false). Its sensor is not known, and the DPI record
 /// is encoded per sensor (a PAW3950 Ultra reads the PAW3395's codes as a fifth of the DPI), so DPI and the
@@ -531,6 +604,15 @@ pub fn req_write(addr: usize, data: &[u8]) -> [u8; LEN] {
     frame(FLASH_WRITE, addr as u16, data.len() as u8, data)
 }
 
+/// The frame that puts `data` at `addr`, which can be one of the settings with their own command.
+fn write_frame(addr: usize, data: &[u8]) -> [u8; LEN] {
+    match addr {
+        V_FAR => frame(FAR_SET, 0, CHUNK as u8, &data[..1]),
+        V_LED => frame(LED_SET, 0, CHUNK as u8, &data[..1]),
+        _ => req_write(addr, data),
+    }
+}
+
 fn pair(img: &[u8], a: usize) -> Option<u8> {
     (img[a + 1] == check(&img[a..a + 1])).then_some(img[a])
 }
@@ -566,20 +648,37 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
     let d = &f[6..16];
     let ok_pair = |i: usize| d[i + 1] == check(&d[i..i + 1]);
     match f[1] {
-        ONLINE | BATTERY | VERSION | CIDMID | PROFILE_READ => addr == 0 && len == 0 && zero(6..16),
+        ONLINE | BATTERY | VERSION | CIDMID | PROFILE_READ | RX_VERSION | FAR_GET | LED_GET => addr == 0 && len == 0 && zero(6..16),
         CONNECTION => addr == 0 && len == 8 && zero(10..16),
+        // long range off / on; receiver light off, polling, battery, low battery
+        FAR_SET => addr == 0 && len == CHUNK && d[0] <= 1 && zero(7..16),
+        LED_SET => addr == 0 && len == CHUNK && d[0] <= 3 && zero(7..16),
         PROFILE_SET => addr == 0 && len == 1 && d[0] < PROFILES && zero(7..16),
         FLASH_READ => {
             let shortcuts = keys::shortcut_addr(0)..=keys::shortcut_addr(keys::KEY_COUNT);
             let macros = keys::macro_addr(0)..=keys::macro_addr(MACRO_SLOTS);
             let rows = A_DPI3955..=A_DPI3955 + SLOTS * ROW3955;
+            let own = [A_ANGLE..=A_ANGLE + 4, A_DYNAMIC..=A_DYNAMIC + 4, A_CENTER..=A_CENTER + 4];
             (1..=CHUNK).contains(&len)
                 && zero(6..16)
-                && [0..=IMAGE, shortcuts, macros, rows].iter().any(|r| r.contains(&addr) && r.contains(&(addr + len)))
+                && [0..=IMAGE, shortcuts, macros, rows].iter().chain(&own).any(|r| r.contains(&addr) && r.contains(&(addr + len)))
         }
-        // one PAW3955 Master DPI row: x = y, 50..39990 in steps of 10, no doubling flags, its own check byte
+        // one PAW3955 Master DPI row, exactly as the hub makes it for x = y
         FLASH_WRITE if (A_DPI3955..A_DPI3955 + SLOTS * ROW3955).contains(&addr) => {
-            (addr - A_DPI3955) % ROW3955 == 0 && len == ROW3955 && zero(12..16) && d[4] == 0 && d[5] == check(&d[..5]) && decode_row_3955(&d[..6]).is_some()
+            (addr - A_DPI3955) % ROW3955 == 0
+                && len == ROW3955
+                && zero(12..16)
+                && matches!(read_row_3955(&d[..6]), Row::Ok(v) if row_3955(v) == d[..6])
+        }
+        // sensor angle -30..30, dynamic sensitivity curve 0..2, centre point 0..200: off or on, with their checks
+        FLASH_WRITE if [A_ANGLE, A_DYNAMIC, A_CENTER].contains(&addr) => {
+            let (on, v) = if addr == A_ANGLE { (d[2], d[0]) } else { (d[0], d[2]) };
+            let value = match addr {
+                A_ANGLE => (-30..=30).contains(&(v as i8)),
+                A_DYNAMIC => v <= 3,
+                _ => v <= 200,
+            };
+            len == 4 && zero(10..16) && ok_pair(0) && ok_pair(2) && on <= 1 && value
         }
         // buttons, shortcuts, macros
         FLASH_WRITE if (keys::KEYS_ADDR..A_DEBOUNCE).contains(&addr) || addr >= keys::shortcut_addr(0) => {
@@ -607,8 +706,8 @@ pub fn allowed(f: &[u8; LEN]) -> bool {
                         && d[6] <= 1
                         && d[8] <= 1
                 }
-                // sensor sleep enable / time as read (valid pairs), sensor mode 0/1
-                A_SENSOR_BLOCK => [0, 2, 4].iter().all(|&i| ok_pair(i)) && d[4] <= 1,
+                // sensor sleep enable / time as read (valid pairs), sensor mode 0..2 (2 only where the caps offer it)
+                A_SENSOR_BLOCK => [0, 2, 4].iter().all(|&i| ok_pair(i)) && d[4] <= 2,
                 // on with an effect, or off with none ([0, 0], as the hub stores it); levels as read or the hub's
                 A_EFFECT => {
                     [2, 4, 6].iter().all(|&i| ok_pair(i))
@@ -628,7 +727,7 @@ impl Sensor {
             Sensor::P3395 => (100..=30000).contains(&dpi) && dpi % 50 == 0,
             Sensor::P3950 => (50..=36000).contains(&dpi) && dpi % if dpi > 30000 { 100 } else { 50 } == 0,
             Sensor::Core26k => (50..=26000).contains(&dpi) && dpi % 50 == 0,
-            Sensor::P3955 => (50..=39990).contains(&dpi) && dpi % 10 == 0,
+            Sensor::P3955 => (1..40000).contains(&dpi) || (40000..=50000).contains(&dpi) && dpi % 2 == 0,
             Sensor::P3950Ultra => {
                 let step = match dpi {
                     0..=10000 => 10,
@@ -647,7 +746,7 @@ impl Sensor {
             Sensor::P3950Ultra => {
                 format!("DPI {dpi} tidak didukung: sampai 10000 kelipatan 10, sampai 30000 kelipatan 50, di atasnya kelipatan 100")
             }
-            Sensor::P3955 => format!("DPI {dpi} tidak didukung: 50–39990 kelipatan 10"),
+            Sensor::P3955 => format!("DPI {dpi} tidak didukung: 1–50000, mulai 40000 kelipatan 2"),
             Sensor::P3395 | Sensor::Core26k => format!("DPI {dpi} tidak didukung mouse ini"),
         }
     }
@@ -692,32 +791,117 @@ impl Sensor {
 /// Where the PAW3955 Master's DPI rows are, and how many bytes one takes.
 const A_DPI3955: usize = 0x1B00;
 const ROW3955: usize = 6;
-/// An image of a PAW3955 Master has its 8 rows appended after the usual `IMAGE` bytes.
-const IMAGE3955: usize = IMAGE + SLOTS * ROW3955;
+/// An image of a PAW3955 Master has its 8 rows appended after the usual `IMAGE` bytes, then the settings of its own.
+/// A row that was not answered is all FF; a setting that was not answered (or that this mouse has not) is all 0, which
+/// never has a valid check.
+const X_ANGLE: usize = IMAGE + SLOTS * ROW3955;
+const X_DYNAMIC: usize = X_ANGLE + 4;
+const X_CENTER: usize = X_DYNAMIC + 4;
+const X_FAR: usize = X_CENTER + 4;
+const X_LED: usize = X_FAR + 2;
+const IMAGE3955: usize = X_LED + 2;
+/// (extra, where it is written, bytes there, place in the image). The two commands are kept as [value, check] pairs.
+const OWN: [(&str, usize, usize, usize); 5] = [
+    (ANGLE, A_ANGLE, 4, X_ANGLE),
+    (DYNAMIC, A_DYNAMIC, 4, X_DYNAMIC),
+    (CENTER, A_CENTER, 4, X_CENTER),
+    (FAR, V_FAR, 2, X_FAR),
+    (LED, V_LED, 2, X_LED),
+];
 
-/// One DPI row (x = y), as the hub's `MousePaw3955DpiGear.create` builds it for a DPI below 40000.
+/// One DPI row (x = y), as the hub's `MousePaw3955DpiGear.create` builds it.
 pub fn row_3955(dpi: u16) -> [u8; ROW3955] {
-    let base = dpi.saturating_sub(1);
+    let (base, flags) = if dpi < 40000 { (dpi.max(1) - 1, 0) } else { (dpi / 2 - 1, 0x11) };
     let (lo, hi) = (base as u8, (base >> 8) as u8);
-    [lo, hi, lo, hi, 0, check(&[lo, hi, lo, hi, 0])]
+    [lo, hi, lo, hi, flags, check(&[lo, hi, lo, hi, flags])]
 }
 
-/// X DPI of a row; None for a bad check, a different Y (an asymmetric stage is left as it is) or a DPI out of range.
-pub fn decode_row_3955(r: &[u8]) -> Option<u16> {
-    if r.len() < ROW3955 || r[5] != check(&r[..5]) {
-        return None;
+/// What a DPI row says. The hub only warns about a wrong check byte and lets X and Y differ, so both are shown too.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Row {
+    Ok(u16),
+    BadCheck(u16),
+    /// X, Y
+    Differ(u16, u32),
+    /// Not a DPI this sensor has.
+    Range(u32),
+    /// All FF or all 0: nothing is stored there, or it was not answered.
+    Empty,
+}
+
+pub fn read_row_3955(r: &[u8]) -> Row {
+    if r.len() < ROW3955 || [0, 0xFF].iter().any(|v| r[..ROW3955].iter().all(|b| b == v)) {
+        return Row::Empty;
     }
     let axis = |lo: u8, hi: u8, doubled: bool| (u32::from(lo) | u32::from(hi) << 8) + 1 << u32::from(doubled);
     let (x, y) = (axis(r[0], r[1], r[4] & 1 != 0), axis(r[2], r[3], r[4] & 0x10 != 0));
-    let x = u16::try_from(x).ok()?;
-    (x as u32 == y && Sensor::P3955.dpi_ok(x)).then_some(x)
+    match u16::try_from(x) {
+        Ok(x) if Sensor::P3955.dpi_ok(x) => match (r[5] == check(&r[..5]), x as u32 == y) {
+            (false, _) => Row::BadCheck(x),
+            (_, false) => Row::Differ(x, y),
+            _ => Row::Ok(x),
+        },
+        _ => Row::Range(x),
+    }
 }
 
-/// The PAW3955 Master models of the hub's list (CID, MID).
-const P3955_MICE: &[(u8, u8)] = &[(1, 30), (1, 31), (1, 39), (1, 40), (1, 42), (1, 45), (1, 46), (1, 47), (1, 48), (1, 49), (1, 50), (1, 51), (1, 52), (1, 53), (1, 54), (1, 55), (1, 58), (1, 59), (1, 60), (1, 61), (1, 62), (1, 63), (1, 64), (1, 67), (1, 71), (1, 75), (1, 76), (1, 80), (1, 90), (1, 91), (2, 129), (2, 134), (2, 135)];
+/// The DPI shown for a row (its X), None when there is none.
+pub fn decode_row_3955(r: &[u8]) -> Option<u16> {
+    match read_row_3955(r) {
+        Row::Ok(x) | Row::BadCheck(x) | Row::Differ(x, _) => Some(x),
+        Row::Range(_) | Row::Empty => None,
+    }
+}
 
-fn sensor_of_unlisted(cid: u8, mid: u8) -> Option<Sensor> {
-    P3955_MICE.contains(&(cid, mid)).then_some(Sensor::P3955)
+/// The settings of a PAW3955 Master's own, where the mouse gave a valid value.
+fn own_3955(img: &[u8]) -> Vec<(&'static str, u16)> {
+    let (at, two) = (|a| pair(img, a), |a| pair(img, a).zip(pair(img, a + 2)));
+    let angle = two(X_ANGLE).and_then(|(v, on)| match on {
+        0 => Some(0),
+        1 => Some(v as i8 as i16 as u16),
+        _ => None,
+    });
+    let dynamic = two(X_DYNAMIC).and_then(|(on, curve)| match (on, curve) {
+        (0, _) => Some(0),
+        (1, 0..=2) => Some(curve as u16 + 1),
+        _ => None,
+    });
+    let center = two(X_CENTER).and_then(|(on, p)| match (on, p) {
+        (0, _) => Some(0),
+        (1, 0..=100) => Some(p as u16),
+        (1, 101..=200) => Some((100 - p as i16) as u16),
+        _ => None,
+    });
+    let all = [(ANGLE, angle), (DYNAMIC, dynamic), (CENTER, center), (FAR, at(X_FAR).map(u16::from)), (LED, at(X_LED).map(u16::from)), (BHOP, at(A_BHOP).map(|v| v as u16 * 10))];
+    all.into_iter().filter_map(|(k, v)| Some((k, v?))).collect()
+}
+
+/// `img` with the own setting `k` at `v` (already one of its choices).
+fn put_own(img: &mut [u8], k: &str, v: u16) {
+    match k {
+        ANGLE => {
+            put_pair(img, X_ANGLE, v as i16 as i8 as u8);
+            put_pair(img, X_ANGLE + 2, (v != 0) as u8);
+            img[A_ANGLE] = img[X_ANGLE]; // also the last byte of the usual image
+        }
+        // off keeps the curve / position, as the hub does
+        DYNAMIC => {
+            put_pair(img, X_DYNAMIC, (v != 0) as u8);
+            if v != 0 {
+                put_pair(img, X_DYNAMIC + 2, v as u8 - 1);
+            }
+        }
+        CENTER => {
+            put_pair(img, X_CENTER, (v != 0) as u8);
+            if v != 0 {
+                let p = v as i16;
+                put_pair(img, X_CENTER + 2, if p > 0 { p } else { 100 - p } as u8);
+            }
+        }
+        FAR => put_pair(img, X_FAR, v as u8),
+        LED => put_pair(img, X_LED, v as u8),
+        _ => put_pair(img, A_BHOP, (v / 10) as u8),
+    }
 }
 
 impl Group {
@@ -752,10 +936,14 @@ impl Group {
                 s.decode_dpi(&img[a..a + 4]).unwrap_or(KEEP as u16)
             };
         }
-        let extras = EXTRAS
+        let mut extras: BTreeMap<String, u16> = EXTRAS
             .iter()
             .filter_map(|&(k, a)| pair(img, a).filter(|&v| self.extra_valid(k, v)).map(|v| (k.to_string(), v as u16)))
             .collect();
+        if s == Sensor::P3955 && img.len() >= IMAGE3955 {
+            let own = own_3955(img).into_iter().filter(|(k, v)| self.caps.extras.iter().any(|x| x.key == *k && x.accepts(*v)));
+            extras.extend(own.map(|(k, v)| (k.to_string(), v)));
+        }
         Settings {
             rate_idx: pair(img, A_RATE).and_then(rate_idx).unwrap_or(KEEP),
             dpi_count,
@@ -785,7 +973,11 @@ impl Group {
                 }
                 if sensor == Sensor::P3955 {
                     let a = IMAGE + ROW3955 * n;
-                    let row = out.get_mut(a..a + ROW3955).ok_or("DPI mouse ini belum terbaca")?;
+                    // not one row answered: there may be no rows at all
+                    if img.get(IMAGE..X_ANGLE).is_none_or(|r| r.iter().all(|&b| b == 0xFF)) {
+                        return Err("DPI mouse ini belum terbaca".into());
+                    }
+                    let row = &mut out[a..a + ROW3955];
                     row.copy_from_slice(&row_3955(new.dpi[n]));
                     continue;
                 }
@@ -808,7 +1000,32 @@ impl Group {
                         return Err(if k == "lod" { "LOD tidak valid".into() } else { format!("nilai {v} tidak valid untuk {label}") });
                     };
                     put_pair(&mut out, a, b);
+                    // the hub also gives this sensor the same sleep time, switched on
+                    if k == "sleep" && sensor == Sensor::P3955 && pair(img, A_SENSOR_MODE).is_some() {
+                        put_pair(&mut out, A_SENSOR_BLOCK, 1);
+                        put_pair(&mut out, A_SENSOR_BLOCK + 2, b);
+                    }
                 }
+            }
+        }
+        if sensor == Sensor::P3955 && img.len() >= IMAGE3955 {
+            let held = own_3955(img);
+            for x in self.caps.extras.iter().filter(|x| x.key == BHOP || OWN.iter().any(|o| o.0 == x.key)) {
+                let Some(&v) = new.extras.get(x.key).filter(|v| cur.extras.get(x.key) != Some(v)) else { continue };
+                if !x.accepts(v) {
+                    return Err(format!("nilai {v} tidak valid untuk {}", x.label));
+                }
+                // no valid value in the mouse: its firmware may not have this setting (the hub hides it then)
+                let unread = match x.key {
+                    ANGLE => pair(img, X_ANGLE).is_none(),
+                    DYNAMIC => pair(img, X_DYNAMIC).is_none(),
+                    CENTER => pair(img, X_CENTER).is_none(),
+                    k => !held.iter().any(|(h, _)| *h == k),
+                };
+                if unread {
+                    return Err(format!("{} tidak terbaca di mouse ini", x.label));
+                }
+                put_own(&mut out, x.key, v);
             }
         }
         // block 0: polling and stage, 0 = keep as stored, any other value = an explicit pick
@@ -819,9 +1036,25 @@ impl Group {
                 put_pair(&mut out, A_RATE, code);
             }
         }
+        let count = if self.caps.onboard.stages_editable { new.dpi_count } else { cur.dpi_count };
+        if count != cur.dpi_count {
+            if !(1..=SLOTS as u8).contains(&count) {
+                return Err(format!("jumlah stage DPI harus 1..{SLOTS}"));
+            }
+            // a stage that comes into use needs a DPI the mouse can read
+            let first = cur.dpi_count.min(count) as usize;
+            if let Some(n) = (first..count as usize).find(|&n| new.dpi[n] == KEEP as u16 && cur.dpi[n] == KEEP as u16) {
+                return Err(format!("DPI stage {} tidak terbaca di mouse: pilih DPI-nya dulu", n + 1));
+            }
+            // an unknown active stage could be one that goes away
+            if new.active_stage == KEEP {
+                return Err(format!("stage aktif harus 1..{count}"));
+            }
+            put_pair(&mut out, A_COUNT, count);
+        }
         if new.active_stage != KEEP {
-            if !(1..=cur.dpi_count).contains(&new.active_stage) {
-                return Err(format!("stage aktif harus 1..{}", cur.dpi_count));
+            if !(1..=count).contains(&new.active_stage) {
+                return Err(format!("stage aktif harus 1..{count}"));
             }
             if pair(img, A_STAGE) != Some(new.active_stage - 1) {
                 put_pair(&mut out, A_STAGE, new.active_stage - 1);
@@ -829,7 +1062,7 @@ impl Group {
         }
         // every block about to be written must pass the whitelist: say why here instead of a raw frame error
         for (a, bytes) in self.diff(img, &out) {
-            if allowed(&req_write(a, &bytes)) {
+            if allowed(&write_frame(a, &bytes)) {
                 continue;
             }
             return Err(match a {
@@ -858,6 +1091,11 @@ impl Group {
                 let o = IMAGE + ROW3955 * n;
                 if old[o..o + ROW3955] != new[o..o + ROW3955] {
                     out.push((A_DPI3955 + ROW3955 * n, new[o..o + ROW3955].to_vec()));
+                }
+            }
+            for (_, a, n, o) in OWN {
+                if old[o..o + n] != new[o..o + n] {
+                    out.push((a, new[o..o + n].to_vec()));
                 }
             }
         }
@@ -932,7 +1170,7 @@ impl Group {
             // off: the hub stores no effect
             out[A_EFFECT..A_EFFECT + 2].copy_from_slice(&[0, 0]);
         }
-        if self.diff(img, &out).iter().any(|(a, b)| !allowed(&req_write(*a, b))) {
+        if self.diff(img, &out).iter().any(|(a, b)| !allowed(&write_frame(*a, b))) {
             return Err("Pilih efek, kecerahan, dan kecepatan lampu dulu: yang tersimpan di mouse tidak dikenal.".into());
         }
         Ok(out)
@@ -940,7 +1178,7 @@ impl Group {
 
     /// Battery reply: [6] percent, [7] 1 = charging (hub: `batteryLevel`, `batteryCharge`).
     pub fn parse_battery(r: &[u8]) -> Battery {
-        Battery { percent: (r[6] <= 100).then_some(r[6]), charging: r[7] == 1 }
+        Battery { percent: (r[6] <= 100).then_some(r[6]), charging: r[7] == 1, ..Battery::now() }
     }
 }
 
@@ -1305,8 +1543,10 @@ pub struct CompxBrand {
     mouse: Option<&'static Mouse>,
     /// The open mouse answered with an ATK CID and a MID in no list: `ATK_BASIC` caps, `mouse` is a stand-in.
     unknown: bool,
-    /// The open mouse is a PAW3955 Master whose DPI rows (0x1B00) were read and all check out: its DPI can be set.
-    dpi3955: bool,
+    /// The open receiver has a light the hub sets with a plain mode (`LED_RECEIVERS`).
+    led: bool,
+    /// Image addresses of a PAW3955 Master that were not answered since the last `read_all`: not asked again until then.
+    mute: Vec<usize>,
     status: u8,
     /// What came back (or failed) in the last `xfer_with` that got no matching reply: shown when no mouse answers.
     rx: Vec<String>,
@@ -1324,6 +1564,8 @@ pub struct CompxBrand {
     macros: Vec<u8>,
     /// The one frame `roll_back` may send next to the whitelist: a button record exactly as the mouse had it.
     undo_frame: Option<[u8; LEN]>,
+    /// The last battery answer, for the report.
+    bat_raw: Option<super::BatteryRaw>,
     /// A mouse in memory instead of a device, so the whole write order can be tested.
     #[cfg(test)]
     sim: Option<tests::Sim>,
@@ -1361,7 +1603,8 @@ impl CompxBrand {
             present: Vec::new(),
             mouse: None,
             unknown: false,
-            dpi3955: false,
+            led: false,
+            mute: Vec::new(),
             status: 0,
             rx: Vec::new(),
             fresh: None,
@@ -1371,6 +1614,7 @@ impl CompxBrand {
             saved: Vec::new(),
             macros: Vec::new(),
             undo_frame: None,
+            bat_raw: None,
             #[cfg(test)]
             sim: None,
         }
@@ -1528,31 +1772,66 @@ impl CompxBrand {
             let r = self.xfer_with(&req_read(a, len), t)?;
             img[a..a + len].copy_from_slice(&r[6..6 + len]);
         }
-        // PAW3955 Master: the DPI rows are elsewhere (0x1B00) and are appended. Only when every stage row checks out is
-        // its DPI shown and set (`dpi3955`); a model that shares the CID/MID with another sensor has other bytes there.
         if self.mouse.is_some_and(|m| m.sensor == Sensor::P3955) {
-            let mut rows = vec![0u8; SLOTS * ROW3955];
-            let mut ok = true;
-            for a in (0..rows.len()).step_by(CHUNK) {
-                let len = CHUNK.min(rows.len() - a);
-                match self.xfer_with(&req_read(A_DPI3955 + a, len), t) {
-                    Ok(r) => rows[a..a + len].copy_from_slice(&r[6..6 + len]),
-                    Err(_) => {
-                        ok = false;
-                        break;
-                    }
-                }
-            }
-            let count = pair(&img, A_COUNT).filter(|c| (1..=SLOTS as u8).contains(c)).unwrap_or(SLOTS as u8) as usize;
-            let valid = ok && rows.chunks(ROW3955).take(count).all(|r| decode_row_3955(r).is_some());
-            self.dpi3955 = valid;
-            if ok {
-                img.extend_from_slice(&rows);
-            }
-        } else {
-            self.dpi3955 = false;
+            self.read_own(&mut img)?;
         }
         Ok(img)
+    }
+
+    /// The part of the image only a PAW3955 Master has. Read as the hub does: one row, 6 bytes, per request. What is not
+    /// answered stays empty and is not asked again until `read_all`; the rest of the mouse works without it.
+    fn read_own(&mut self, img: &mut Vec<u8>) -> Result<(), String> {
+        const TRY: (u32, u64) = (3, 400);
+        img.resize(X_ANGLE, 0xFF);
+        img.resize(IMAGE3955, 0);
+        let before = self.mute.len();
+        for n in 0..SLOTS {
+            let a = A_DPI3955 + ROW3955 * n;
+            // two silent rows: there are none here
+            if self.mute.contains(&a) || self.mute.iter().filter(|a| (A_DPI3955..A_DYNAMIC).contains(a)).count() > 1 {
+                continue;
+            }
+            match self.xfer_with(&req_read(a, ROW3955), TRY) {
+                Ok(r) => img[IMAGE + ROW3955 * n..][..ROW3955].copy_from_slice(&r[6..6 + ROW3955]),
+                Err(_) => self.mute.push(a),
+            }
+        }
+        let caps = self.caps();
+        for (key, a, n, o) in OWN {
+            if self.mute.contains(&a) || !caps.extras.iter().any(|x| x.key == key) {
+                continue;
+            }
+            match self.read_own_at(a, n, TRY) {
+                Ok(b) => img[o..o + n].copy_from_slice(&b),
+                Err(_) => self.mute.push(a),
+            }
+        }
+        // a mouse that answers nothing any more went away, which is no empty setting
+        if self.mute.len() > before {
+            if let Err(e) = self.xfer(&req_read(A_RATE, 2)) {
+                self.mute.truncate(before);
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// `n` bytes at `a`; the two settings with a command of their own come as a [value, check] pair.
+    fn read_own_at(&mut self, a: usize, n: usize, t: (u32, u64)) -> Result<Vec<u8>, String> {
+        let f = match a {
+            V_FAR => frame(FAR_GET, 0, 0, &[]),
+            V_LED => frame(LED_GET, 0, 0, &[]),
+            _ => req_read(a, n),
+        };
+        let r = self.xfer_with(&f, t)?;
+        if a < V_FAR {
+            return Ok(r[6..6 + n].to_vec());
+        }
+        // the command's status: 0 = done, 255 = not supported
+        if r[2] != 0 {
+            return Err(format!("ditolak (kode {})", r[2]));
+        }
+        Ok(vec![r[6], check(&r[6..7])])
     }
 
     /// Never across a 256-byte page: the hub does not mind, the Press Play one for the same chip avoids it, and a read that
@@ -1590,6 +1869,11 @@ impl CompxBrand {
         let mut s = self.group.parse_for(img, sensor);
         if s.rate_idx as usize > self.caps().rates_hz.len() {
             s.rate_idx = KEEP;
+        }
+        // the group's list holds what any of its mice has
+        if sensor == Sensor::P3955 {
+            let caps = self.caps();
+            s.extras.retain(|k, v| caps.extras.iter().any(|x| x.key == k && x.accepts(*v)));
         }
         s
     }
@@ -1760,6 +2044,9 @@ impl CompxBrand {
     /// Whether the mouse holds `data` at `addr`. Asked after a write without a reply: on a wireless link the reply alone
     /// can get lost. A mouse that does not answer this either did not take the write as far as we know.
     fn landed(&mut self, addr: usize, data: &[u8]) -> bool {
+        if addr >= V_FAR {
+            return self.read_own_at(addr, 2, FULL).is_ok_and(|b| b == data);
+        }
         match self.read_flash(addr, data.len()) {
             Ok(b) if b == data => true,
             Ok(_) => {
@@ -1829,7 +2116,7 @@ impl CompxBrand {
     /// apply_settings reads the mouse into State first instead of writing on top of it, and pump reads it again.
     fn write_blocks(&mut self, blocks: Vec<(usize, Vec<u8>)>) -> Result<(), String> {
         for (addr, bytes) in blocks {
-            if let Err(e) = self.xfer(&req_write(addr, &bytes)) {
+            if let Err(e) = self.xfer(&write_frame(addr, &bytes)) {
                 if self.landed(addr, &bytes) {
                     continue;
                 }
@@ -1841,11 +2128,96 @@ impl CompxBrand {
         Ok(())
     }
 
+    /// Firmware of the receiver, as the mouse's is shown.
+    fn receiver_version(&mut self) -> Option<String> {
+        let r = self.xfer_with(&frame(RX_VERSION, 0, 0, &[]), QUICK).ok().filter(|r| r[2] == 0)?;
+        Some(format!("{:02X}{:02X}", r[6], r[7]))
+    }
+
+    /// "Bacaan driver" of the report: what the mouse answers to reads. The unique number in the CID/MID reply, macros and
+    /// their names are left out; nothing is written.
+    fn report(&mut self, cx: &Ctx) -> String {
+        let bytes = |b: &[u8]| b.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ");
+        let m = self.mouse;
+        let mut out = vec![format!(
+            "ATK Compx, Wispmouse {} (hanya membaca, tidak mengubah apa pun). Grup {}, {}",
+            env!("CARGO_PKG_VERSION"),
+            self.caps().id,
+            if self.unknown { "model belum dikenal" } else { m.map_or("-", |m| m.name) },
+        )];
+        out.push(super::battery_note(self.bat_raw.as_ref(), false, cx));
+        if !self.online(FULL) {
+            out.push("Mouse tidak menjawab (tidur atau di luar jangkauan), laporan berhenti di sini.".into());
+            return out.join("\n");
+        }
+        // (what, request, bytes of the answer that are shown)
+        let asks: [(&str, [u8; LEN], std::ops::Range<usize>); 7] = [
+            ("CID/MID", req_cidmid(), 6..8),
+            ("Koneksi (CID, MID, jenis)", req_connection(), 10..13),
+            ("Firmware mouse (versi, versi, fitur)", req_version(), 6..9),
+            ("Firmware receiver", frame(RX_VERSION, 0, 0, &[]), 6..8),
+            ("Profil aktif (0 = pertama)", req_profile(), 6..7),
+            ("Mode jarak jauh", frame(FAR_GET, 0, 0, &[]), 6..7),
+            ("Mode lampu receiver", frame(LED_GET, 0, 0, &[]), 6..7),
+        ];
+        for (what, f, show) in asks {
+            if !self.dongle && matches!(f[1], RX_VERSION | LED_GET) || !self.led && f[1] == LED_GET {
+                continue;
+            }
+            out.push(match self.xfer(&f) {
+                Ok(r) if r[2] != 0 => format!("{what}: ditolak (kode {})", r[2]),
+                Ok(r) => format!("{what}: {}", bytes(&r[show])),
+                Err(e) => format!("{what}: {e}"),
+            });
+        }
+        out.push("Setting 0..189:".into());
+        for a in (0..IMAGE).step_by(CHUNK) {
+            out.push(match self.xfer(&req_read(a, CHUNK)) {
+                Ok(r) => format!("  {a:3}: {}", bytes(&r[6..6 + CHUNK])),
+                Err(e) => format!("  {a:3}: {e}"),
+            });
+        }
+        out.push("Baris DPI 0x1B00:".into());
+        let mut silent = 0;
+        for n in 0..SLOTS {
+            // no rows here: one line says so
+            if silent == 2 {
+                out.push(format!("  stage {} dan seterusnya: tidak ditanya", n + 1));
+                break;
+            }
+            out.push(match self.xfer(&req_read(A_DPI3955 + ROW3955 * n, ROW3955)) {
+                Ok(r) => {
+                    let row = &r[6..6 + ROW3955];
+                    let why = match read_row_3955(row) {
+                        Row::Ok(x) => format!("{x} DPI, ok"),
+                        Row::BadCheck(x) => format!("{x} DPI, cek salah (harusnya {:02X})", check(&row[..5])),
+                        Row::Differ(x, y) => format!("X {x}, Y {y} DPI, berbeda"),
+                        Row::Range(x) => format!("{x} DPI, di luar batas"),
+                        Row::Empty => "kosong".into(),
+                    };
+                    format!("  stage {}: {} = {why}", n + 1, bytes(row))
+                }
+                Err(e) => {
+                    silent += 1;
+                    format!("  stage {}: {e}", n + 1)
+                }
+            });
+        }
+        for (what, a) in [("Sudut sensor", A_ANGLE), ("Sensitivitas dinamis", A_DYNAMIC), ("Titik tengah sensor", A_CENTER)] {
+            out.push(match self.xfer(&req_read(a, 4)) {
+                Ok(r) => format!("{what} ({a}): {}", bytes(&r[6..10])),
+                Err(e) => format!("{what} ({a}): {e}"),
+            });
+        }
+        out.join("\n")
+    }
+
     fn battery(&mut self, cx: &Ctx, t: (u32, u64)) -> Option<Battery> {
         if !self.online(t) {
             return None;
         }
         let r = self.xfer_with(&req_battery(), t).ok()?;
+        self.bat_raw = super::battery_raw(&r);
         let mut b = Group::parse_battery(&r);
         b.charging |= cx.state().cable;
         Some(b)
@@ -1910,7 +2282,10 @@ impl Driver for CompxBrand {
     /// The group's caps without what the connected mouse does not have.
     fn caps(&self) -> &'static Caps {
         if self.unknown {
-            return if self.dpi3955 { &ATK_3955 } else { &ATK_BASIC };
+            return &ATK_BASIC;
+        }
+        if let Some(m) = self.mouse.filter(|m| m.sensor == Sensor::P3955) {
+            return caps_3955(m, self.led);
         }
         let lacks = |l: &[(u8, u8)]| self.mouse.is_some_and(|m| l.contains(&(m.cid, m.mid))) as usize;
         &self.group.variants[2 * lacks(NO_LIGHT) + lacks(NO_BOTTOM_BUTTON)]
@@ -1952,7 +2327,7 @@ impl Driver for CompxBrand {
                                 let (cid, mid) = id.unwrap_or_default();
                                 // a stand-in: CID/MID for `same_mouse`, no 0 ms debounce; its sensor is never used to
                                 // write (apply_settings keeps the DPI records and extras as the mouse has them)
-                                stand_in(cid, mid, sensor_of_unlisted(cid, mid).unwrap_or(g.sensor))
+                                stand_in(cid, mid, g.sensor)
                             }
                             None => {
                                 self.release();
@@ -1965,6 +2340,8 @@ impl Driver for CompxBrand {
                         let cable = on_cable(&present, g.receivers, &seen, (mouse.cid, mouse.mid));
                         self.mouse = Some(mouse);
                         self.dongle = is_dongle;
+                        self.led = LED_RECEIVERS.contains(&(vid, pid));
+                        self.mute.clear();
                         self.present = present;
                         self.status = 0;
                         self.fresh = None;
@@ -2004,6 +2381,10 @@ impl Driver for CompxBrand {
         }
     }
 
+    fn forget_waits(&mut self) {
+        IDENT.lock().unwrap().clear();
+    }
+
     fn is_open(&self) -> bool {
         self.dev.is_some()
     }
@@ -2016,7 +2397,12 @@ impl Driver for CompxBrand {
         !self.unknown
     }
 
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        self.is_open().then(|| self.report(cx))
+    }
+
     fn release(&mut self) {
+        self.bat_raw = None;
         self.dev = None;
         self.fresh = None;
     }
@@ -2045,7 +2431,9 @@ impl Driver for CompxBrand {
                 return;
             }
         }
+        self.mute.clear();
         let version = self.xfer(&req_version()).ok().map(|r| (r[6] as u16) << 8 | r[7] as u16);
+        let receiver = if self.dongle && self.mouse.is_some_and(|m| m.sensor == Sensor::P3955) { self.receiver_version() } else { None };
         // 2000 / 4000 / 8000 Hz only when the connection says it takes them
         if let Ok(r) = self.xfer_with(&req_connection(), QUICK) {
             self.max_hz = max_hz(r[12]).min(if self.unknown { 4000 } else { 8000 });
@@ -2072,7 +2460,7 @@ impl Driver for CompxBrand {
                 s.firmware = Some(Firmware {
                     // the hub shows the version as hex bytes "major.minor"
                     name: format!("{model} v{:X}.{:02X}", v >> 8, v & 0xFF),
-                    receiver: String::new(),
+                    receiver: receiver.unwrap_or_default(),
                     mouse: format!("{v:04X}"),
                     model: model.into(),
                     max_dpi: caps.dpi_max,
@@ -2152,14 +2540,13 @@ impl Driver for CompxBrand {
         let cur = self.settings_in(&img, mouse.sensor);
         let mut new = new;
         if self.unknown {
-            // sensor not known: the sensor extras stay as the mouse has them, and so do the DPI records, unless it is a
-            // PAW3955 Master whose rows were read and check out
-            if !self.dpi3955 {
-                new.dpi = cur.dpi;
-            }
+            // sensor not known: the sensor extras stay as the mouse has them, and so do the DPI records
+            new.dpi = cur.dpi;
             new.extras.clear();
         }
         let caps = self.caps();
+        // a preset saved through a receiver with a light, applied over the cable: the light is not there to be set
+        new.extras.retain(|k, _| k != LED || caps.extras.iter().any(|x| x.key == LED));
         check_settings(caps, caps.dpi_max, &for_check(&new, caps), &cur)?;
         let hz = (new.rate_idx as usize).checked_sub(1).map_or(0, |i| RATES[i]);
         if hz > self.max_hz && new.rate_idx != cur.rate_idx {
@@ -2308,16 +2695,65 @@ const NO_LIGHT: &[(u8, u8)] = &[
     (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 12), (1, 13), (1, 15), (1, 21), (1, 27), (1, 28),
     (1, 33), (1, 37), (1, 38), (1, 85), (2, 42), (2, 45), (2, 50), (2, 83), (2, 85), (2, 87), (2, 108),
     (2, 115),
+    // PAW3955 Master
+    (1, 31), (1, 39), (1, 40), (1, 47), (1, 52), (1, 53), (1, 54), (1, 55), (1, 58), (1, 59),
+    (1, 60), (1, 62), (1, 63), (1, 64), (1, 66), (1, 71), (1, 75), (1, 80), (1, 84), (1, 88),
+    (1, 90), (1, 91), (1, 92), (1, 94), (1, 95), (2, 129), (2, 134), (2, 135),
 ];
 
 /// (CID, MID) of the mice without the sixth (bottom) button (`bottomButton: false`).
 const NO_BOTTOM_BUTTON: &[(u8, u8)] = &[
     (1, 4), (1, 7), (1, 8), (1, 9), (1, 10), (1, 13), (1, 22), (1, 26), (1, 85), (2, 42), (2, 45), (2, 46),
     (2, 47), (2, 49), (2, 50), (2, 54), (2, 55), (2, 56), (2, 133),
+    // PAW3955 Master
+    (1, 30), (1, 42), (1, 45), (1, 46), (1, 47), (1, 55), (1, 58), (1, 59), (1, 60), (1, 61),
+    (1, 62), (1, 63), (1, 64), (1, 76), (1, 90), (1, 95),
 ];
 
 /// (CID, MID) -> mouse, from the ATK hub table `CompxFiltersCustomMap` (last entry wins, as in the hub).
 pub static ATK_MICE: &[Mouse] = &[
+    // PAW3955 Master; the hub has no name for the ones called after their sensor
+    Mouse { cid: 1, mid: 30, name: "ATK PHANTOM EXTREME", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 31, name: "ATK A9 Mini +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 39, name: "ATK A9 Ultimate +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 40, name: "ATK A9 Air +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 42, name: "ATK X1 Air +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 45, name: "ATK X1 EXTREME 2.0 +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 46, name: "ATK X1 Ultimate 2.0 +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 47, name: "ATK ZERO EX +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 48, name: "ATK Ghost EXTREME +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 49, name: "ATK Ghost Ultimate +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 50, name: "ATK U2 Ultimate 2.0 +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 51, name: "ATK U2 Mini 2.0 +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 52, name: "ATK A9 Mini +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 53, name: "ATK A9 Ultimate +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 54, name: "ATK A9 Air +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 55, name: "ATK PHANTOM ULTIMATE", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 58, name: "ATK F1 V3 EXTREME +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 59, name: "ATK F1 Ultimate 2.0 +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 60, name: "ATK F1 V3 LEVIATAN +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 61, name: "ATK X1 Air +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 62, name: "ATK F1 V3 ULTIMATE +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 63, name: "ATK F1 V3 ULTIMATE +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 64, name: "ATK F1 V3 ULTIMATE +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 66, name: "ATK Y9 Ultimate +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 67, name: "ATK Z1 Ultimate 2.0 +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 71, name: "ATK A9 Wireless Charging", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 75, name: "ATK A9 Ultimate Silent", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 76, name: "ATK X1 Ultimate 2.0 Silent", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 80, name: "ATK ARC 01 ULTIMATE+", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 84, name: "ATK (PAW3955 Master)", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 86, name: "ATK (PAW3955 Master)", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 88, name: "ATK (PAW3955 Master)", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 90, name: "ATK F1 V3 PIKACHU Edition", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 91, name: "ATK A9 Mini SPRIGATITO Edition", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 92, name: "ATK (PAW3955 Master)", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 94, name: "ATK (PAW3955 Master)", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 1, mid: 95, name: "ATK (PAW3955 Master)", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 2, mid: 129, name: "ATK A9 NB ULTRA +", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 2, mid: 134, name: "ATK A9 MAG", sensor: Sensor::P3955, no_zero_debounce: false },
+    Mouse { cid: 2, mid: 135, name: "ATK X1 MAG", sensor: Sensor::P3955, no_zero_debounce: false },
+    // the other sensors
     Mouse { cid: 1, mid: 2, name: "ATK Duckbill Ultra", sensor: Sensor::P3950Ultra, no_zero_debounce: false },
     Mouse { cid: 1, mid: 3, name: "ATK A9 Ultimate", sensor: Sensor::P3950Ultra, no_zero_debounce: false },
     Mouse { cid: 1, mid: 4, name: "ATK ZERO EX", sensor: Sensor::P3950Ultra, no_zero_debounce: false },
@@ -2516,9 +2952,45 @@ const USB_P3950ULTRA: &[(u16, u16)] = &[
     (0x373B, 0x127A), (0x373B, 0x12CC), (0x373B, 0x12DA), (0x373B, 0x12E9), (0x373B, 0x1303), (0x373B, 0x1342),
 ];
 
+const NAMES_P3955: &[&str] = &[
+    "ATK A9 Air +", "ATK A9 MAG", "ATK A9 Mini +", "ATK A9 Mini SPRIGATITO Edition",
+    "ATK A9 NB ULTRA +", "ATK A9 Ultimate +", "ATK A9 Ultimate Silent", "ATK A9 Wireless Charging",
+    "ATK ARC 01 ULTIMATE+", "ATK F1 Ultimate 2.0 +", "ATK F1 V3 EXTREME +", "ATK F1 V3 LEVIATAN +",
+    "ATK F1 V3 PIKACHU Edition", "ATK F1 V3 ULTIMATE +", "ATK Ghost EXTREME +", "ATK Ghost Ultimate +",
+    "ATK PHANTOM EXTREME", "ATK PHANTOM ULTIMATE", "ATK U2 Mini 2.0 +", "ATK U2 Ultimate 2.0 +",
+    "ATK X1 Air +", "ATK X1 EXTREME 2.0 +", "ATK X1 MAG", "ATK X1 Ultimate 2.0 +",
+    "ATK X1 Ultimate 2.0 Silent", "ATK Y9 Ultimate +", "ATK Z1 Ultimate 2.0 +", "ATK ZERO EX +",
+];
+/// Wired PIDs of the P3955 mice, then every ATK Compx receiver (a receiver can hold any of these mice).
+const USB_P3955: &[(u16, u16)] = &[
+    (0x373B, 0x1266), (0x373B, 0x1269), (0x373B, 0x127C), (0x373B, 0x127E), (0x373B, 0x127F), (0x373B, 0x1285),
+    (0x373B, 0x1286), (0x373B, 0x1289), (0x373B, 0x128A), (0x373B, 0x128B), (0x373B, 0x128C), (0x373B, 0x128D),
+    (0x373B, 0x128E), (0x373B, 0x1292), (0x373B, 0x1293), (0x373B, 0x1296), (0x373B, 0x129B), (0x373B, 0x129C),
+    (0x373B, 0x129D), (0x373B, 0x12A2), (0x373B, 0x12A7), (0x373B, 0x12A8), (0x373B, 0x12A9), (0x373B, 0x12AB),
+    (0x373B, 0x12AF), (0x373B, 0x12B0), (0x373B, 0x12B3), (0x373B, 0x12B4), (0x373B, 0x12C6), (0x373B, 0x12F7),
+    (0x373B, 0x12F9), (0x373B, 0x12FB), (0x373B, 0x1316), (0x373B, 0x132A), (0x373B, 0x133B), (0x373B, 0x1340),
+    (0x373B, 0x1341), (0x373B, 0x1363), (0x373B, 0x1388), (0x373B, 0x1391), (0x3554, 0xF503), (0x3554, 0xF505),
+    (0x3554, 0xF50B), (0x3554, 0xF58A), (0x3554, 0xF58D), (0x3554, 0xF58E), (0x3554, 0xFB12), (0x373B, 0x101A),
+    (0x373B, 0x101B), (0x373B, 0x1031), (0x373B, 0x1040), (0x373B, 0x104D), (0x373B, 0x1067), (0x373B, 0x1068),
+    (0x373B, 0x1069), (0x373B, 0x106A), (0x373B, 0x1085), (0x373B, 0x10C9), (0x373B, 0x10CA), (0x373B, 0x10CB),
+    (0x373B, 0x10CC), (0x373B, 0x111A), (0x373B, 0x111B), (0x373B, 0x1159), (0x373B, 0x115E), (0x373B, 0x11A7),
+    (0x373B, 0x11A9), (0x373B, 0x11B3), (0x373B, 0x11C8), (0x373B, 0x11CD), (0x373B, 0x11CE), (0x373B, 0x11D8),
+    (0x373B, 0x11D9), (0x373B, 0x11F4), (0x373B, 0x11FD), (0x373B, 0x11FE), (0x373B, 0x1246), (0x373B, 0x1278),
+    (0x373B, 0x1279), (0x373B, 0x127A), (0x373B, 0x12CC), (0x373B, 0x12DA), (0x373B, 0x12E9), (0x373B, 0x1303),
+    (0x373B, 0x1342),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a cable or receiver came or went, nothing keeps the next connect from asking (`Driver::forget_waits`).
+    #[test]
+    fn forget_waits_clears_them() {
+        IDENT.lock().unwrap().push(("forget-waits-test".into(), None, Instant::now()));
+        CompxBrand::new(&ATK_3395).forget_waits();
+        assert!(!IDENT.lock().unwrap().iter().any(|e| e.0 == "forget-waits-test"));
+    }
 
     fn hex(f: &[u8]) -> String {
         f.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")
@@ -2712,10 +3184,10 @@ mod tests {
             assert_eq!(k.id, g.caps.id);
         }
         let (c, m) = NO_BOTTOM_BUTTON.iter().find(|id| !NO_LIGHT.contains(id)).copied().unwrap();
-        let g = [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U].into_iter().find(|g| g.mouse(c, m).is_some()).unwrap();
+        let g = [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U, &ATK_3955].into_iter().find(|g| g.mouse(c, m).is_some()).unwrap();
         let k = caps_of(g, c, m);
         assert_eq!((k.onboard.lighting.is_some(), k.onboard.remappable.len()), (true, 4));
-        for (l, n) in [(NO_LIGHT, 24), (NO_BOTTOM_BUTTON, 19)] {
+        for (l, n) in [(NO_LIGHT, 24 + 28), (NO_BOTTOM_BUTTON, 19 + 16)] {
             assert_eq!(l.len(), n);
             assert!(l.iter().all(|id| ATK_MICE.iter().any(|m| (m.cid, m.mid) == *id)));
         }
@@ -2773,10 +3245,11 @@ mod tests {
 
     #[test]
     fn whitelist() {
-        // never: driver status, pairing, factory reset, DFU, 4K RGB, long range, dongle LEDs, dongle version, upgrade
-        for cmd in [0x00, 0x02, 0x05, 0x06, 0x09, 0x0B, 0x0C, 0x0D, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1D, 0x5A, 0x5B] {
+        // never: driver status, pairing, factory reset, DFU, full RGB dongle light, upgrade
+        for cmd in [0x00, 0x02, 0x05, 0x06, 0x09, 0x0B, 0x0C, 0x0D, 0x11, 0x13, 0x18, 0x19, 0x5A, 0x5B] {
             assert!(!allowed(&frame(cmd, 0, 0, &[])), "cmd {cmd:02X}");
             assert!(!allowed(&frame(cmd, 0, 1, &[1])), "cmd {cmd:02X}");
+            assert!(!allowed(&frame(cmd, 0, 10, &[1])), "cmd {cmd:02X}");
         }
         // 8000 Hz; an unknown code is refused
         assert!(!allowed(&req_write(0, &[128, 0xD5, 4, 0x51, 1, 0x54, 0, 0x55, 0, 0x55])));
@@ -2788,7 +3261,7 @@ mod tests {
         assert!(allowed(&req_write(0, &[32, 0x35, 8, 0x4D, 7, 0x4E, 0, 0x55, 0, 0x55])));
         assert!(allowed(&req_write(0, &[8, 0x4D, 4, 0x51, 1, 0x54, 0, 0, 0, 0])), "bytes 6..9 go back as read");
         // only whole hub blocks: no single field, never the left button (96) or its shortcut (256), no decoration light
-        // (160), RF time (187), angle (189), turn-around (195), wheel debounce (227), no macro 13 or PAW3955 area (6912)
+        // (160), RF time (187), half an angle (189), turn-around (195), wheel debounce (227), no macro 13 or PAW3955 area (6912)
         for bad in [
             req_write(0, &[1, 0x54]),
             req_write(169, &[8, 0x4D]),
@@ -2805,7 +3278,7 @@ mod tests {
             req_write(120, &[1, 2, 0, 0x52]),
             req_write(160, &[0, 0, 0, 0, 0, 0, 0x55]),
             req_write(187, &[1, 0x54]),
-            req_write(189, &[5, 0x50, 1, 0x54]),
+            req_write(189, &[5, 0x50]),
             req_write(195, &[0; 5]),
             req_write(227, &[10, 0x4B]),
             req_write(256, &[0; 10]),
@@ -2826,14 +3299,14 @@ mod tests {
         long[16] = check(&long[..16]);
         assert!(!allowed(&long), "a length that does not fit the frame");
         assert!(allowed(&req_read(0x100, 10)) && allowed(&req_read(keys::macro_addr(12) - 4, 4)));
-        for (a, n) in [(189, 2), (0xF8, 10), (0x1BA, 10), (0x2FA, 10), (keys::macro_addr(12) - 4, 10), (6912 + 8 * ROW3955, 6), (6911, 2)] {
+        for (a, n) in [(188, 4), (190, 4), (0xF8, 10), (0x1BA, 10), (0x2FA, 10), (keys::macro_addr(12) - 4, 10), (6912 + 8 * ROW3955, 6), (6911, 2)] {
             assert!(!allowed(&req_read(a, n)), "{a:X}");
         }
         assert!(allowed(&req_read(180, 10)) && !allowed(&req_read(185, 10)) && !allowed(&req_read(0, 11)));
-        // block content: bad pairs, debounce over 20, sensor mode 2 (gated by the hub) are refused
+        // block content: bad pairs, debounce over 20, sensor mode 3 are refused (2 is the caps' to offer)
         assert!(!allowed(&req_write(169, &[8, 0x4E, 1, 0x54, 6, 0x4F, 0, 0x55, 1, 0x54])));
         assert!(!allowed(&req_write(169, &[30, 0x37, 1, 0x54, 6, 0x4F, 0, 0x55, 1, 0x54])));
-        assert!(!allowed(&req_write(181, &[0, 0x55, 6, 0x4F, 2, 0x53])));
+        assert!(!allowed(&req_write(181, &[0, 0x55, 6, 0x4F, 3, 0x52])) && allowed(&req_write(181, &[0, 0x55, 6, 0x4F, 2, 0x53])));
         assert!(allowed(&req_write(181, &[0, 0x55, 6, 0x4F, 1, 0x54])));
         assert!(!allowed(&req_write(10, &[12, 0x49])) && allowed(&req_write(10, &[3, 0x52])));
         // block 0: the stage must be below the stage count
@@ -2937,7 +3410,7 @@ mod tests {
     /// refused by the caps check and by the driver.
     #[test]
     fn dpi_ranges_match_encoder() {
-        for g in [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U] {
+        for g in [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U, &ATK_3955] {
             let c = g.caps;
             for r in c.dpi_ranges {
                 assert_eq!(r.min % r.step, 0, "{} range min on its step", c.id);
@@ -2950,7 +3423,8 @@ mod tests {
                 let ok = super::super::dpi_valid(c, c.dpi_ranges, c.dpi_max, v);
                 assert_eq!(ok, g.sensor.dpi_ok(v), "{} {v}", c.id);
                 if ok {
-                    assert_eq!(g.sensor.decode_dpi(&g.sensor.encode_dpi(v)), Some(v), "{} {v}", c.id);
+                    let back = if g.sensor == Sensor::P3955 { decode_row_3955(&row_3955(v)) } else { g.sensor.decode_dpi(&g.sensor.encode_dpi(v)) };
+                    assert_eq!(back, Some(v), "{} {v}", c.id);
                 }
             }
         }
@@ -2959,6 +3433,7 @@ mod tests {
             (&ATK_3950, &[0, 25, 30050, 30150, 35950, 36100][..], &[50, 30000, 30100, 36000][..]),
             (&ATK_26K, &[0, 25, 26050][..], &[50, 26000][..]),
             (&ATK_3950U, &[0, 5, 10010, 10020, 10040, 30050, 30150, 42100][..], &[10, 10000, 10050, 30000, 30100, 42000][..]),
+            (&ATK_3955, &[0, 40001, 49999, 50001, 50002][..], &[1, 805, 1601, 39999, 40000, 50000][..]),
         ] {
             for &v in bad {
                 assert!(!super::super::dpi_valid(g.caps, g.caps.dpi_ranges, g.caps.dpi_max, v), "{} {v}", g.caps.id);
@@ -3130,6 +3605,11 @@ mod tests {
         skip: Option<usize>,
         /// This flash write from now is done, but its reply is lost.
         lost: Option<usize>,
+        /// Long range and receiver light.
+        far: u8,
+        led: u8,
+        /// Requests that are never answered: flash address of a read, or a command.
+        deaf: Vec<(u8, usize)>,
     }
 
     impl Sim {
@@ -3137,8 +3617,17 @@ mod tests {
             self.log.push(*f);
             let mut r = *f;
             let (a, n) = ((f[3] as usize) << 8 | f[4] as usize, f[5] as usize);
+            if self.deaf.contains(&(f[1], a)) {
+                return Err("mouse tidak menjawab".into());
+            }
             let flash = &mut self.flash[self.profile];
             match f[1] {
+                VERSION => r[6..9].copy_from_slice(&[5, 0x20, 0]),
+                RX_VERSION => r[6..8].copy_from_slice(&[5, 1]),
+                FAR_GET => r[6] = self.far,
+                FAR_SET => self.far = f[6],
+                LED_GET => r[6] = self.led,
+                LED_SET => self.led = f[6],
                 FLASH_READ => r[6..6 + n].copy_from_slice(&flash[a..a + n]),
                 FLASH_WRITE => {
                     let left = self.skip.take();
@@ -3165,17 +3654,34 @@ mod tests {
         }
     }
 
+    /// What only a PAW3955 Master stores: 8 rows, angle, dynamic sensitivity, centre point (all off).
+    fn own_flash(flash: &mut Vec<u8>) {
+        flash.resize(7000, 0xFF);
+        for (n, dpi) in [400, 800, 1600, 3200, 6400, 12800, 40000, 50000].into_iter().enumerate() {
+            flash[A_DPI3955 + ROW3955 * n..][..ROW3955].copy_from_slice(&row_3955(dpi));
+        }
+        for a in [A_ANGLE, A_DYNAMIC, A_CENTER, A_BHOP - 2] {
+            if a != A_BHOP - 2 {
+                put_pair(flash, a, 0);
+            }
+            put_pair(flash, a + 2, 0);
+        }
+    }
+
     /// `g`'s mouse `id` on `connection`, read into State.
     fn sim(g: &'static Group, id: (u8, u8), connection: u8) -> (CompxBrand, Ctx) {
         let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
         let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
         let mut img = image(g.sensor);
         img.resize(keys::macro_addr(MACRO_SLOTS), 0xFF);
+        if g.sensor == Sensor::P3955 {
+            own_flash(&mut img);
+        }
         let mut flash = vec![img; 4];
         put_pair(&mut flash[1], A_STAGE, 0); // profile 2 is on stage 1
         let mut d = CompxBrand::new(g);
         d.mouse = g.mouse(id.0, id.1);
-        d.sim = Some(Sim { flash, profile: 0, id, connection, log: vec![], skip: None, lost: None });
+        d.sim = Some(Sim { flash, profile: 0, id, connection, log: vec![], skip: None, lost: None, far: 0, led: 0, deaf: vec![] });
         d.read_all(&cx);
         d.sim.as_mut().unwrap().log.clear();
         (d, cx)
@@ -3184,7 +3690,7 @@ mod tests {
     /// Addresses written since the last call; nothing but the hub's commands was sent.
     fn written(d: &mut CompxBrand) -> Vec<usize> {
         let log = std::mem::take(&mut d.sim.as_mut().unwrap().log);
-        assert!(log.iter().all(|f| [ONLINE, BATTERY, FLASH_WRITE, FLASH_READ, CIDMID, VERSION, CONNECTION, PROFILE_READ, PROFILE_SET].contains(&f[1])));
+        assert!(log.iter().all(|f| [ONLINE, BATTERY, FLASH_WRITE, FLASH_READ, CIDMID, VERSION, CONNECTION, PROFILE_READ, PROFILE_SET, RX_VERSION, FAR_GET, FAR_SET, LED_GET, LED_SET].contains(&f[1])));
         log.iter().filter(|f| f[1] == FLASH_WRITE).map(|f| (f[3] as usize) << 8 | f[4] as usize).collect()
     }
 
@@ -3206,7 +3712,7 @@ mod tests {
         for (i, a) in UNLISTED_NAMES.iter().enumerate() {
             assert!(!UNLISTED_NAMES[i + 1..].iter().any(|b| (b.0, b.1) == (a.0, a.1)), "{}", a.2);
         }
-        assert_eq!(stand_in(1, 54, Sensor::P3395).name, "ATK A9 Air +");
+        assert_eq!(stand_in(2, 88, Sensor::P3395).name, "ATK A9 SE NK");
         assert_eq!(stand_in(2, 250, Sensor::P3395).name, ATK_BASIC.name);
     }
 
@@ -3238,7 +3744,7 @@ mod tests {
         let home = CompxBrand::new(&ATK_3395);
         assert_eq!(home.family(), &ATK_FAMILY[..]);
         // a listed model on a new id goes to its sensor's group, so each of them looks too
-        assert!([&ATK_3950, &ATK_26K, &ATK_3950U].iter().all(|g| CompxBrand::new(g).family() == &ATK_FAMILY[..]));
+        assert!([&ATK_3950, &ATK_26K, &ATK_3950U, &ATK_3955].iter().all(|g| CompxBrand::new(g).family() == &ATK_FAMILY[..]));
 
         let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
         let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
@@ -3247,7 +3753,7 @@ mod tests {
         let mut d = CompxBrand::new(&ATK_3395);
         d.mouse = Some(Box::leak(Box::new(Mouse { cid: 2, mid: 250, name: ATK_BASIC.name, sensor: Sensor::P3395, no_zero_debounce: true })));
         d.unknown = true;
-        d.sim = Some(Sim { flash: vec![img; 4], profile: 0, id: new_id, connection: 5, log: vec![], skip: None, lost: None });
+        d.sim = Some(Sim { flash: vec![img; 4], profile: 0, id: new_id, connection: 5, log: vec![], skip: None, lost: None, far: 0, led: 0, deaf: vec![] });
         d.read_all(&cx);
         d.sim.as_mut().unwrap().log.clear();
         assert!(std::ptr::eq(d.caps(), &ATK_BASIC) && !d.model_known());
@@ -3583,10 +4089,10 @@ mod tests {
         for (i, a) in ATK_MICE.iter().enumerate() {
             assert!(!ATK_MICE[i + 1..].iter().any(|b| (b.cid, b.mid) == (a.cid, a.mid)), "{}", a.name);
         }
-        for g in [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U] {
+        for g in [&ATK_3395, &ATK_3950, &ATK_26K, &ATK_3950U, &ATK_3955] {
             assert!(g.mice.iter().any(|m| m.sensor == g.sensor));
             assert!(g.caps.models.len() > 1 || g.sensor == Sensor::Core26k);
-            assert!(!g.caps.verified && g.caps.rates_hz.contains(&8000) && !ATK_BASIC.rates_hz.contains(&8000) && !ATK_3955.rates_hz.contains(&8000));
+            assert!(!g.caps.verified && g.caps.rates_hz.contains(&8000) && !ATK_BASIC.rates_hz.contains(&8000));
             for r in g.receivers {
                 assert!(g.ids.contains(r));
             }
@@ -3607,10 +4113,10 @@ mod tests {
         let mut r = [0u8; LEN];
         r[6] = 73;
         r[7] = 1;
-        assert_eq!(Group::parse_battery(&r), Battery { percent: Some(73), charging: true });
+        assert_eq!(Group::parse_battery(&r), Battery { percent: Some(73), charging: true, ..Battery::now() });
         r[6] = 0xFF;
         r[7] = 0;
-        assert_eq!(Group::parse_battery(&r), Battery { percent: None, charging: false });
+        assert_eq!(Group::parse_battery(&r), Battery { percent: None, charging: false, ..Battery::now() });
     }
 
     /// A DPI record that does not decode is KEEP (no 800 stand-in): nothing shown, kept unless a DPI is typed.
@@ -3711,83 +4217,288 @@ mod tests {
     #[test]
     fn paw3955_row_codec_and_whitelist() {
         assert_eq!(row_3955(800), [0x1F, 0x03, 0x1F, 0x03, 0x00, 0x11], "OpenMouse atk/protocol.test.ts");
-        for dpi in [50, 400, 800, 3200, 12000, 39990] {
-            assert_eq!(decode_row_3955(&row_3955(dpi)), Some(dpi));
+        assert_eq!(row_3955(40000), [0x1F, 0x4E, 0x1F, 0x4E, 0x11, check(&[0x1F, 0x4E, 0x1F, 0x4E, 0x11])], "halved from 40000 up");
+        for dpi in [1, 50, 805, 39999, 40000, 50000] {
+            assert_eq!(read_row_3955(&row_3955(dpi)), Row::Ok(dpi));
         }
-        // flags of the hub's doubling mode (x2) read back, an asymmetric row or a bad check is not shown
-        let mut r = [0x4F, 0x4E, 0x4F, 0x4E, 0x11, 0];
-        r[5] = check(&r[..5]);
-        assert_eq!(decode_row_3955(&r), None, "(19791 x 2) is above the range");
+        // the hub only warns about a wrong check, and X and Y can differ: X is shown
         let mut asym = row_3955(800);
         asym[2] = 0x3F;
         asym[5] = check(&asym[..5]);
-        assert_eq!(decode_row_3955(&asym), None);
+        assert_eq!((read_row_3955(&asym), decode_row_3955(&asym)), (Row::Differ(800, 832), Some(800)));
         let mut bad = row_3955(800);
         bad[5] ^= 1;
-        assert_eq!(decode_row_3955(&bad), None);
-        assert!(!Sensor::P3955.dpi_ok(45) && !Sensor::P3955.dpi_ok(805) && !Sensor::P3955.dpi_ok(40000));
-        assert_eq!(P3955_MICE.len(), 33);
-        assert!(P3955_MICE.contains(&(1, 54)));
+        assert_eq!((read_row_3955(&bad), decode_row_3955(&bad)), (Row::BadCheck(800), Some(800)));
+        // nothing there, or no DPI of this sensor
+        for r in [[0u8; 6], [0xFF; 6]] {
+            assert_eq!((read_row_3955(&r), decode_row_3955(&r)), (Row::Empty, None));
+        }
+        let mut far = [0xFF, 0xFF, 0xFF, 0xFF, 0x11, 0];
+        far[5] = check(&far[..5]);
+        assert_eq!((read_row_3955(&far), decode_row_3955(&far)), (Row::Range(131072), None));
+
         // the whitelist takes one clean row of the 8, and nothing else around it
         assert!(allowed(&req_write(A_DPI3955, &row_3955(800))));
-        assert!(allowed(&req_write(A_DPI3955 + 7 * ROW3955, &row_3955(39990))));
+        assert!(allowed(&req_write(A_DPI3955 + 7 * ROW3955, &row_3955(50000))));
         assert!(!allowed(&req_write(A_DPI3955 + 3, &row_3955(800))), "not on a row");
         assert!(!allowed(&req_write(A_DPI3955 + 8 * ROW3955, &row_3955(800))), "past the 8th row");
-        assert!(!allowed(&req_write(A_DPI3955, &asym)) && !allowed(&req_write(A_DPI3955, &bad)));
+        assert!(!allowed(&req_write(A_DPI3955, &asym)) && !allowed(&req_write(A_DPI3955, &bad)) && !allowed(&req_write(A_DPI3955, &far)));
         let mut flags = row_3955(800);
-        flags[4] = 1;
+        flags[4] = 0x11;
         flags[5] = check(&flags[..5]);
-        assert!(!allowed(&req_write(A_DPI3955, &flags)), "no doubling mode");
+        assert!(!allowed(&req_write(A_DPI3955, &flags)), "1600 is not stored halved");
         assert!(!allowed(&req_write(A_DPI3955, &row_3955(800)[..4])));
-        assert!(allowed(&req_read(A_DPI3955, 6)) && allowed(&req_read(A_DPI3955 + 40, 8)));
+        assert!(allowed(&req_read(A_DPI3955, 6)) && allowed(&req_read(A_DPI3955 + 42, 6)));
     }
 
-    /// A PAW3955 Master of a model in no list: DPI is read from 0x1B00 and set there, with read-back; the rest stays basic.
-    /// A mouse whose CID/MID is on the list but whose rows do not check out keeps its DPI read-only.
+    /// The commands and records only this sensor has: exact hub frames, valid values only.
     #[test]
-    fn paw3955_unlisted_model_sets_dpi() {
-        let _ = super::super::CONFIG_DIR.set(std::env::temp_dir().join(format!("wisp-compx-{}", std::process::id())));
-        let cx = Ctx { shared: std::sync::Arc::new(Mutex::new(crate::device::State::default())), on_event: Box::new(|_, _| {}) };
-        let mk = |rows: bool| {
-            let mut img = image(Sensor::P3395);
-            img.resize(A_DPI3955 + SLOTS * ROW3955, 0xFF);
-            if rows {
-                for (n, dpi) in [400, 800, 1600, 3200].into_iter().enumerate() {
-                    img[A_DPI3955 + ROW3955 * n..A_DPI3955 + ROW3955 * (n + 1)].copy_from_slice(&row_3955(dpi));
-                }
+    fn paw3955_own_settings_whitelist() {
+        assert_eq!(hex(&write_frame(V_FAR, &[1, 0x54])), "08 16 00 00 00 0A 01 00 00 00 00 00 00 00 00 00 2C");
+        assert_eq!(hex(&write_frame(V_LED, &[2, 0x53])), "08 14 00 00 00 0A 02 00 00 00 00 00 00 00 00 00 2D");
+        for cmd in [RX_VERSION, FAR_GET, LED_GET] {
+            assert!(allowed(&frame(cmd, 0, 0, &[])) && !allowed(&frame(cmd, 0, 1, &[1])) && !allowed(&frame(cmd, 1, 0, &[])));
+        }
+        for (cmd, max) in [(FAR_SET, 1), (LED_SET, 3)] {
+            for v in 0..=255u8 {
+                assert_eq!(allowed(&frame(cmd, 0, 10, &[v])), v <= max, "{cmd:02X} {v}");
             }
-            let mut d = CompxBrand::new(&ATK_3395);
-            d.mouse = Some(stand_in(1, 54, sensor_of_unlisted(1, 54).unwrap()));
-            d.unknown = true;
-            d.sim = Some(Sim { flash: vec![img; 4], profile: 0, id: (1, 54), connection: 5, log: vec![], skip: None, lost: None });
-            d.read_all(&cx);
-            d.sim.as_mut().unwrap().log.clear();
-            d
-        };
-        let mut d = mk(true);
-        assert_eq!(d.mouse.unwrap().name, "ATK A9 Air +");
-        assert!(std::ptr::eq(d.caps(), &ATK_3955) && !d.model_known() && !ATK_3955.onboard.dpi_readonly);
-        let mut s = cx.state().settings.clone().unwrap();
-        assert_eq!(&s.dpi[..4], &[400, 800, 1600, 3200]);
-        s.dpi[0] = 1000;
-        s.dpi[1] = 45000;
-        assert!(d.apply_settings(&cx, s.clone()).is_err(), "above the sensor's range");
-        assert!(written(&mut d).is_empty(), "nothing written for a refused request");
-        s.dpi[1] = 800;
-        d.apply_settings(&cx, s).unwrap();
-        assert_eq!(written(&mut d), [A_DPI3955]);
-        let after = cx.state().settings.unwrap();
-        assert_eq!(&after.dpi[..4], &[1000, 800, 1600, 3200]);
-        let flash = &d.sim.as_ref().unwrap().flash[0];
-        assert_eq!(flash[A_DPI3955..A_DPI3955 + 6], row_3955(1000));
+            assert!(!allowed(&frame(cmd, 0, 1, &[1])) && !allowed(&frame(cmd, 0, 10, &[1, 1])) && !allowed(&frame(cmd, 5, 10, &[1])));
+        }
+        let rec = |a: u8, b: u8| [a, check(&[a]), b, check(&[b])];
+        for (a, good, bad) in [
+            (A_ANGLE, &[(0, 0), (30, 1), (226, 1)][..], &[(31, 1), (225, 1), (5, 2)][..]),
+            (A_DYNAMIC, &[(0, 0), (1, 2), (0, 3)][..], &[(2, 0), (1, 4)][..]),
+            (A_CENTER, &[(0, 0), (1, 100), (1, 200)][..], &[(1, 201), (2, 0)][..]),
+        ] {
+            assert!(allowed(&req_read(a, 4)));
+            for &(x, y) in good {
+                assert!(allowed(&req_write(a, &rec(x, y))), "{a} {x} {y}");
+            }
+            for &(x, y) in bad {
+                assert!(!allowed(&req_write(a, &rec(x, y))), "{a} {x} {y}");
+            }
+            assert!(!allowed(&req_write(a, &[0, 0, 0, 0x55])) && !allowed(&req_write(a, &[0, 0x55])));
+        }
+        // the points of the custom curve and the other centre record are never written
+        assert!(!allowed(&req_write(6964, &[0, 100, 0, check(&[100])])) && !allowed(&req_write(6992, &[0, 0x55, 0, 0, 0x55])));
+    }
 
-        // rows that do not check out (another sensor behind this CID/MID): basic caps, DPI untouched
-        let mut d = mk(false);
-        assert!(std::ptr::eq(d.caps(), &ATK_BASIC) && !d.dpi3955);
-        let mut s = cx.state().settings.clone().unwrap();
-        s.dpi[0] = 1000;
-        let _ = d.apply_settings(&cx, s);
-        assert!(written(&mut d).iter().all(|&a| a < A_DPI3955), "no DPI row is written");
+    /// What each PAW3955 Master offers: the hub's table and conditions.
+    #[test]
+    fn paw3955_caps_per_model() {
+        let of = |c, m, led| caps_3955(ATK_3955.mouse(c, m).unwrap(), led);
+        let keys = |c: &Caps| c.extras.iter().map(|x| x.key).collect::<Vec<_>>();
+        assert_eq!(ATK_MICE.iter().filter(|m| m.sensor == Sensor::P3955).count(), 40);
+        for id in [(1, 40), (1, 54)] {
+            let c = of(id.0, id.1, true);
+            assert_eq!(ATK_3955.mouse(id.0, id.1).unwrap().name, "ATK A9 Air +");
+            assert_eq!((c.id, c.dpi_min, c.dpi_max, c.max_stages, c.verified), ("atk-3955", 1, 50000, 8, false));
+            assert!(c.onboard.stages_editable && !c.onboard.dpi_readonly && c.buttons && c.macros && c.debounce_opts.contains(&0));
+            assert_eq!((c.onboard.remappable, c.onboard.profiles, c.onboard.lighting.is_none()), (&[1usize, 2, 3, 4, 5][..], 4, true));
+            assert_eq!(keys(c), ["lod", "motion_sync", "angle_snap", "ripple", "sensor_mode", "sleep", FAR, LED, ANGLE, CENTER, DYNAMIC, BHOP]);
+            assert_eq!(c.extras[4].options.len(), 3);
+            assert!(std::ptr::eq(c, of(id.0, id.1, true)), "made once");
+        }
+        assert!(!keys(of(1, 54, false)).contains(&LED), "cable, or a receiver without that light");
+        // no bottom button but a DPI light; the other centre record; CID 2 has no MAX, angle or bhop
+        let c = of(1, 46, false);
+        assert_eq!((c.onboard.remappable.len(), c.onboard.lighting.is_some()), (4, true));
+        assert!(!keys(of(1, 80, false)).contains(&CENTER));
+        let nb = of(2, 129, false);
+        assert!(!keys(nb).contains(&ANGLE) && !keys(nb).contains(&BHOP) && keys(nb).contains(&CENTER));
+        assert_eq!(nb.extras.iter().find(|x| x.key == "sensor_mode").unwrap().options.len(), 2);
+        assert_eq!(keys(of(2, 134, false)), ["lod", "motion_sync", "angle_snap", "ripple", "sensor_mode", "sleep", FAR]);
+        // the lights are on listed receivers
+        assert!(LED_RECEIVERS.iter().all(|r| ATK_RECEIVERS.contains(r)) && LED_RECEIVERS.contains(&(0x373B, 0x1278)));
+        assert!(NAMES_P3955.iter().all(|n| ATK_MICE.iter().any(|m| m.name == *n && m.sensor == Sensor::P3955)));
+    }
+
+    /// The report from a real ATK A9 Air + behind a 373B:1278 receiver: battery, polling 1000, debounce 1, motion sync on,
+    /// sleep code 6, sensor mode 0, ONE stage whose old record says 1800. Its row was refused; every reason for that now
+    /// still leaves the mouse known, with the stage shown when it holds a DPI.
+    #[test]
+    fn paw3955_a9_air_plus_from_the_report() {
+        let odd = |f: fn(&mut [u8; 6])| {
+            let mut r = row_3955(1800);
+            f(&mut r);
+            r
+        };
+        let cases = [
+            (row_3955(1800), 1800),
+            (row_3955(1805), 1805),
+            (odd(|r| r[5] ^= 0x10), 1800),
+            (odd(|r| { r[2] += 1; r[5] = check(&r[..5]) }), 1800),
+            ([0xFF; 6], KEEP as u16),
+            ([0; 6], KEEP as u16),
+        ];
+        for (row, shown) in cases {
+            let (mut d, cx) = sim(&ATK_3955, (1, 54), 3);
+            (d.dongle, d.led) = (true, true);
+            for flash in &mut d.sim.as_mut().unwrap().flash {
+                put_pair(flash, A_COUNT, 1);
+                put_pair(flash, A_STAGE, 0);
+                put_pair(flash, A_DEBOUNCE, 1);
+                for n in 0..SLOTS {
+                    flash[A_DPI + 4 * n..][..4].copy_from_slice(&Sensor::P3395.encode_dpi(if n == 0 { 1800 } else { 3200 }));
+                }
+                flash[A_DPI3955..][..6].copy_from_slice(&row);
+            }
+            d.read_all(&cx);
+            let st = cx.state();
+            let s = st.settings.clone().unwrap();
+            assert!(d.model_known() && d.caps().id == "atk-3955");
+            assert_eq!((s.dpi_count, s.active_stage, s.dpi[0], s.rate_idx, s.debounce_ms), (1, 1, shown, 4, 1), "{row:02X?}");
+            assert_eq!((s.extras["motion_sync"], s.extras["sleep"], s.extras["sensor_mode"], s.extras[FAR], s.extras[LED]), (1, 6, 0, 0, 0));
+            let fw = st.firmware.unwrap();
+            assert_eq!((fw.model.as_str(), fw.mouse.as_str(), fw.receiver.as_str()), ("ATK A9 Air +", "0520", "0501"));
+            assert_eq!(st.limits.unwrap().rates_hz.unwrap().last(), Some(&8000));
+            // another setting changes: the odd row is not touched
+            written(&mut d);
+            let mut n = s.clone();
+            n.debounce_ms = 0;
+            d.apply_settings(&cx, n).unwrap();
+            assert_eq!(written(&mut d), [A_DEBOUNCE]);
+            assert_eq!(d.sim.as_ref().unwrap().flash[0][A_DPI3955..][..6], row);
+            // picking a DPI writes one clean row
+            let mut n = cx.state().settings.unwrap();
+            n.dpi[0] = 2001;
+            d.apply_settings(&cx, n).unwrap();
+            assert_eq!(written(&mut d), [A_DPI3955]);
+            assert_eq!(d.sim.as_ref().unwrap().flash[0][A_DPI3955..][..6], row_3955(2001));
+            assert_eq!(cx.state().settings.unwrap().dpi[0], 2001);
+        }
+    }
+
+    /// Every own setting goes out in its own write and comes back; stages can be added; nothing refused is written.
+    #[test]
+    fn paw3955_settings_round_trip() {
+        let (mut d, cx) = sim(&ATK_3955, (1, 54), 3);
+        (d.dongle, d.led) = (true, true);
+        d.read_all(&cx);
+        written(&mut d);
+        let set = |d: &mut CompxBrand, k: &str, v: u16| {
+            let mut n = cx.state().settings.unwrap();
+            n.extras.insert(k.into(), v);
+            let r = d.apply_settings(&cx, n);
+            r.map(|_| (cx.state().settings.unwrap().extras[k], written(d)))
+        };
+        for (k, v, at) in [
+            ("sensor_mode", 2, &[A_SENSOR_BLOCK][..]),
+            ("sleep", 30, &[A_DEBOUNCE, A_SENSOR_BLOCK][..]),
+            ("lod", 11, &[A_LOD][..]),
+            (ANGLE, -30i16 as u16, &[A_ANGLE][..]),
+            (ANGLE, 0, &[A_ANGLE][..]),
+            (CENTER, -100i16 as u16, &[A_CENTER][..]),
+            (CENTER, 40, &[A_CENTER][..]),
+            (DYNAMIC, 3, &[A_DYNAMIC][..]),
+            (DYNAMIC, 0, &[A_DYNAMIC][..]),
+            (BHOP, 250, &[A_RATE][..]),
+            // no flash write: a command of its own
+            (FAR, 1, &[][..]),
+            (LED, 3, &[][..]),
+        ] {
+            assert_eq!(set(&mut d, k, v).unwrap(), (v, at.to_vec()), "{k} {v}");
+        }
+        let sim = d.sim.as_ref().unwrap();
+        assert_eq!((sim.far, sim.led), (1, 3));
+        let f = &sim.flash[0];
+        assert_eq!(f[A_SENSOR_BLOCK..][..6], [1, 0x54, 30, check(&[30]), 2, 0x53]);
+        assert_eq!((f[A_BHOP], f[A_CENTER + 2], f[A_DYNAMIC + 2]), (25, 40, 2), "off keeps the curve");
+        for (k, v) in [(ANGLE, 31), (CENTER, 101), (DYNAMIC, 4), (BHOP, 110), (FAR, 2), (LED, 4), ("sensor_mode", 3)] {
+            assert!(set(&mut d, k, v).is_err() && written(&mut d).is_empty(), "{k} {v}");
+        }
+        // a fifth stage, picked, then only two
+        let mut n = cx.state().settings.unwrap();
+        (n.dpi_count, n.active_stage, n.dpi[4]) = (5, 5, 50000);
+        d.apply_settings(&cx, n).unwrap();
+        assert_eq!(written(&mut d), [A_RATE, A_DPI3955 + 4 * ROW3955]);
+        let mut n = cx.state().settings.unwrap();
+        assert_eq!((n.dpi_count, n.active_stage, n.dpi[4]), (5, 5, 50000));
+        (n.dpi_count, n.active_stage) = (2, 3);
+        assert!(d.apply_settings(&cx, n.clone()).is_err() && written(&mut d).is_empty(), "stage 3 of 2");
+        n.active_stage = 1;
+        d.apply_settings(&cx, n).unwrap();
+        assert_eq!(cx.state().settings.unwrap().dpi_count, 2);
+        // the light of a receiver is not there over the cable: a preset that holds it still applies
+        d.led = false;
+        d.read_all(&cx);
+        written(&mut d);
+        let mut n = cx.state().settings.unwrap();
+        assert!(!n.extras.contains_key(LED));
+        n.extras.insert(LED.into(), 1);
+        n.debounce_ms = 2;
+        d.apply_settings(&cx, n).unwrap();
+        assert_eq!((written(&mut d), d.sim.as_ref().unwrap().led), (vec![A_DEBOUNCE], 3));
+    }
+
+    /// Rows or settings that are not answered, or hold no valid value, cost only themselves.
+    #[test]
+    fn paw3955_missing_parts() {
+        let (mut d, cx) = sim(&ATK_3955, (1, 40), 3);
+        let s = d.sim.as_mut().unwrap();
+        s.deaf = vec![(FLASH_READ, A_DPI3955 + ROW3955), (FAR_GET, 0)];
+        s.flash[0][A_CENTER..][..4].fill(0xFF);
+        d.read_all(&cx);
+        written(&mut d);
+        let set = cx.state().settings.unwrap();
+        assert_eq!(set.dpi[..4], [400, KEEP as u16, 1600, 3200]);
+        assert!(!set.extras.contains_key(FAR) && !set.extras.contains_key(CENTER) && set.extras.contains_key(ANGLE));
+        let mut n = set.clone();
+        n.dpi[2] = 1700;
+        d.apply_settings(&cx, n).unwrap();
+        assert_eq!(written(&mut d), [A_DPI3955 + 2 * ROW3955]);
+        for (k, v) in [(FAR, 1), (CENTER, 5)] {
+            let mut n = cx.state().settings.unwrap();
+            n.extras.insert(k.into(), v);
+            assert!(d.apply_settings(&cx, n).unwrap_err().contains("tidak terbaca") && written(&mut d).is_empty(), "{k}");
+        }
+        // no rows at all: no DPI shown, and none can be written
+        d.sim.as_mut().unwrap().deaf = (0..SLOTS).map(|n| (FLASH_READ, A_DPI3955 + ROW3955 * n)).collect();
+        d.read_all(&cx);
+        assert_eq!(d.sim.as_ref().unwrap().log.iter().filter(|f| f[1] == FLASH_READ && f[3] == 0x1B).count(), 2 + 2, "two rows asked, then the curve and the centre point");
+        written(&mut d);
+        let mut n = cx.state().settings.unwrap();
+        assert_eq!(n.dpi, [KEEP as u16; SLOTS]);
+        n.dpi[0] = 800;
+        assert_eq!(d.apply_settings(&cx, n).unwrap_err(), "DPI mouse ini belum terbaca");
+        assert!(written(&mut d).is_empty());
+    }
+
+    /// "Bacaan driver": reads only, a verdict per row, and never the unique number of the mouse.
+    #[test]
+    fn paw3955_report() {
+        let (mut d, cx) = sim(&ATK_3955, (1, 54), 3);
+        (d.dongle, d.led) = (true, true);
+        d.read_all(&cx);
+        let s = d.sim.as_mut().unwrap();
+        s.log.clear();
+        s.far = 1;
+        s.flash[0][A_DPI3955 + 5] ^= 1;
+        s.flash[0][A_DPI3955 + ROW3955..][..ROW3955].fill(0xFF);
+        s.deaf = vec![(FLASH_READ, A_DPI3955 + 2 * ROW3955)];
+        let t = d.report(&cx);
+        for line in [
+            "ATK A9 Air +",
+            "Balasan baterai mentah (0 detik lalu): ",
+            "mungkin mV (belum terbukti)",
+            "CID/MID: 01 36",
+            "Koneksi (CID, MID, jenis): 01 36 03",
+            "Firmware mouse (versi, versi, fitur): 05 20 00",
+            "Firmware receiver: 05 01",
+            "Mode jarak jauh: 01",
+            "Mode lampu receiver: 00",
+            "stage 2: FF FF FF FF FF FF = kosong",
+            "stage 3: mouse tidak menjawab",
+            "3200 DPI, ok",
+        ] {
+            assert!(t.contains(line), "{line}\n{t}");
+        }
+        assert!(t.contains("stage 1: 8F 01 8F 01 00") && t.contains("400 DPI, cek salah"), "{t}");
+        let log = &d.sim.as_ref().unwrap().log;
+        assert!(log.iter().all(|f| [ONLINE, CIDMID, CONNECTION, VERSION, RX_VERSION, PROFILE_READ, FAR_GET, LED_GET, FLASH_READ].contains(&f[1])));
+        assert!(log.iter().all(|f| f[1] != FLASH_READ || f[3] == 0 || f[3] == 0x1B), "no macros");
+        assert!(CompxBrand::new(&ATK_3955).diagnose(&cx).is_none(), "nothing open");
     }
 
     /// Cable flag: only a cable id that did not answer as another mouse charges this one.

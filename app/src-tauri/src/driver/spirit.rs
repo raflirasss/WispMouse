@@ -157,7 +157,7 @@ impl Spirit {
                 // the charging dock only shows up here: no USB device appears and 0x30 keeps its flag at 0
                 self.dock_charging = charging;
                 let st = cx.state();
-                let raw = Battery { percent: Some(percent), charging };
+                let raw = Battery { percent: Some(percent), charging, ..Battery::now() };
                 let b = smooth_battery(raw, st.cable, false, st.battery.as_ref());
                 cx.update(|s| {
                     s.battery = Some(b);
@@ -503,7 +503,7 @@ pub fn smooth_battery(mut b: Battery, cable: bool, via_cable: bool, prev: Option
     // dongle said 80); values below 100 over the cable matched the dongle. The flat 100 is not taken, but the last
     // known level stays (not None), so "full" / "unplug" still have a level to work with.
     if via_cable && b.percent == Some(100) {
-        b.percent = prev.and_then(|p| p.percent);
+        b = Battery { percent: None, ..b }.keep(prev);
     }
     // the level comes from the battery voltage, which wobbles a little: while discharging ignore small rises,
     // while charging ignore small drops
@@ -584,7 +584,7 @@ fn merge_firmware(old: Option<Firmware>, new: Option<Firmware>) -> Option<Firmwa
 mod tests {
     use super::*;
     fn bat(p: Option<u8>, c: bool) -> Battery {
-        Battery { percent: p, charging: c }
+        Battery { percent: p, charging: c, ..Battery::now() }
     }
 
     #[test]
@@ -622,8 +622,8 @@ mod tests {
     /// Audit B (spirit 380): the flat cable 100 keeps the last known level instead of wiping it, from either phase.
     #[test]
     fn cable_flat_100_keeps_last_level() {
-        assert_eq!(smooth_battery(bat(Some(100), false), true, true, Some(&bat(Some(80), true))), bat(Some(80), true));
-        assert_eq!(smooth_battery(bat(Some(100), false), true, true, Some(&bat(Some(64), false))), bat(Some(64), true));
+        assert_eq!(smooth_battery(bat(Some(100), false), true, true, Some(&bat(Some(80), true))), bat(Some(80), true).old());
+        assert_eq!(smooth_battery(bat(Some(100), false), true, true, Some(&bat(Some(64), false))), bat(Some(64), true).old());
         // a real 100 through the dongle is still taken
         assert_eq!(smooth_battery(bat(Some(100), false), true, false, Some(&bat(Some(98), true))), bat(Some(100), true));
     }

@@ -504,13 +504,6 @@ pub fn diff(old: &[u8], new: &[u8]) -> Vec<(usize, Vec<u8>)> {
         .collect()
 }
 
-fn keep_level(mut b: Battery, prev: Option<&Battery>) -> Battery {
-    if b.percent.is_none() {
-        b.percent = prev.and_then(|p| p.percent);
-    }
-    b
-}
-
 /// For `check_settings`: KEEP fields get a stand-in that passes (`patch` checks what it writes).
 fn for_check(new: &Settings, caps: &Caps) -> Settings {
     let mut s = new.clone();
@@ -572,6 +565,8 @@ pub struct Rexus {
     saved: Vec<(bool, Option<u8>)>,
     /// The one frame outside the whitelist that may go out now: bytes a failed write replaced, put back as read.
     undo_frame: Option<[u8; LEN]>,
+    /// The last battery answer, for the report.
+    bat_raw: Option<super::BatteryRaw>,
     #[cfg(test)]
     sim: Option<tests::Sim>,
 }
@@ -591,6 +586,7 @@ impl Rexus {
             keys: Vec::new(),
             saved: Vec::new(),
             undo_frame: None,
+            bat_raw: None,
             #[cfg(test)]
             sim: None,
         }
@@ -912,7 +908,8 @@ impl Rexus {
             return None;
         }
         let r = self.xfer_with(&req_battery(), t).ok()?;
-        Some(keep_level(parse_battery(&r)?, cx.state().battery.as_ref()))
+        self.bat_raw = super::battery_raw(&r);
+        Some(parse_battery(&r)?.keep(cx.state().battery.as_ref()))
     }
 
     fn drop_device(&mut self, cx: &Ctx, why: String) {
@@ -1043,7 +1040,12 @@ impl Driver for Rexus {
         self.cmd.is_some() && self.note.is_some()
     }
 
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        self.is_open().then(|| super::battery_note(self.bat_raw.as_ref(), false, cx))
+    }
+
     fn release(&mut self) {
+        self.bat_raw = None;
         self.cmd = None;
         self.note = None;
         self.ident = None;
@@ -1496,6 +1498,8 @@ mod tests {
         id: (u8, u8),
         writes: Vec<usize>,
         lose: Option<usize>,
+        /// Battery answer from [6].
+        battery: [u8; 4],
     }
 
     impl Sim {
@@ -1507,7 +1511,7 @@ mod tests {
                 img[0x63 + 4 * i] = check(rec);
             }
             img.resize(0xC00, 0xFF);
-            Sim { flash: vec![img; 4], profile: 0, id, writes: vec![], lose: None }
+            Sim { flash: vec![img; 4], profile: 0, id, writes: vec![], lose: None, battery: [77, 0, 0, 0] }
         }
 
         pub fn answer(&mut self, f: &[u8; LEN]) -> Result<[u8; LEN], String> {
@@ -1528,7 +1532,7 @@ mod tests {
                 PROFILE_READ => r[6] = self.profile as u8,
                 PROFILE_SET => self.profile = f[6] as usize,
                 ONLINE => r[6] = 1,
-                BATTERY => r[6] = 77,
+                BATTERY => r[6..10].copy_from_slice(&self.battery),
                 _ => return Err("mouse tidak menjawab".into()),
             }
             Ok(r)
@@ -1544,6 +1548,36 @@ mod tests {
         d.sim = Some(Sim::new(g, id));
         d.ident = Some(id);
         d
+    }
+
+    /// The report shows the battery answer as the mouse sent it, and how old the level on screen is; an answer without
+    /// a level marks that level stale until the next real one. A sudden drop is shown at once.
+    #[test]
+    fn battery_answer_in_the_report() {
+        let cx = cx();
+        let mut d = opened(&REXUS_3370, (0x09, 0x03));
+        assert!(Rexus::new(&REXUS_3370).diagnose(&cx).is_none(), "nothing open");
+        // the text `diagnose` gives (a simulated mouse has no open handles, so not through it)
+        let note = |d: &Rexus| crate::driver::battery_note(d.bat_raw.as_ref(), false, &cx);
+        let t = note(&d);
+        assert!(t.contains("belum ada") && t.contains("Level belum pernah terbaca"), "{t}");
+        let mut read = |b: [u8; 4]| {
+            d.sim.as_mut().unwrap().battery = b;
+            let got = d.read_battery(&cx).unwrap();
+            cx.update(|s| s.battery = Some(got.clone()));
+            (got.percent, got.stale, note(&d))
+        };
+        let (p, stale, t) = read([100, 0, 0x10, 0x04]);
+        assert_eq!((p, stale), (Some(100), false));
+        for part in ["(0 detik lalu): ", " 64 00 10 04\n", "[6] level: 100, [7] mengisi: 0", "(belum terbukti): 4100", "benar-benar terbaca: 0 detik lalu"] {
+            assert!(t.contains(part), "{part}\n{t}");
+        }
+        let (p, stale, t) = read([0, 0, 0, 0]);
+        assert_eq!((p, stale), (Some(100), true));
+        assert!(t.contains("[6] level: 0,"), "{t}");
+        assert_eq!((read([20, 0, 0, 0]).0, read([20, 0, 0, 0]).1), (Some(20), false));
+        d.release();
+        assert!(d.bat_raw.is_none(), "another mouse may come next");
     }
 
     /// The whole path on a simulated mouse: read, write field by field, read back, profiles, light with a backup,

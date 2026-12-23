@@ -479,6 +479,7 @@ pub struct Slider {
 pub const SLIDERS: &[(&str, Slider)] = &[
     ("angle_tune", Slider { min: -30, max: 30, step: 1, unit: "°" }),
     ("angle", Slider { min: -90, max: 90, step: 1, unit: "°" }),
+    ("sensor_center", Slider { min: -100, max: 100, step: 1, unit: "" }),
 ];
 
 pub fn slider(key: &str) -> Option<Slider> {
@@ -619,11 +620,25 @@ impl Ctx {
                     set.watch(&mut s, f);
                     OPENING.set(Some(set));
                 }
-                None => f(&mut s),
+                None => {
+                    // a driver's own reads put readings here as they came: one without a level never wipes a known level
+                    let had = (s.caps.as_ref().map(|c| c.id), s.battery.clone());
+                    f(&mut s);
+                    if s.caps.as_ref().map(|c| c.id) == had.0 {
+                        s.battery = s.battery.take().map(|b| b.keep(had.1.as_ref()));
+                    }
+                }
             }
             s.clone()
         };
         (self.on_event)(&snap, ev);
+    }
+
+    /// The mouse answered, but without a level: the one shown is from earlier.
+    pub fn level_is_old(&self) {
+        if self.state().battery.is_some_and(|b| b.percent.is_some() && !b.stale) {
+            self.update(|s| s.battery = s.battery.take().map(Battery::old));
+        }
     }
 
     /// Runs a driver's `connect` and says which readings it put in State. The others still are the previous mouse's.
@@ -663,6 +678,10 @@ pub trait Driver: Send {
     fn connect(&mut self, cx: &Ctx) -> Connect;
     fn is_open(&self) -> bool;
     fn release(&mut self);
+    /// Drop every wait and cached answer that keeps `connect` from asking a device again. Called when this mouse's kind of
+    /// device was plugged in or pulled out, and before the quick retries after that: a mouse needs a few seconds to
+    /// link to its receiver again, so an earlier silence says nothing. Never called on the open mouse.
+    fn forget_waits(&mut self) {}
     /// Called every few seconds while open: true when an interface was plugged in or pulled out (reconnect).
     fn plug_changed(&mut self) -> bool;
     /// Firmware, battery, settings, buttons into State.
@@ -779,6 +798,7 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_3950)),
         Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_26K)),
         Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_3950U)),
+        Box::new(compx_brands::CompxBrand::new(&compx_brands::ATK_3955)),
         // ATK BITMOUSE (newer A9 etc.): usage page FF05 only, never a Compx (FF04) ATK mouse
         Box::new(bitmouse::Bitmouse::new(&bitmouse::B3311)),
         Box::new(bitmouse::Bitmouse::new(&bitmouse::B3315)),
@@ -940,6 +960,39 @@ pub fn all() -> Vec<Box<dyn Driver>> {
 /// Caps of every driver (supported-mice list, stats, official-app check).
 pub fn caps_all() -> Vec<&'static Caps> {
     all().iter().map(|d| d.caps()).collect()
+}
+
+/// The last battery answer of a Compx mouse, for `diagnose`: the first 10 bytes only, because what a firmware leaves after
+/// them is not known. `mv_known`: the official code of this mouse reads [8..9] as millivolts.
+pub fn battery_note(raw: Option<&BatteryRaw>, mv_known: bool, cx: &Ctx) -> String {
+    let ago = |t: std::time::Instant| format!("{} detik lalu", t.elapsed().as_secs());
+    let mut out = match raw {
+        None => "Balasan baterai mentah: belum ada".to_string(),
+        Some((r, at)) => {
+            let hex: Vec<String> = r.iter().map(|b| format!("{b:02X}")).collect();
+            format!(
+                "Balasan baterai mentah ({}): {}\n[6] level: {}, [7] mengisi: {}, [8..9] mungkin mV{}: {}",
+                ago(*at),
+                hex.join(" "),
+                r[6],
+                r[7],
+                if mv_known { "" } else { " (belum terbukti)" },
+                u16::from_be_bytes([r[8], r[9]])
+            )
+        }
+    };
+    out += &match cx.state().battery.filter(|b| b.percent.is_some()) {
+        Some(b) => format!("\nLevel terakhir yang benar-benar terbaca: {}", ago(b.at.0)),
+        None => "\nLevel belum pernah terbaca".into(),
+    };
+    out
+}
+
+/// First 10 bytes of a battery answer and when it came.
+pub type BatteryRaw = ([u8; 10], std::time::Instant);
+
+pub fn battery_raw(r: &[u8]) -> Option<BatteryRaw> {
+    Some((r.get(..10)?.try_into().ok()?, std::time::Instant::now()))
 }
 
 /// Every USB id some driver lists in its caps (cached; built once from all drivers).
@@ -1126,7 +1179,7 @@ mod tests {
             .into_iter()
             .map(|c| (c, None))
             .chain(variants)
-            .chain([(logitech::superlight_caps(), Some("PRO X Superlight"))])
+            .chain([(logitech::superlight_caps(), Some("PRO X Superlight")), (compx_brands::a9_air_plus_caps(), Some("ATK A9 Air +"))])
             .map(|(c, model): (&Caps, Option<&str>)| {
                 let s = sample_settings(c);
                 if let Some(s) = &s {

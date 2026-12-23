@@ -592,7 +592,7 @@ impl Proto for Ninjutso {
             let pct = opt(l, BATTERY_PERCENT, 0)?;
             (pct, opt(l, BATTERY_CHARGING, 0) == Some(1))
         };
-        Some(Battery { percent: Some(pct.min(100)).filter(|&p| p > 0), charging })
+        Some(Battery { percent: Some(pct.min(100)).filter(|&p| p > 0), charging, ..Battery::now() })
     }
 }
 
