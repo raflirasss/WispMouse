@@ -834,4 +834,16 @@ mod tests {
         let m = mem.lock().unwrap();
         assert_eq!(u16::from_be_bytes([m.stages[1], m.stages[2]]), 400);
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for (vid, page, usage, echo_first) in [(VID_PWNAGE, 0xFF01, 1, false), (VID_PWNAGE, 0xFFFF, 0, true), (VID_LAMZU, 0xFFFF, 0, true)] {
+            let p = PRODUCTS.iter().find(|p| p.vid == vid).unwrap();
+            let _m = mouse(echo_first).0.plug(vid, p.pid, crate::replay::col(page, usage, 0, 0, LEN as u16 + 1));
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[1] = 900);
+            assert_eq!((was.settings.unwrap().dpi[1], was.unknown_model), (800, false), "{}", p.name);
+            assert_eq!(now.settings.unwrap().dpi[1], 900, "{}", p.name);
+        }
+    }
 }

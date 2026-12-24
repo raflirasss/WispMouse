@@ -19,7 +19,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -50,6 +50,8 @@ thread_local! {
 }
 
 struct Rec {
+    /// Which recording since the app started (from 1), for `status_of`.
+    number: u32,
     start: Instant,
     out: String,
     /// Device paths by K number; never written down.
@@ -160,28 +162,29 @@ pub fn plugged() -> Vec<(String, Collection, String)> {
         let cols: Vec<_> = crate::hid::collections(vid, pid);
         let d = crate::driver::SeenDevice { vid, pid, name: String::new(), collections: cols.iter().map(|(_, c)| (None, *c)).collect() };
         if known.contains(&(vid, pid)) || crate::driver::worth_listing(&d) {
-            out.extend(cols.into_iter().map(|(p, c)| {
-                let name = crate::hid::product_string(&p).unwrap_or_default();
-                (p, c, name)
-            }));
+            let names = crate::hid::product_strings(&cols);
+            out.extend(cols.into_iter().zip(names).map(|((p, c), name)| (p, c, name)));
         }
     }
     out
 }
 
-/// Starts over with the collections that are plugged in now.
-/// False = one is running already, and goes on.
-pub fn start(cols: impl FnOnce() -> Vec<(String, Collection, String)>) -> bool {
+/// Starts over with the collections that are plugged in now, and gives the number of the new recording.
+/// None = one is running already, and goes on.
+pub fn start(cols: impl FnOnce() -> Vec<(String, Collection, String)>) -> Option<u32> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
     let running = |r: &Option<Rec>| r.as_ref().is_some_and(|r| r.ended.is_none());
     if status().state == "recording" {
-        return false;
+        return None;
     }
     let cols = cols(); // takes a moment: not under the lock
     let mut g = REC.lock().unwrap_or_else(|e| e.into_inner());
     if running(&g) {
-        return false; // a second click meanwhile
+        return None; // a second click meanwhile
     }
+    let number = COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     let mut r = Rec {
+        number,
         start: Instant::now(),
         out: String::new(),
         paths: Vec::new(),
@@ -198,7 +201,7 @@ pub fn start(cols: impl FnOnce() -> Vec<(String, Collection, String)>) -> bool {
     #[cfg(test)]
     MINE.set(true);
     ON.store(true, Ordering::Relaxed);
-    true
+    Some(number)
 }
 
 /// Ends the recording and gives its text (without the report); None = there is none. The text stays until `cancel`.
@@ -244,14 +247,24 @@ pub fn cancel() {
 }
 
 pub fn status() -> Status {
+    status_if(|_| true)
+}
+
+/// `status` of the recording with this number: "idle" once it was cancelled, also when a newer one runs.
+pub fn status_of(number: u32) -> Status {
+    status_if(|r| r.number == number)
+}
+
+fn status_if(wanted: impl Fn(&Rec) -> bool) -> Status {
     with(|_| {}); // the time limit also counts when nothing goes over
     let g = REC.lock().unwrap_or_else(|e| e.into_inner());
-    let (state, secs) = match g.as_ref() {
+    let r = g.as_ref().filter(|r| wanted(r));
+    let (state, secs) = match r {
         None => ("idle", 0),
         Some(r) if r.ended.is_none() => ("recording", r.start.elapsed().as_secs()),
         Some(_) => ("done", 0),
     };
-    Status { state, secs, max_secs: LIMIT.as_secs(), ended: g.as_ref().and_then(|r| r.ended) }
+    Status { state, secs, max_secs: LIMIT.as_secs(), ended: r.and_then(|r| r.ended) }
 }
 
 /// While it lives, traffic on this thread belongs to `driver`.
@@ -399,7 +412,7 @@ mod tests {
 
     fn begin(cols: Vec<(String, Collection, String)>) {
         cancel();
-        assert!(start(|| cols));
+        assert!(start(|| cols).is_some());
     }
 
     fn turn() -> std::sync::MutexGuard<'static, ()> {
@@ -417,7 +430,7 @@ mod tests {
 
         begin(vec![(PATH.into(), CFG, "Nearlink \"Mouse\"".into())]);
         assert_eq!((status().state, status().max_secs), ("recording", 180));
-        assert!(!start(|| panic!("a running one goes on")) && status().state == "recording");
+        assert!(start(|| panic!("a running one goes on")).is_none() && status().state == "recording");
         drop(_d);
         call(PATH, CFG, "read", Some(8), None, Ok(Some(&[8, 0xC1, 1])));
         let t = stop().unwrap();
@@ -428,6 +441,21 @@ mod tests {
         assert_eq!(finish(|| panic!("read twice")), Some(format!("laporan{t}")));
         cancel();
         assert_eq!((finish(String::new), status().state), (None, "idle"));
+    }
+
+    /// Cancelled and started again at once: who waits for the end of the first one does not wait for the second.
+    #[test]
+    fn a_recording_is_told_apart_from_the_next_one() {
+        let _t = turn();
+        cancel();
+        let first = start(Vec::new).unwrap();
+        assert_eq!(status_of(first), status());
+        cancel();
+        let second = start(Vec::new).unwrap();
+        assert_eq!((status_of(first).state, status_of(second).state, status().state), ("idle", "recording", "recording"));
+        stop();
+        assert_eq!((status_of(first).ended, status_of(second).ended), (None, Some("user")));
+        cancel();
     }
 
     #[test]

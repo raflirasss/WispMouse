@@ -612,4 +612,34 @@ mod tests {
         assert!(e.apply_settings(&cx, new).is_err());
         assert!(!e.sim.as_ref().unwrap().sent.iter().any(|x| x.data()[1..3] == [0x04, 0x03]));
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn xs1_answers_through_windows() {
+        let mut dpi = vec![0x20, 0x03, 0x20, 0x03];
+        let mut last = [0u8; 3];
+        let _m = crate::replay::feature_mouse(VID, 0x3404, "", &[crate::replay::col(0xFFFF, 1, 0, 0, LEN as u16 + 1)], move |f| match f {
+            Some(f) => {
+                let d = &f[1..];
+                if d[1] & 0x80 != 0 {
+                    last = [d[0], d[1], d[2]];
+                } else if d.starts_with(XS1_DPI.1) {
+                    dpi = d[6..10].to_vec();
+                }
+                vec![]
+            }
+            None => {
+                let mut r = vec![0u8; LEN];
+                match last {
+                    l if l == XS1_DPI.0 => r[7..11].copy_from_slice(&dpi),
+                    l if l == XS1_DEBOUNCE.0 => r[7] = 3,
+                    _ => {}
+                }
+                r
+            }
+        });
+        let (was, now) = crate::replay::whole_app(|s| s.dpi[0] = 900);
+        assert_eq!(was.settings.unwrap().dpi[0], 800);
+        assert_eq!(now.settings.unwrap().dpi[0], 900);
+    }
 }

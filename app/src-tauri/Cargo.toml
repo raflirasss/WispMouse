@@ -1,6 +1,6 @@
 [package]
 name = "wispmouse"
-version = "1.0.11"
+version = "1.0.12"
 description = "Lightweight tray app for mice (first driver: Press Play Spirit V2 Wireless, YJX chip)"
 edition = "2021"
 license = "AGPL-3.0-or-later"
@@ -25,9 +25,11 @@ windows-sys = { version = "0.61", features = [
   "Win32_Media_Audio",
   "Win32_Security",
   "Win32_Storage_FileSystem",
+  "Win32_System_DataExchange",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_IO",
   "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",

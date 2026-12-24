@@ -66,6 +66,28 @@ dan `State`. Semua yang khas satu mouse ada di file drivernya.
   memakai persen terakhir yang diketahui. `read_battery` yang None di battery tick (setelah koneksi ini pernah
   memberi bacaan) membuat `responding = false` untuk mouse dengan `caps.battery && caps.settings`.
 
+## Report tanpa ID (jangan sampai terbaca geser satu byte)
+
+Bug di 1.0.11 dan sebelumnya: Viper V3 Pro menjawab setiap pertanyaan, tapi aplikasi bilang "tidur". Untuk feature report
+tanpa ID (report ID 0), Windows menaruh satu byte `00` di depan data, tapi tidak menghitungnya di jumlah byte yang ia
+laporkan. Jawaban jadi terpotong satu byte dan driver membacanya bergeser. Razer, GearHub, Angry Miao, G-Wolves, Pwnage,
+Lamzu, Pulsar XS-1, SPIRIT Pro 3950, Inno X3 Pro, dan Corsair lama kena semua. Mouse tiruan di tes driver tidak
+menunjukkannya, karena tes itu tidak lewat `hid.rs`.
+
+Yang dijamin `hid.rs` sekarang, untuk semua driver:
+
+- `get_feature(id)`: byte pertama selalu ID (`00` kalau tanpa ID), lalu data lengkap.
+- `read_timeout`: sama, byte pertama selalu ID. Buffer driver harus muat `caps.in_len` byte, jangan dikira-kira.
+- `write`, `write_report`, `set_feature`: diisi nol sampai panjang yang diminta Windows (yang kependekan ditolak, kode 87).
+- Koleksi mouse dan keyboard (page 1, usage 2 / 6) dipegang Windows: buka dengan `open_shared`, dan hanya feature report
+  yang bisa.
+
+**Test wajib** untuk driver yang membaca feature report 0 (`get_feature(0)`, juga kalau 0 itu datang dari konstanta seperti
+`R_SHORT` di `thermaltake.rs`): mouse tiruannya dicolokkan di balik `hid.rs` dengan
+`replay::feature_mouse`, lalu `replay::whole_app` menyambung, membaca, dan mengubah satu DPI lewat aplikasi lengkap. Contoh:
+`gearhub::tests::answers_through_windows`. Tanpa test itu, `every_driver_without_report_ids_is_tested_through_windows` gagal.
+Mouse dengan report ber-ID atau input report bisa memakai `replay::made`, yang meniru aturan Windows yang sama.
+
 ## Pindah kabel ↔ dongle (jangan sampai harus tutup aplikasi)
 
 Bug lama di banyak merk: selesai dicas pakai kabel, mouse di dongle tidak terbaca sampai Wispmouse ditutup total. Worker

@@ -2856,4 +2856,28 @@ mod tests {
         assert_eq!(sent(&mut d), ["6D 03 00 20 03 20 03 01 40 06 40 06 01 80 0C 80 0C 01 00 00 00 00 00 00 00 00 00 00"]);
         assert_eq!(cx.state().settings.unwrap().extras["lod"], 1);
     }
+
+    /// The button table is a feature report without an ID, the only one of the Prime: behind the code that talks to Windows.
+    #[test]
+    fn prime_answers_through_windows() {
+        for m in [&PRIME, &PRIME_PLUS] {
+            let mut s = sim_mouse(m, false).0.sim.take().unwrap();
+            let cols = [crate::replay::col(USAGE_PAGE, USAGE, 65, 65, 643)];
+            let _m = crate::replay::made(VID, m.ids[0].0, &cols, move |_, f| {
+                assert_eq!(f[0], 0);
+                let end = f.iter().rposition(|&b| b != 0).unwrap();
+                let f = &f[1..=end];
+                let read = matches!(f, [P_READ_DPI | P_READ_RATE | P_READ_BUTTONS]) || s.groups.keys().any(|g| g.read() == f);
+                // its answers have the zero in front already
+                match s.xfer(f, read) {
+                    Ok(r) if read => vec![r],
+                    _ => vec![],
+                }
+            });
+            let mut b = crate::device::Bench::new();
+            assert!(b.connect(), "{:?}", b.state());
+            let st = b.state();
+            assert!(st.buttons.is_some() && st.settings.is_some() && st.error.is_none(), "{st:?}");
+        }
+    }
 }

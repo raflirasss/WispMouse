@@ -73,7 +73,7 @@
     </nav>
     </div>
 
-    <!-- on every tab while a problem is being recorded (record.ts) -->
+    <!-- on every tab while a problem is repeated for the mouse report (mousereport.ts) -->
     <div class="rec-bar" id="rec-bar" role="status" hidden>
       <i class="rec-dot"></i><span id="rec-text"></span><b id="rec-time" aria-live="off"></b>
       <button id="rec-cancel">Batal</button><button id="rec-stop" class="primary">Selesai</button>
@@ -129,7 +129,7 @@
             <div class="extras" id="extras"></div>
           </div>
         </section>
-        <p class="report-line"><span>Ada fitur yang kurang?</span> <button class="mouse-report">Salin laporan mouse</button> <button class="rec-start">Rekam masalah</button></p>
+        <p class="report-line"><span>Ada fitur yang kurang?</span> <button class="mouse-report">Salin laporan mouse</button></p>
 
       </div>
 
@@ -137,7 +137,7 @@
       <div class="page btnmap" data-page="buttons" hidden>
         <section class="panel bt-view">
           <!-- drawn by mouseshape.ts in the shape of the connected mouse -->
-          <svg id="mouse-svg" viewBox="0 0 200 212" role="img" aria-label="Tombol mouse dari atas"></svg>
+          <svg id="mouse-svg" class="ms-svg" viewBox="0 0 200 212" role="img" aria-label="Tombol mouse dari atas"></svg>
           <p class="hint">Klik tombol di gambar atau pilih dari daftar</p>
         </section>
         <section class="panel bt-list">
@@ -491,8 +491,7 @@
               <span class="inline"><button id="app-export">Ekspor</button><button id="app-import">Impor</button><input type="file" id="app-import-file" accept=".json,application/json" hidden /></span>
             </li>
             <li><label>Tur singkat<small>keliling semua fitur yang didukung mouse-mu, langkah demi langkah</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
-            <li><label data-find="lapor report bug tidak terdeteksi not detected">Laporan mouse<small>info mouse dan perangkat USB lain yang tercolok, untuk dikirim ke pembuat Wispmouse; hanya membaca, tanpa nomor seri atau nama pengguna</small></label><button class="mouse-report">Salin laporan mouse</button></li>
-            <li><label data-find="rekam record recorder gagal fail bug lapor report">Rekam masalah<small>rekam komunikasi Wispmouse dengan mouse sambil mengulangi hal yang gagal, lalu kirim teksnya</small></label><button class="rec-start">Rekam masalah</button></li>
+            <li><label data-find="lapor report bug tidak terdeteksi not detected rekam record recorder gagal fail masalah problem tes tombol">Laporan mouse<small>panduan singkat untuk melaporkan mouse yang tidak terdeteksi atau bermasalah; hasilnya kamu kirim sendiri ke pembuat Wispmouse</small></label><button class="mouse-report">Salin laporan mouse</button></li>
             <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
           </ul>
         </section>
@@ -630,7 +629,7 @@
       <p id="blocker-msg"></p>
       <button id="retry">Coba lagi</button>
       <button class="to-devices" id="to-devices" data-tab="devices" hidden>Lihat mouse yang didukung <i>→</i></button>
-      <p class="report-line" id="blocker-report" hidden><span id="blocker-ask">Mouse tidak terdeteksi?</span> <button class="mouse-report">Salin laporan mouse</button> <button class="rec-start">Rekam masalah</button></p>
+      <p class="report-line" id="blocker-report" hidden><span id="blocker-ask">Mouse tidak terdeteksi?</span> <button class="mouse-report">Salin laporan mouse</button></p>
     </div>
 
     <footer class="bar">

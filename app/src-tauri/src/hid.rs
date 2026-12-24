@@ -230,6 +230,27 @@ pub fn product_string(path: &str) -> Option<String> {
     }
 }
 
+/// The product string of each of these collections of one device ("" = none), for lists of everything that is plugged in.
+pub fn product_strings(cols: &[(String, Collection)]) -> Vec<String> {
+    names_of(cols.iter().map(|(p, _)| p.as_str()), product_string)
+}
+
+/// Some devices do not answer when asked for their name, and Windows gives up after 5 s only: one such wait is enough, the
+/// other paths are not asked.
+fn names_of<'a>(paths: impl Iterator<Item = &'a str>, mut ask: impl FnMut(&str) -> Option<String>) -> Vec<String> {
+    let mut silent = false;
+    let name = |p| {
+        if silent {
+            return String::new();
+        }
+        let asked = std::time::Instant::now();
+        let name = ask(p).unwrap_or_default();
+        silent = name.is_empty() && asked.elapsed() >= std::time::Duration::from_secs(1);
+        name
+    };
+    paths.map(name).collect()
+}
+
 /// All paths of `vid`/`pid` whose collection has usage page `page` (and `usage`, when given), with their product
 /// string. For mice that share one VID/PID and are told apart by name (Press Play Spirit / NOVA / ATLAS Lite).
 pub fn find_named(vid: u16, pid: u16, page: u16, usage: Option<u16>) -> Vec<(String, String)> {
@@ -426,7 +447,7 @@ impl Device {
     fn open_raw(path: &str, access: u32) -> Result<Device, String> {
         #[cfg(test)]
         if replay::on() {
-            let caps = replay::open(path)?;
+            let caps = replay::open(path, access == 0)?;
             let ov = || Box::new(unsafe { std::mem::zeroed() });
             return Ok(Device { handle: null_mut(), read_ov: ov(), read_buf: Vec::new(), pending: false, write_ov: ov(), path: path.into(), caps });
         }
@@ -442,8 +463,12 @@ impl Device {
         }
     }
 
-    /// Write one report (65 bytes with the leading report ID 0). Waits up to 1 s.
+    /// Write one report, its ID byte in front (0 = it has none). Windows refuses one that is shorter than the output report
+    /// of the collection, so it is filled up with zeros (hidapi does the same). Waits up to 1 s.
     pub fn write(&mut self, data: &[u8]) -> Result<usize, String> {
+        let mut full = data.to_vec();
+        full.resize(data.len().max(self.caps.out_len as usize), 0);
+        let data = &full[..];
         let r = self.write_raw(data);
         rec::call(&self.path, self.caps, "write", data.first().copied(), Some(data), r.as_ref().map(|_| None).map_err(String::as_str));
         r
@@ -516,13 +541,23 @@ impl Device {
     }
 
     fn get_feature_raw(&mut self, id: u8) -> Result<Vec<u8>, String> {
-        #[cfg(test)]
-        if self.handle.is_null() {
-            return replay::get(&self.path, "get_feature", id);
-        }
-        const IOCTL_HID_GET_FEATURE: u32 = 0x000B_0192;
         let mut buf = vec![0u8; (self.caps.feature_len as usize).max(2)];
         buf[0] = id;
+        let got = self.ask_feature(&mut buf)?;
+        // a count of 0 says nothing about the answer: all of it stays
+        if got > 0 {
+            buf.truncate(feature_got(id, got, buf.len()));
+        }
+        Ok(buf)
+    }
+
+    /// Fills `buf` (its first byte is the ID asked for) and gives the count as Windows does: see `feature_got`.
+    fn ask_feature(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+        #[cfg(test)]
+        if self.handle.is_null() {
+            return replay::get_feature(&self.path, buf);
+        }
+        const IOCTL_HID_GET_FEATURE: u32 = 0x000B_0192;
         unsafe {
             let ov = &mut *self.write_ov as *mut OVERLAPPED;
             windows_sys::Win32::System::Threading::ResetEvent((*ov).hEvent);
@@ -542,12 +577,8 @@ impl Device {
                     return Err(last_error("get feature"));
                 }
             }
-            buf.truncate((got as usize).max(1).min(buf.len()));
-            if got == 0 {
-                buf.resize((self.caps.feature_len as usize).max(2), 0);
-            }
+            Ok(got as usize)
         }
-        Ok(buf)
     }
 
     /// Input report `id` asked for over the control pipe (GET_REPORT(Input), HidD_GetInputReport), overlapped like
@@ -633,6 +664,13 @@ impl Device {
     }
 }
 
+/// Bytes of a feature report that count, its ID byte included, when Windows says it moved `got` of them. A report without
+/// an ID (`id` 0) still has the zero in front, but Windows leaves that byte out of `got` (hidapi and Chromium correct for
+/// it too): cut at `got`, the answer lost its last byte and drivers took the zero for the first data byte.
+fn feature_got(id: u8, got: usize, full: usize) -> usize {
+    (got + usize::from(id == 0)).clamp(1, full)
+}
+
 impl Drop for Device {
     fn drop(&mut self) {
         // gone already when the thread itself ends
@@ -662,6 +700,31 @@ impl Drop for Device {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The counts Windows gives for the 90 data bytes of a Razer mouse (91 with the zero in front) and for reports with an ID.
+    #[test]
+    fn a_feature_report_without_an_id_keeps_its_last_byte() {
+        assert_eq!(feature_got(0, 90, 91), 91);
+        assert_eq!(feature_got(0, 64, 65), 65);
+        // counted with the zero after all: never more than there is
+        assert_eq!(feature_got(0, 91, 91), 91);
+        // with an ID the count is right, a short answer stays short
+        assert_eq!([feature_got(5, 6, 6), feature_got(5, 3, 6), feature_got(5, 0, 6)], [6, 3, 1]);
+    }
+
+    #[test]
+    fn a_device_that_does_not_tell_its_name_is_asked_once() {
+        let mut asked = Vec::new();
+        let names = names_of(["a", "b", "c", "d"].into_iter(), |p| {
+            asked.push(p.to_string());
+            if p == "c" {
+                std::thread::sleep(std::time::Duration::from_millis(1050));
+            }
+            (p == "b").then(|| "Mouse".to_string())
+        });
+        assert_eq!(names, ["", "Mouse", "", ""]);
+        assert_eq!(asked, ["a", "b", "c"]);
+    }
 
     #[test]
     fn ids_from_path() {

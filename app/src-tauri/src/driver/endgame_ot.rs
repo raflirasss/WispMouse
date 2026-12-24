@@ -665,4 +665,22 @@ pub(crate) mod tests {
         assert!(d.apply_settings(&cx, stage).unwrap_err().contains("stage aktif"));
         assert!(CAPS.rates_hz.iter().all(|&r| r < 8000));
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for (_, pid) in USB_IDS {
+            let mut s = Sim::new();
+            let _m = crate::replay::feature_mouse(VID, pid, "", &[crate::replay::col(PAGE, USAGE, 0, 0, PACKET as u16)], move |f| match f {
+                Some(f) => {
+                    s.set(&[&[0], f].concat().try_into().unwrap());
+                    vec![]
+                }
+                None => s.get()[1..].to_vec(),
+            });
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[1] = 900);
+            assert_eq!(was.settings.unwrap().dpi[1], 800, "{pid:04X}");
+            assert_eq!(now.settings.unwrap().dpi[1], 900, "{pid:04X}");
+        }
+    }
 }

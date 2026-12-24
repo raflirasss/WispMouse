@@ -4,11 +4,15 @@
 //! Raw Input hands the app a *copy* of the mouse data; the app is not in the input path (unlike a
 //! low-level mouse hook), so it cannot delay the cursor or clicks. Only supported mice (VID/PID from
 //! the drivers, driver::is_supported_device_name) are counted; touchpads and other mice are ignored. Nothing leaves the PC.
+//!
+//! While a mouse report is recorded, `watch` also tells which mouse was pressed, for every mouse: that is how a mouse
+//! no driver knows is found among the plugged-in devices. Only the button names, never where the pointer was.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use windows_sys::Win32::UI::Input::{
@@ -24,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const KEEP_DAYS: usize = 90;
 const KEEP_HOURS: usize = 31 * 24;
-const WM_ENABLE: u32 = WM_APP + 1;
+const WM_REGISTER: u32 = WM_APP + 1;
 /// Timer tick: refresh the date; every FLUSH_TICKS ticks write the file if something changed.
 const TICK_MS: u32 = 60_000;
 const FLUSH_TICKS: u32 = 5;
@@ -33,7 +37,11 @@ const FLUSH_TICKS: u32 = 5;
 const LEFT_DOWN: u16 = 0x0001;
 const RIGHT_DOWN: u16 = 0x0004;
 const MIDDLE_DOWN: u16 = 0x0010;
-const SIDE_DOWN: u16 = 0x0040 | 0x0100;
+const BACK_DOWN: u16 = 0x0040;
+const FORWARD_DOWN: u16 = 0x0100;
+const SIDE_DOWN: u16 = BACK_DOWN | FORWARD_DOWN;
+const WHEEL: u16 = 0x0400;
+const TILT: u16 = 0x0800;
 const MOUSE_MOVE_ABSOLUTE: u16 = 0x0001;
 
 /// Active DPI of the mouse, kept up to date from the device state (distance = counts / DPI).
@@ -174,11 +182,133 @@ pub fn date_of(days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// Turn counting on or off (unregisters Raw Input when off, so no messages arrive at all).
+/// Clicks are counted (the user's setting).
+static COUNT: AtomicBool = AtomicBool::new(false);
+
+/// A pressed button, a wheel step or the first real movement of one mouse.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Press {
+    /// "373B:10C9"; "" when Windows gives none (touchpad, remote session).
+    pub id: String,
+    /// "move", "left", "right", "middle", "back", "forward", "up", "down" (wheel) or "tilt"
+    pub what: &'static str,
+}
+
+type OnPress = Box<dyn Fn(&Press) + Send>;
+/// With the number of the recording it belongs to.
+static WATCHER: Mutex<Option<(u32, OnPress)>> = Mutex::new(None);
+static WATCHING: AtomicBool = AtomicBool::new(false);
+/// This much movement (counts) is a mouse in a hand, not a bump of the desk.
+const MOVED: u32 = 300;
+/// Wheel steps in one direction this close together are one turn.
+const TURN: Duration = Duration::from_millis(300);
+
+/// Turn counting on or off (unregisters Raw Input when nobody needs it, so no messages arrive at all).
 pub fn set_enabled(on: bool) {
-    let h = HWND_RAW.load(Ordering::Relaxed);
+    COUNT.store(on, Ordering::Relaxed);
+    again();
+}
+
+/// Tells `f` what is pressed on any mouse, until `unwatch` or the `watch` of a newer recording. Works with counting off too.
+pub fn watch(recording: u32, f: OnPress) {
+    let mut w = WATCHER.lock().unwrap_or_else(|e| e.into_inner());
+    if w.as_ref().is_some_and(|(newer, _)| *newer > recording) {
+        return;
+    }
+    *w = Some((recording, f));
+    WATCHING.store(true, Ordering::Relaxed);
+    drop(w);
+    again();
+}
+
+/// Ends the watch of this recording; that of a newer one goes on.
+pub fn unwatch(recording: u32) {
+    let mut w = WATCHER.lock().unwrap_or_else(|e| e.into_inner());
+    if w.as_ref().is_none_or(|(of, _)| *of != recording) {
+        return;
+    }
+    *w = None;
+    WATCHING.store(false, Ordering::Relaxed);
+    drop(w);
+    again();
+}
+
+fn again() {
+    let h = window();
     if h != 0 {
-        unsafe { PostMessageW(h as _, WM_ENABLE, on as usize, 0) };
+        unsafe { PostMessageW(h as _, WM_REGISTER, 0, 0) };
+    }
+}
+
+/// The hidden window of this module (0 = not there yet), for calls that want one of ours.
+pub fn window() -> isize {
+    HWND_RAW.load(Ordering::Relaxed)
+}
+
+/// What one message says was pressed.
+fn pressed(flags: u16, data: i16) -> impl Iterator<Item = &'static str> {
+    [
+        (LEFT_DOWN, "left"),
+        (RIGHT_DOWN, "right"),
+        (MIDDLE_DOWN, "middle"),
+        (BACK_DOWN, "back"),
+        (FORWARD_DOWN, "forward"),
+        (WHEEL, if data > 0 { "up" } else { "down" }),
+        (TILT, "tilt"),
+    ]
+    .into_iter()
+    .filter(move |(bit, _)| flags & bit != 0)
+    .map(|(_, name)| name)
+}
+
+/// VID:PID in a Raw Input device name, also of a Bluetooth mouse ("VID&02046d_PID&b034": 02 = the kind of vendor id).
+fn id_of(name: &str) -> String {
+    let low = name.to_lowercase();
+    let hex = |key: &str, skip: usize| {
+        let i = low.find(key)? + key.len() + skip;
+        low.get(i..i + 4).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    match (hex("vid_", 0).or_else(|| hex("vid&", 2)), hex("pid_", 0).or_else(|| hex("pid&", 0))) {
+        (Some(v), Some(p)) => format!("{v}:{p}").to_uppercase(),
+        _ => String::new(),
+    }
+}
+
+/// One device while the window runs.
+struct Seen {
+    supported: bool,
+    id: String,
+    /// Movement since `watch` began, up to `MOVED`.
+    moved: u32,
+    turned: Option<(&'static str, Instant)>,
+}
+
+impl Seen {
+    fn of(dev: isize) -> Seen {
+        let name = device_name(dev);
+        Seen { supported: crate::driver::is_supported_device_name(&name.to_ascii_uppercase()), id: id_of(&name), moved: 0, turned: None }
+    }
+
+    /// What of this message is news for the watcher.
+    fn news(&mut self, flags: u16, data: i16, dx: i32, dy: i32, now: Instant) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.moved < MOVED {
+            self.moved = self.moved.saturating_add(dx.unsigned_abs()).saturating_add(dy.unsigned_abs());
+            if self.moved >= MOVED {
+                out.push("move");
+            }
+        }
+        for what in pressed(flags, data) {
+            if matches!(what, "up" | "down" | "tilt") {
+                let same = self.turned.is_some_and(|(w, t)| w == what && now.duration_since(t) < TURN);
+                self.turned = Some((what, now));
+                if same {
+                    continue;
+                }
+            }
+            out.push(what);
+        }
+        out
     }
 }
 
@@ -192,15 +322,16 @@ fn register(hwnd: isize, on: bool) {
     unsafe { RegisterRawInputDevices(&rid, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
 }
 
-fn is_spirit(dev: isize) -> bool {
+/// Holds the device path, so it stays in here: only `id_of` leaves.
+fn device_name(dev: isize) -> String {
     let mut len = 0u32;
     unsafe {
         GetRawInputDeviceInfoW(dev as _, RIDI_DEVICENAME, std::ptr::null_mut(), &mut len);
         let mut buf = vec![0u16; len as usize + 1];
         if GetRawInputDeviceInfoW(dev as _, RIDI_DEVICENAME, buf.as_mut_ptr().cast(), &mut len) == u32::MAX {
-            return false;
+            return String::new();
         }
-        crate::driver::is_supported_device_name(&String::from_utf16_lossy(&buf).to_ascii_uppercase())
+        String::from_utf16_lossy(&buf)
     }
 }
 
@@ -245,13 +376,14 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
         if hwnd.is_null() {
             return;
         }
+        COUNT.store(enabled, Ordering::Relaxed);
         HWND_RAW.store(hwnd as isize, Ordering::Relaxed);
-        register(hwnd as isize, enabled);
+        register(hwnd as isize, enabled || WATCHING.load(Ordering::Relaxed));
         SetTimer(hwnd, 1, TICK_MS, None);
 
         let mut date = crate::winutil::local_now().0;
         let mut ticks = 0u32;
-        let mut spirit: HashMap<isize, bool> = HashMap::new();
+        let mut seen: HashMap<isize, Seen> = HashMap::new();
         let mut msg: MSG = std::mem::zeroed();
         let mut raw: RAWINPUT = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
@@ -267,9 +399,19 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
                     );
                     if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE {
                         let dev = raw.header.hDevice as isize;
-                        if *spirit.entry(dev).or_insert_with(|| is_spirit(dev)) {
-                            let m = raw.data.mouse;
-                            let flags = m.Anonymous.Anonymous.usButtonFlags;
+                        let m = raw.data.mouse;
+                        let flags = m.Anonymous.Anonymous.usButtonFlags;
+                        let mouse = seen.entry(dev).or_insert_with(|| Seen::of(dev));
+                        // 0 = clicks made by a program, such as the autoclicker
+                        if dev != 0 && WATCHING.load(Ordering::Relaxed) {
+                            let (dx, dy) = if m.usFlags & MOUSE_MOVE_ABSOLUTE == 0 { (m.lLastX, m.lLastY) } else { (0, 0) };
+                            for what in mouse.news(flags, m.Anonymous.Anonymous.usButtonData as i16, dx, dy, Instant::now()) {
+                                if let Some((_, f)) = WATCHER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                                    f(&Press { id: mouse.id.clone(), what });
+                                }
+                            }
+                        }
+                        if mouse.supported && COUNT.load(Ordering::Relaxed) {
                             let (dx, dy) = (m.lLastX as f64, m.lLastY as f64);
                             let moved = m.usFlags & MOUSE_MOVE_ABSOLUTE == 0 && (dx != 0.0 || dy != 0.0);
                             if flags != 0 || moved {
@@ -293,8 +435,9 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
                         stats.save();
                     }
                 }
-                WM_ENABLE => {
-                    register(hwnd as isize, msg.wParam != 0);
+                WM_REGISTER => {
+                    register(hwnd as isize, COUNT.load(Ordering::Relaxed) || WATCHING.load(Ordering::Relaxed));
+                    seen.clear(); // a watch starts from zero
                     stats.save();
                 }
                 _ => {}
@@ -307,6 +450,43 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_device_name_gives_only_its_ids() {
+        assert_eq!(id_of(r"\\?\HID#VID_373B&PID_10C9&MI_00#7&1a2b3c&0&0000#{378de44c}"), "373B:10C9");
+        assert_eq!(id_of(r"\\?\HID#{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&02046d_PID&b034_REV&0011_a1b2c3d4e5f6#9&1#{378de44c}"), "046D:B034");
+        assert_eq!((id_of(r"\\?\ACPI#ELAN0001#4&1#{378de44c}"), id_of(""), id_of("vid_12")), (String::new(), String::new(), String::new()));
+    }
+
+    #[test]
+    fn the_watcher_hears_each_press_and_one_movement() {
+        let mut s = Seen { supported: false, id: String::new(), moved: 0, turned: None };
+        let t = Instant::now();
+        let ms = |n| t + Duration::from_millis(n);
+        assert_eq!(s.news(LEFT_DOWN, 0, 0, 0, t), ["left"]);
+        assert_eq!(s.news(0x0002, 0, 100, -100, t), [""; 0]); // released, moved a little
+        assert_eq!(s.news(BACK_DOWN | RIGHT_DOWN, 0, -100, 0, t), ["move", "right", "back"]);
+        assert_eq!(s.news(FORWARD_DOWN | MIDDLE_DOWN, 0, i32::MIN, i32::MAX, t), ["middle", "forward"]);
+        // one turn of the wheel is many steps; the other way is news at once
+        assert_eq!(s.news(WHEEL, 120, 0, 0, t), ["up"]);
+        assert_eq!(s.news(WHEEL, 15, 0, 0, ms(200)), [""; 0]);
+        assert_eq!(s.news(WHEEL, -120, 0, 0, ms(250)), ["down"]);
+        assert_eq!(s.news(WHEEL, -120, 0, 0, ms(900)), ["down"]);
+        assert_eq!(s.news(TILT, 120, 0, 0, ms(910)), ["tilt"]);
+    }
+
+    #[test]
+    fn an_old_recording_does_not_end_the_watch_of_the_next_one() {
+        let of = || WATCHER.lock().unwrap().as_ref().map(|w| w.0);
+        watch(1, Box::new(|_| {}));
+        watch(2, Box::new(|_| {}));
+        unwatch(1); // noticed late that it was cancelled
+        assert_eq!((of(), WATCHING.load(Ordering::Relaxed)), (Some(2), true));
+        watch(1, Box::new(|_| {})); // started late
+        assert_eq!(of(), Some(2));
+        unwatch(2);
+        assert_eq!((of(), WATCHING.load(Ordering::Relaxed)), (None, false));
+    }
 
     #[test]
     fn known_dpi_skips_keep() {

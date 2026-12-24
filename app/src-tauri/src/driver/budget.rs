@@ -213,6 +213,19 @@ impl Sim {
     pub fn new(allowed: fn(&Xfer) -> bool) -> Sim {
         Sim { sent: Vec::new(), queue: Default::default(), on_send: Box::new(|_, _| {}), on_get: Box::new(|id| vec![id]), allowed }
     }
+
+    /// The same mouse, plugged in as Windows shows it (`replay::feature_mouse`).
+    pub fn plug(mut self, vid: u16, pid: u16, c: hid::Collection) -> crate::replay::Replay {
+        crate::replay::feature_mouse(vid, pid, "Test", &[c], move |f| match f {
+            Some(d) => {
+                let x = Xfer::Feature(0, d.to_vec());
+                assert!((self.allowed)(&x), "not whitelisted: {x:02X?}");
+                (self.on_send)(&x, &mut self.queue);
+                vec![]
+            }
+            None => (self.on_get)(0)[1..].to_vec(),
+        })
+    }
 }
 
 #[cfg(test)]

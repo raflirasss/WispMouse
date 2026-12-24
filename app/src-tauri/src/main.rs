@@ -973,25 +973,32 @@ async fn mouse_report(app: AppHandle, dev: Dev<'_>) -> Result<String, String> {
     blocking(move || Ok(report::gather(&h, &version))).await
 }
 
-/// "Rekam masalah" (rec.rs): in memory only; has the worker open and read the mouse again so that this is in it. Works
-/// without a connected mouse too: the tries to open it are recorded then. One that already runs just goes on. The window
-/// hears every change, also when it stops by itself, in the "recording" event.
+/// The recording of a mouse report (rec.rs): in memory only; has the worker open and read the mouse again so that this is
+/// in it. Works without a connected mouse too: the tries to open it are recorded then. One that already runs just goes
+/// on. The window hears every change, also when it stops by itself, in the "recording" event, and every button press of
+/// any mouse in "mouse-press".
 #[tauri::command]
 async fn record_start(app: AppHandle, dev: Dev<'_>) -> Result<rec::Status, String> {
     let h = dev.inner().clone();
     blocking(move || {
-        if !rec::start(rec::plugged) {
-            return Ok(rec::status());
-        }
+        let Some(number) = rec::start(rec::plugged) else { return Ok(rec::status()) };
         h.send(device::Cmd::Reconnect);
         let st = rec::status();
         let _ = app.emit("recording", &st);
+        let a = app.clone();
+        let on_press = move |p: &stats::Press| {
+            rec::mark(&format!("tombol {}: {}", if p.id.is_empty() { "tanpa id" } else { &p.id }, p.what));
+            let _ = a.emit("mouse-press", p);
+        };
+        stats::watch(number, Box::new(on_press));
         std::thread::spawn(move || {
-            while rec::status().state == "recording" {
+            // of this recording alone: it may be cancelled and the next one started between two looks
+            while rec::status_of(number).state == "recording" {
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
+            stats::unwatch(number);
             // stop and cancel tell the window themselves
-            let st = rec::status();
+            let st = rec::status_of(number);
             if matches!(st.ended, Some("time" | "size")) {
                 let _ = app.emit("recording", st);
             }
@@ -1029,13 +1036,19 @@ fn record_state() -> rec::Status {
     rec::status()
 }
 
-/// Saves the text the window shows (the recording, with the user's note on top) in Downloads.
+/// Saves the text the window shows (the report, with the user's note on top) in Downloads.
 #[tauri::command]
 fn record_save(app: AppHandle, text: String) -> Result<String, String> {
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    let path = dir.join(format!("wispmouse-rekaman-{}.txt", history::now()));
+    let path = dir.join(report::file_name());
     std::fs::write(&path, text).map_err(|e| format!("gagal menyimpan: {e}"))?;
     Ok(path.display().to_string())
+}
+
+/// The same text on the clipboard, as a file to paste in a chat.
+#[tauri::command]
+async fn report_copy(text: String) -> Result<(), String> {
+    blocking(move || report::copy(&text, stats::window())).await
 }
 
 /// The popup follows the window's theme: its colours, already resolved for the current mode, are saved and used by
@@ -1350,6 +1363,7 @@ fn main() {
             record_cancel,
             record_state,
             record_save,
+            report_copy,
             test_osd_sound,
             set_notify_cfg,
             reset_mouse,

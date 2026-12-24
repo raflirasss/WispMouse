@@ -860,4 +860,15 @@ mod tests {
         assert_eq!(IDS.len(), PRODUCTS.len());
         assert_eq!(p.battery(&mut s).map(|b| b.percent), Some(Some(83)));
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for p in [PRODUCTS.iter().find(|p| p.new), PRODUCTS.iter().find(|p| !p.new)].map(Option::unwrap) {
+            let _m = sim(&Arc::new(Mutex::new(mouse(p.new)))).plug(VID, p.pid, crate::replay::col(0xFF01, 1, 0, 0, 65));
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[0] = 900);
+            assert_eq!((was.settings.unwrap().dpi[0], was.unknown_model), (800, false), "{:04X}", p.pid);
+            assert_eq!(now.settings.unwrap().dpi[0], 900, "{:04X}", p.pid);
+        }
+    }
 }

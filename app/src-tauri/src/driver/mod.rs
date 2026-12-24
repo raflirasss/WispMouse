@@ -1112,7 +1112,7 @@ pub fn seen(ids: Vec<(u16, u16)>) -> Vec<SeenDevice> {
     ids.into_iter()
         .map(|(vid, pid)| {
             let cols = crate::hid::collections(vid, pid);
-            let name = cols.iter().find_map(|(p, _)| crate::hid::product_string(p).filter(|n| !n.is_empty())).unwrap_or_default();
+            let name = crate::hid::product_strings(&cols).into_iter().find(|n| !n.is_empty()).unwrap_or_default();
             let collections = cols.into_iter().map(|(p, c)| (crate::hid::interface_of(&p), c)).collect();
             SeenDevice { vid, pid, name, collections }
         })

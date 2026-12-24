@@ -36,6 +36,8 @@ struct Hid {
     name: String,
     /// Input reports (or read errors) not read yet.
     queue: VecDeque<Result<Vec<u8>, String>>,
+    /// Opened with query-only access: Windows then takes feature reports, but no writes and no reads.
+    query: bool,
 }
 
 type Answer = Result<Vec<u8>, String>;
@@ -58,6 +60,8 @@ enum Source {
     Recording { start: Sent, sent: HashMap<Request, (usize, Vec<Sent>)>, current: Option<(Request, usize)>, opens: HashMap<usize, Vec<Option<String>>> },
     /// A mouse made up by a test: what comes back for each report sent, read as input or as feature report.
     Made(Box<dyn FnMut(usize, &[u8]) -> Vec<Vec<u8>>>),
+    /// As `Made`, for a mouse that is asked and answers over the feature report without an ID (`feature_mouse`).
+    Feature(Box<dyn FnMut(Option<&[u8]>) -> Vec<u8>>),
 }
 
 struct Mouse {
@@ -104,6 +108,32 @@ pub fn made(vid: u16, pid: u16, cols: &[Collection], answer: impl FnMut(usize, &
     Replay::plug(hids, Source::Made(Box::new(answer)))
 }
 
+pub fn col(page: u16, usage: u16, in_len: u16, out_len: u16, feature_len: u16) -> Collection {
+    Collection { page, usage, in_len, out_len, feature_len }
+}
+
+/// Plugs in a made-up mouse whose requests and answers are one feature report without an ID. `f` is the mouse on the other
+/// end of the cable: `Some(data)` = this was sent to it (what it returns is not looked at), `None` = its report is asked for.
+/// The zero Windows puts in front of the data is not there on either side.
+pub fn feature_mouse(vid: u16, pid: u16, name: &str, cols: &[Collection], f: impl FnMut(Option<&[u8]>) -> Vec<u8> + 'static) -> Replay {
+    let n = next();
+    let hids = cols.iter().enumerate().map(|(i, &c)| hid(n, vid, pid, Some(1), Some(i as u8 + 1), c, name.into())).collect();
+    Replay::plug(hids, Source::Feature(Box::new(f)))
+}
+
+/// The whole app on the mouse that is plugged in: connects, reads everything and applies `change` to the settings. The
+/// states after both.
+pub fn whole_app(change: impl FnOnce(&mut crate::protocol::Settings)) -> (crate::device::State, crate::device::State) {
+    let mut b = crate::device::Bench::new();
+    assert!(b.connect(), "{:?}", b.state());
+    let was = b.state();
+    assert!(was.connected && was.responding && was.error.is_none(), "{was:?}");
+    let mut s = was.settings.clone().unwrap_or_else(|| panic!("no settings: {was:?}"));
+    change(&mut s);
+    let now = b.command(|r| crate::device::Cmd::ApplySettings(s, None, r)).unwrap();
+    (was, now)
+}
+
 /// Drivers remember who answered on a path for some seconds, so every replayed mouse has its own.
 fn next() -> u32 {
     static N: AtomicU32 = AtomicU32::new(0);
@@ -114,7 +144,7 @@ fn hid(n: u32, vid: u16, pid: u16, mi: Option<u8>, col: Option<u8>, c: Collectio
     let mi = mi.map_or(String::new(), |m| format!("&mi_{m:02x}"));
     let part = col.map_or(String::new(), |c| format!("&col{c:02x}"));
     let path = format!(r"\\?\hid#vid_{vid:04x}&pid_{pid:04x}{mi}{part}#replay{n}&{}#", col.unwrap_or(0));
-    Hid { path, c, name, queue: VecDeque::new() }
+    Hid { path, c, name, queue: VecDeque::new(), query: false }
 }
 
 // ---------------------------------------------------------------- reading a recording
@@ -258,9 +288,16 @@ pub fn product(path: &str) -> Option<String> {
 
 const GONE: &str = "membuka device gagal (kode 2)";
 
-pub fn open(path: &str) -> Result<Collection, String> {
+/// `query`: without the right to read and write.
+pub fn open(path: &str, query: bool) -> Result<Collection, String> {
     mouse(path, |m| {
         let k = m.at(path).ok_or(GONE)?;
+        let h = &mut m.hids[k];
+        h.query = query;
+        // Windows keeps the mouse and keyboard collections for itself (a recording has its own results)
+        if !matches!(m.source, Source::Recording { .. }) && !query && h.c.page == 1 && matches!(h.c.usage, 2 | 6) {
+            return Err("membuka device gagal (kode 5)".into());
+        }
         if let Source::Recording { opens, .. } = &mut m.source {
             // the last result stays
             let list = opens.entry(k).or_default();
@@ -286,8 +323,18 @@ fn send(path: &str, call: &str, b: &[u8], room: fn(&Collection) -> u16, what: &s
     mouse(path, |m| {
         let k = m.at(path).ok_or(format!("{what} gagal (kode 1167)"))?;
         // Windows' answer when the collection has no such report at all
-        if room(&m.hids[k].c) == 0 {
+        let room = room(&m.hids[k].c) as usize;
+        if room == 0 {
             return Err(format!("{what} gagal (kode 1)"));
+        }
+        // and to what a recording made on a PC has as the result already
+        if !matches!(m.source, Source::Recording { .. }) {
+            if call == "write" && m.hids[k].query {
+                return Err(format!("{what} gagal (kode 5)"));
+            }
+            if b.len() < room {
+                return Err(format!("{what} gagal (kode 87)"));
+            }
         }
         m.send(k, call, b)
     })
@@ -301,6 +348,15 @@ pub fn get(path: &str, call: &str, id: u8) -> Result<Vec<u8>, String> {
     })
     .flatten()
     .unwrap_or_else(|| Err(format!("{} gagal (kode 31)", call.replace('_', " "))))
+}
+
+/// The feature report with the ID in `buf[0]`, and Windows' count of it: without the zero in front of a report that has no ID.
+pub fn get_feature(path: &str, buf: &mut [u8]) -> Result<usize, String> {
+    let id = buf[0];
+    let r = get(path, "get_feature", id)?;
+    let n = r.len().min(buf.len());
+    buf[..n].copy_from_slice(&r[..n]);
+    Ok(n - usize::from(id == 0 && n > 0))
 }
 
 pub fn read(path: &str, buf: &mut [u8], ms: i32) -> Result<usize, String> {
@@ -345,6 +401,11 @@ impl Mouse {
                 self.hids[k].queue.extend(answers.into_iter().map(Ok));
                 Ok(())
             }
+            Source::Feature(f) => {
+                assert_eq!((call, b[0]), ("set_feature", 0), "not the report without an ID: {b:02X?}");
+                f(Some(&b[1..]));
+                Ok(())
+            }
             Source::Recording { sent, current, .. } => {
                 self.gets.clear();
                 let key = shown.map(|f| (k, call.to_string(), f)).filter(|key| sent.contains_key(key));
@@ -374,6 +435,10 @@ impl Mouse {
 
     fn get(&mut self, k: usize, call: &str, id: u8) -> Option<Answer> {
         let key = (k, call.to_string(), id);
+        if let Source::Feature(f) = &mut self.source {
+            assert_eq!((call, id), ("get_feature", 0));
+            return (self.hids[k].c.feature_len > 0).then(|| Ok([vec![0], f(None)].concat()));
+        }
         let Source::Recording { start, sent, current, .. } = &self.source else { return self.hids[k].queue.pop_front() };
         let list = match current {
             Some((request, i)) => sent[request].1[*i].gets.get(&key),
@@ -492,7 +557,7 @@ mod tests {
         let log = Arc::new(Mutex::new(Vec::new()));
         let real = a9(log.clone());
         rec::cancel();
-        assert!(rec::start(rec::plugged));
+        assert!(rec::start(rec::plugged).is_some());
         let mut b = Bench::new();
         let was = use_mouse(&mut b);
         // Shift, then "rahasia"
@@ -568,6 +633,64 @@ mod tests {
             assert!(st.buttons.is_some(), "other mouse first: {other_first}");
             assert_eq!(st.firmware.as_ref().map(|f| (f.name.as_str(), f.max_dpi)), Some(("Dell MS900", 8000)));
         }
+    }
+
+    /// Whether this driver reads a feature report without an ID: `get_feature(0)`, or an ID from elsewhere while one of the
+    /// report IDs it names is 0.
+    fn asks_without_an_id(text: &str) -> bool {
+        let zero_id = |line: &str| {
+            let Some((name, value)) = line.split_once("const ").and_then(|(_, l)| l.split_once(": u8 = ")) else { return false };
+            let report = ["R_", "RID", "REP"].iter().any(|p| name.starts_with(p)) || name.ends_with("_ID");
+            report && matches!(value.split(';').next(), Some("0" | "0x0" | "0x00"))
+        };
+        text.contains("get_feature(0)") || text.contains("get_feature(") && text.lines().any(zero_id)
+    }
+
+    /// A mouse whose reports have no ID is read one byte off when a driver does not expect what Windows gives, and its own
+    /// simulated mouse does not show that. So every such driver has a test over `feature_mouse` (or `made`).
+    #[test]
+    fn every_driver_without_report_ids_is_tested_through_windows() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/driver");
+        let mut seen = 0;
+        for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "rs")) {
+            let text = std::fs::read_to_string(&f).unwrap();
+            if asks_without_an_id(&text) {
+                assert!(text.contains("through_windows()"), "{}: add a test like the one in gearhub.rs", f.display());
+                seen += 1;
+            }
+        }
+        assert!(seen >= 16, "{seen}");
+        assert!(asks_without_an_id("pub const R_SHORT: u8 = 0x00; // none\nd.get_feature(report)"));
+        assert!(!asks_without_an_id("const KEEP: u8 = 0;\nconst RID: u8 = 0x07;\nd.get_feature(RID)"));
+    }
+
+    /// What Windows does with every mouse, and `hid.rs` has to make up for.
+    #[test]
+    fn a_made_up_mouse_gets_what_windows_does() {
+        let cols = [col(0xFF00, 1, 17, 17, 65), col(1, 2, 8, 0, 65)];
+        let r = made(0x1234, 0x5678, &cols, |_, f| vec![f.to_vec()]);
+        let paths: Vec<String> = hid::collections(0x1234, 0x5678).into_iter().map(|c| c.0).collect();
+        // too short for the collection: refused as it is, taken once hid.rs has filled it up
+        open(&paths[0], false).unwrap();
+        assert_eq!(write(&paths[0], &[0, 7]).unwrap_err(), "menulis ke device gagal (kode 87)");
+        let mut d = hid::Device::open(&paths[0]).unwrap();
+        assert_eq!(d.write(&[0, 7]), Ok(17));
+        let mut buf = [0xFFu8; 64];
+        assert_eq!((d.read_timeout(&mut buf, 1), &buf[..3]), (Ok(17), &[0, 7, 0][..]));
+        // 64 bytes without an ID: Windows counts 64, the driver gets the zero and all of them
+        let data: Vec<u8> = (1..=64).collect();
+        d.set_feature(0, &data).unwrap();
+        assert_eq!(get_feature(&paths[0], &mut [0; 65]), Ok(64));
+        d.set_feature(0, &data).unwrap();
+        assert_eq!(d.get_feature(0).unwrap(), [&[0], &data[..]].concat());
+        d.set_feature(5, &data).unwrap();
+        assert_eq!(d.get_feature(5).unwrap(), [&[5], &data[..]].concat());
+        // the mouse collection is Windows' own: feature reports only
+        assert_eq!(hid::Device::open(&paths[1]).err().unwrap(), "membuka device gagal (kode 5)");
+        let mut d = hid::Device::open_shared(&paths[1]).unwrap();
+        d.set_feature(0, &data).unwrap();
+        assert_eq!(d.get_feature(0).unwrap().len(), 65);
+        drop(r);
     }
 
     #[test]

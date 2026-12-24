@@ -20,12 +20,12 @@ import { initSmoothScroll } from "./smooth";
 import { initTooltips } from "./tooltip";
 import { initSmoothDetails } from "./details";
 import { initUpdate } from "./update";
-import { initRecord } from "./record";
 import { initSens, renderSens, setSensDpi } from "./sens";
 import { clearSetSearch, hideSetSearch, initSetSearch } from "./setsearch";
 import { initTimePickers } from "./timepick";
 import { EXPLAIN } from "./explain";
 import { mouseSvg, shapeFor, type Part, type Tag } from "./mouseshape";
+import { initReport, type MouseNow, type Try } from "./mousereport";
 import { endTour, maybeStartTour, startTour } from "./tour";
 import { HID, comboName, isModifier, modsOf, usageOf } from "./keys";
 
@@ -652,21 +652,56 @@ const PARTS: [part: Part, slot: number, label: RegExp][] = [
 let drawn = "";
 function drawMouse(names: string[], slots: number[], own: boolean) {
   const c = caps();
-  const model = dev?.firmware?.model;
-  const key = JSON.stringify([c?.id, model, names, slots]);
+  const key = JSON.stringify([c?.id, dev?.firmware?.model, names, slots]);
   if (key === drawn) return; // unchanged: keep the hover highlight
   drawn = key;
-  const slotOf: Partial<Record<Part, number>> = {};
-  const tags: Tag[] = [];
+  const slotOf = partSlots(names, own);
+  const tags: Tag[] = Object.entries(slotOf).filter(([, at]) => slots.includes(at)).map(([part, at]) => ({ part: part as Part, slot: at, n: slots.indexOf(at) + 1 }));
+  const name = (c?.name ?? "").toUpperCase();
+  $("mouse-svg").innerHTML = mouseSvg(shapeNow(), slotOf, tags, name.length <= 10 ? esc(name) : "");
+}
+function partSlots(names: string[], own: boolean) {
+  const out: Partial<Record<Part, number>> = {};
   for (const [part, slot, label] of PARTS) {
     const at = own ? names.findIndex((n) => label.test(n)) : names[slot] ? slot : -1;
-    if (at < 0) continue;
-    slotOf[part] = at;
-    if (slots.includes(at)) tags.push({ part, slot: at, n: slots.indexOf(at) + 1 });
+    if (at >= 0) out[part] = at;
   }
-  const name = (c?.name ?? "").toUpperCase();
-  const shape = shapeFor([model, c?.models?.length === 1 ? c.models[0] : null, c?.name]);
-  $("mouse-svg").innerHTML = mouseSvg(shape, slotOf, tags, name.length <= 10 ? esc(name) : "");
+  return out;
+}
+const shapeNow = (c = caps()) => shapeFor([dev?.firmware?.model, c?.models?.length === 1 ? c.models[0] : null, c?.name]);
+
+/** What Windows hears of a button with this function (the names Rust uses in "mouse-press"); "dpi" goes to the driver. */
+const SENDS: [RegExp, string][] = [
+  [/^klik kiri$/i, "left"], [/^klik kanan$/i, "right"], [/^klik tengah$/i, "middle"], [/^back$/i, "back"], [/^forward$/i, "forward"],
+  [/^scroll atas$/i, "up"], [/^scroll bawah$/i, "down"], [/dpi/i, "dpi"],
+];
+const USUAL: Try[] = [
+  { part: "right", sends: "right" }, { part: "middle", sends: "middle" }, { part: "up", sends: "up" }, { part: "down", sends: "down" },
+  { part: "front", sends: "forward" }, { part: "back", sends: "back" }, { part: "dpi", sends: "dpi" },
+];
+/** For the report guide: the drawing, the buttons to try and what can be wrong. A mouse that is not known gets the usual
+ *  buttons; the user can say that one is not there. */
+function mouseNow(): MouseNow {
+  const c = dev?.connected ? caps() : null;
+  const shape = shapeNow(c);
+  const own = c?.button_labels ?? [];
+  const at = c?.buttons ? partSlots(own.length ? own : BUTTON_NAMES, own.length > 0) : null;
+  const tries = USUAL.filter((t) => (!at || at[t.part] != null || ["right", "middle", "up", "down"].includes(t.part)) && !(t.part === "dpi" && shape.dpi === "none")).map((t) => {
+    const b = at?.[t.part] != null ? dev?.buttons?.[at[t.part]!] : null;
+    // the wheel of some mice is only filler in the list
+    if (!b || unreadable(b) || ((t.part === "up" || t.part === "down") && b.every((x) => !x))) return t;
+    return { part: t.part, sends: SENDS.find(([re]) => re.test(actionLabel(b)))?.[1] ?? null };
+  });
+  const has = (tab: string) => !!document.querySelector(`.nav button[data-tab="${tab}"]:not(.cap-off)`);
+  const problems = !live() || !c?.settings || !dev?.settings ? [] : [
+    { name: "DPI", tab: "mouse" },
+    ...(c.rates_hz?.length ? [{ name: "Polling rate", tab: "mouse" }] : []),
+    ...(has("buttons") ? [{ name: "Tombol", tab: "buttons" }] : []),
+    ...(has("light") ? [{ name: "Lampu", tab: "light" }] : []),
+    ...(has("battery") ? [{ name: "Baterai", tab: "battery" }] : []),
+    { name: "Lainnya", tab: "" },
+  ];
+  return { shape, tries, problems, state: dev };
 }
 
 function renderFooter() {
@@ -1671,29 +1706,8 @@ function showTab(name: string) {
 
 // ---------------------------------------------------------------- events
 
-/** mouse_report (Rust, read-only): everything about the mouse, for a message to us. Takes a few seconds, so the buttons wait. */
-initRecord(say);
+initReport({ say, mouse: mouseNow, go: showTab });
 initSens(say);
-document.addEventListener("click", async (e) => {
-  if (!(e.target as HTMLElement).closest(".mouse-report")) return;
-  const all = document.querySelectorAll<HTMLButtonElement>(".mouse-report");
-  all.forEach((b) => (b.disabled = true));
-  say("Membaca mouse…");
-  clearTimeout(msgTimer); // stays until it is done
-  try {
-    const text = await invoke<string>("mouse_report");
-    try {
-      await navigator.clipboard.writeText(text);
-      say("Laporan disalin. Tempel di chat ke pembuat Wispmouse.", "ok");
-    } catch {
-      say("");
-      ask("Laporan tidak bisa disalin otomatis. Tekan Ctrl+C untuk menyalinnya.", { title: "Laporan mouse", ok: "Tutup", notice: true, text });
-    }
-  } catch (err) {
-    say(String(err), "err");
-  }
-  all.forEach((b) => (b.disabled = false));
-});
 
 // the numbers in the header lead to where they are set or explained
 $("readouts").addEventListener("click", (e) => {

@@ -77,6 +77,42 @@ pub fn processes() -> Vec<String> {
     names
 }
 
+/// Puts one file on the clipboard, as "Copy" in Explorer does: pasting it in a chat attaches it. `owner`: a window of ours.
+pub fn copy_file(path: &std::path::Path, owner: isize) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE, GMEM_ZEROINIT};
+    use windows_sys::Win32::UI::Shell::DROPFILES;
+    const CF_HDROP: u32 = 15;
+    let list: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect(); // end of the path, end of the list
+    let head = std::mem::size_of::<DROPFILES>();
+    unsafe {
+        // another program may hold it for a moment
+        let open = (0..10).any(|i| {
+            std::thread::sleep(std::time::Duration::from_millis(if i == 0 { 0 } else { 30 }));
+            OpenClipboard(owner as HWND) != 0
+        });
+        if !open {
+            return Err("Clipboard sedang dipakai program lain. Coba lagi.".into());
+        }
+        let mem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, head + list.len() * 2);
+        let at = if mem.is_null() { std::ptr::null_mut() } else { GlobalLock(mem) as *mut u8 };
+        let mut done = false;
+        if !at.is_null() {
+            at.cast::<DROPFILES>().write_unaligned(DROPFILES { pFiles: head as u32, fWide: 1, ..std::mem::zeroed() });
+            std::ptr::copy_nonoverlapping(list.as_ptr().cast::<u8>(), at.add(head), list.len() * 2);
+            GlobalUnlock(mem);
+            done = EmptyClipboard() != 0 && !SetClipboardData(CF_HDROP, mem).is_null(); // Windows owns the memory from here
+        }
+        if !done && !mem.is_null() {
+            GlobalFree(mem);
+        }
+        CloseClipboard();
+        if done { Ok(()) } else { Err("Laporan tidak bisa disalin.".into()) }
+    }
+}
+
 /// Exe names of apps that have a visible top-level window, sorted, without duplicates.
 pub fn open_apps() -> Vec<String> {
     let mut wins: Vec<HWND> = Vec::new();
@@ -135,4 +171,35 @@ pub fn show_on_taskbar() -> bool {
         RegCloseKey(root);
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    /// Moves its process to a window station of its own, which has its own clipboard: the user's is left alone. Run it by
+    /// name: `cargo test copied_file -- --ignored`.
+    #[test]
+    #[ignore = "changes the window station of the whole test process"]
+    fn a_copied_file_is_on_the_clipboard() {
+        use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+        use windows_sys::Win32::UI::Shell::DragQueryFileW;
+        #[link(name = "user32")]
+        extern "system" {
+            fn CreateWindowStationW(name: *const u16, flags: u32, access: u32, sec: *const core::ffi::c_void) -> isize;
+            fn SetProcessWindowStation(station: isize) -> i32;
+        }
+        let path = std::path::Path::new("C:\\Temp\\laporan \u{e9} 1.txt");
+        unsafe {
+            let own = CreateWindowStationW(std::ptr::null(), 0, 0x37F, std::ptr::null());
+            assert!(own != 0 && SetProcessWindowStation(own) != 0);
+            super::copy_file(path, 0).unwrap();
+            super::copy_file(path, 0).unwrap(); // again over its own
+            assert!(OpenClipboard(std::ptr::null_mut()) != 0);
+            let h = GetClipboardData(15);
+            let mut buf = [0u16; 260];
+            assert_eq!(DragQueryFileW(h as _, u32::MAX, std::ptr::null_mut(), 0), 1);
+            let n = DragQueryFileW(h as _, 0, buf.as_mut_ptr(), buf.len() as u32) as usize;
+            CloseClipboard();
+            assert_eq!(String::from_utf16_lossy(&buf[..n]), path.to_string_lossy());
+        }
+    }
 }

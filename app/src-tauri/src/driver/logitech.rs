@@ -4252,13 +4252,7 @@ mod tests {
     }
 
     fn with_crc(mut s: Vec<u8>) -> Vec<u8> {
-        let n = s.len();
-        for crc in 0..=u16::MAX {
-            s[n - 2..].copy_from_slice(&crc.to_be_bytes());
-            if crc_ok(&s) {
-                break;
-            }
-        }
+        set_crc(&mut s);
         s
     }
 

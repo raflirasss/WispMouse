@@ -188,4 +188,15 @@ mod tests {
         }
         assert!(!allowed(&pairing));
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for &(vid, pid) in IDS {
+            let _m = sim().plug(vid, pid, crate::replay::col(PAGE, 1, 0, 0, LEN as u16 + 1));
+            let mut b = crate::device::Bench::new();
+            assert!(b.connect(), "{pid:04X}: {:?}", b.state());
+            assert_eq!(b.state().battery.and_then(|b| b.percent), Some(100), "{pid:04X}");
+        }
+    }
 }

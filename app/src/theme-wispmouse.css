@@ -121,15 +121,15 @@
   & .s-hist h2 > span:first-child, & .s-hist h2 button { white-space: nowrap; }
 
   /* ---------------------------------------------------------------- the mouse: a line drawing with its trail */
-  & #mouse-svg .body { fill: var(--m-body); filter: none; }
-  & #mouse-svg .ms-rim { stroke-width: 1.1; }
-  & #mouse-svg :is(.ms-line, .part, .ms-slot, .ms-key, .ms-ribs) { stroke-width: 0.8; }
-  & #mouse-svg .ms-slot { fill: var(--m-body); }
-  & #mouse-svg .cap { display: none; }
-  & #mouse-svg .tags .num { stroke: var(--text); fill: var(--bg); }
-  & #mouse-svg .tags text { fill: var(--text); }
-  & #mouse-svg .tags g.hl :is(.dot, .num) { fill: var(--text); stroke: var(--text); }
-  & #mouse-svg .tags g.hl text { fill: var(--on-ink); }
+  & .ms-svg .body { fill: var(--m-body); filter: none; }
+  & .ms-svg .ms-rim { stroke-width: 1.1; }
+  & .ms-svg :is(.ms-line, .part, .ms-slot, .ms-key, .ms-ribs) { stroke-width: 0.8; }
+  & .ms-svg .ms-slot { fill: var(--m-body); }
+  & .ms-svg .cap { display: none; }
+  & .ms-svg .tags .num { stroke: var(--text); fill: var(--bg); }
+  & .ms-svg .tags text { fill: var(--text); }
+  & .ms-svg .tags g.hl :is(.dot, .num) { fill: var(--text); stroke: var(--text); }
+  & .ms-svg .tags g.hl text { fill: var(--on-ink); }
   & .ms-wisp, & .wisp-bg { display: block; pointer-events: none; }
   & :is(.wisp-body, .wisp-lines) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   & .wisp-body { stroke: var(--wisp-body); stroke-width: 1.6; }

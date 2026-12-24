@@ -280,7 +280,7 @@ impl Link {
         if crate::replay::on() {
             let handle = std::ptr::null_mut();
             hid::note_opened(path);
-            return crate::replay::open(path).map(|col| Link { handle, feature_len: col.feature_len as usize, input_len: col.in_len as usize, path: path.into(), col });
+            return crate::replay::open(path, false).map(|col| Link { handle, feature_len: col.feature_len as usize, input_len: col.in_len as usize, path: path.into(), col });
         }
         let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE;

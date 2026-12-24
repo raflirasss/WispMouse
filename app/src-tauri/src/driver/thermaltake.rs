@@ -1248,4 +1248,25 @@ mod tests {
             }
         }
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count. Only the
+    /// 8-byte path has no report ID.
+    #[test]
+    fn short_answers_through_windows() {
+        let mut s = sim_mouse(Channel::Short, 1).0.sim.take().unwrap();
+        let cols = [crate::replay::col(SHORT_PAGE, SHORT_USAGE, 8, 0, SHORT_FEATURE_LEN)];
+        let _m = crate::replay::feature_mouse(VID, PID_IRIS, "", &cols, move |f| match f {
+            Some(f) => {
+                s.set(R_SHORT, f).unwrap();
+                vec![]
+            }
+            None => s.get(R_SHORT).unwrap()[1..].to_vec(),
+        });
+        let mut b = crate::device::Bench::new();
+        assert!(b.connect(), "{:?}", b.state());
+        let was = b.state();
+        assert_eq!((was.responding, was.profile, was.error), (true, Some(2), None));
+        assert_eq!(was.firmware.unwrap().mouse, "V1.128");
+        assert_eq!(b.command(|r| crate::device::Cmd::SetProfile(5, r)).unwrap().profile, Some(5));
+    }
 }

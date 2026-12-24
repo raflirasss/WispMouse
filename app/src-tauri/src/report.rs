@@ -32,6 +32,26 @@ pub fn gather(dev: &Handle, version: &str) -> String {
     clean(&text)
 }
 
+/// Puts the finished text on the clipboard as a file: too long for many chats as text, and pasting a file attaches it.
+/// The file has to stay for the paste, so the ones of earlier days go when the next is made.
+pub fn copy(text: &str, owner: isize) -> Result<(), String> {
+    let dir = std::env::temp_dir().join("wispmouse-laporan");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("gagal menyimpan: {e}"))?;
+    let day = std::time::Duration::from_secs(24 * 3600);
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day)) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    let path = dir.join(file_name());
+    std::fs::write(&path, text).map_err(|e| format!("gagal menyimpan: {e}"))?;
+    crate::winutil::copy_file(&path, owner)
+}
+
+pub fn file_name() -> String {
+    format!("wispmouse-laporan-{}.txt", crate::history::now())
+}
+
 /// `scrub` with this computer's names.
 pub fn clean(text: &str) -> String {
     scrub(text, &[std::env::var("USERNAME").unwrap_or_default(), std::env::var("COMPUTERNAME").unwrap_or_default()])

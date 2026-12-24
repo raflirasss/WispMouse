@@ -94,7 +94,7 @@ function buildSteps(): Step[] {
       tab: "settings",
       target: q(".s-app"),
       title: "Pengaturan",
-      text: "Tema, bahasa, suara, popup, notifikasi dan update ada di ikon gerigi. Klik kaca pembesar di sebelahnya untuk mencari. Ada yang tidak jalan? Pakai Rekam masalah. Tur ini juga bisa diulang dari sini.",
+      text: "Tema, bahasa, suara, popup, notifikasi dan update ada di ikon gerigi. Klik kaca pembesar di sebelahnya untuk mencari. Ada yang tidak jalan? Pakai Laporan mouse. Tur ini juga bisa diulang dari sini.",
     },
     {
       tab: null,

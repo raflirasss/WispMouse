@@ -784,7 +784,7 @@ pub fn talk(p: &mut impl Port, q: &[u8; LEN], pace: Pace) -> Result<Vec<u8>, Fau
 }
 
 /// One read request for the mouse report, as text: when which answer came. Of an answer to another request (another
-/// program's) nothing is shown. True = answered.
+/// program's) only the length and the header are shown (up to the command), no data. True = answered.
 pub fn probe(p: &mut impl Port, q: &[u8; LEN]) -> Result<(bool, String), String> {
     p.send(q)?;
     let start = Instant::now();
@@ -792,11 +792,16 @@ pub fn probe(p: &mut impl Port, q: &[u8; LEN]) -> Result<(bool, String), String>
     let mut ok = false;
     for _ in 0..25 {
         p.wait(Duration::from_millis(15));
-        let reply = parse_reply(q, &p.answer()?);
+        let raw = p.answer()?;
+        let reply = parse_reply(q, &raw);
         let what = match &reply {
             Reply::Ok(d) => d.iter().take(24).map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "),
             Reply::Status(s) => format!("status {s}"),
-            Reply::Other => "bukan jawaban ini".into(),
+            Reply::Other => {
+                let head = if raw.len() == LEN + 1 { 9 } else { 8 };
+                let head: Vec<String> = raw.iter().take(head).map(|b| format!("{b:02X}")).collect();
+                format!("bukan jawaban ini, {} byte: {}", raw.len(), head.join(" "))
+            }
         };
         if seen.last().is_none_or(|(w, _)| *w != what) {
             seen.push((what, start.elapsed().as_millis()));
@@ -2687,7 +2692,7 @@ mod tests {
         let mut theirs = with(&other, 2);
         theirs[8] = 0xAB;
         let (ok, text) = probe(&mut Slow(vec![theirs, full], 0, 0, Duration::ZERO), &q).unwrap();
-        assert!(ok && text.starts_with("00/81 id 1F: bukan jawaban ini") && text.contains("01 0E") && !text.contains("AB"), "{text}");
+        assert!(ok && text.starts_with("00/81 id 1F: bukan jawaban ini, 90 byte: 02 1F 00 00 00 ") && text.contains("01 0E") && !text.contains("AB"), "{text}");
     }
 
     #[test]
@@ -3547,5 +3552,25 @@ mod tests {
             }
         }
         assert!(OTHER_MICE.iter().all(|m| limits_for(&CAPS_OTHER, m).is_none()));
+    }
+
+    /// Behind the code that talks to Windows (see `razer_om`).
+    #[test]
+    fn answers_through_windows() {
+        use crate::replay::{col, feature_mouse, whole_app};
+        for m in [&PROVEN, &VIPER_HS, &BASILISK] {
+            for mouse in m.mice {
+                let (mut s, mut reply) = (Sim::new(m), [0u8; LEN]);
+                let _m = feature_mouse(VID, mouse.pid, "Razer", &[col(1, 2, 9, 0, FEATURE_LEN), col(1, 6, 16, 0, 0)], move |f| {
+                    if let Some(q) = f {
+                        reply = s.answer(q.try_into().unwrap());
+                    }
+                    reply.to_vec()
+                });
+                let (was, now) = whole_app(|s| s.dpi[0] = 900);
+                assert_eq!((was.settings.unwrap().dpi[0], was.buttons.is_some()), (400, true), "{:04X}", mouse.pid);
+                assert_eq!(now.settings.unwrap().dpi[0], 900, "{:04X}", mouse.pid);
+            }
+        }
     }
 }

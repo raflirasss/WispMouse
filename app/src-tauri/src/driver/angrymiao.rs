@@ -663,4 +663,25 @@ pub(crate) mod tests {
         assert!(d.apply_settings(&cx, s).unwrap_err().contains("TIDAK"));
         assert_eq!(word(&d.sim.as_ref().unwrap().raw.dpi, DPI_X), 800);
     }
+
+    /// Behind the code that talks to Windows (see `gearhub`).
+    #[test]
+    fn answers_through_windows() {
+        use crate::driver::gearhub::tests::line;
+        use crate::replay::{col, feature_mouse, whole_app};
+        for (pid, receiver) in [(0x402A, false), (0x5007, true)] {
+            let mut s = driver().sim.take().unwrap();
+            let mouse = move |f: &Frame| {
+                let a = s.answer(f[0]);
+                if a.is_none() {
+                    s.write(f);
+                }
+                a
+            };
+            let _m = feature_mouse(VID, pid, "Angry Miao Infinity", &[col(PAGE, USAGE, 0, 0, 65)], line(receiver, mouse));
+            let (was, now) = whole_app(|s| s.dpi[0] = 900);
+            assert_eq!((was.settings.unwrap().dpi[0], was.firmware.unwrap().model.as_str()), (800, "Infinity .100"));
+            assert_eq!(now.settings.unwrap().dpi[0], 900, "{pid:04X}");
+        }
+    }
 }

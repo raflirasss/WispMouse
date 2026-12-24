@@ -1435,4 +1435,22 @@ mod tests {
         d.note(&cx, &[4, 8, 1, 0]);
         assert!(d.reread);
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for pid in [PID_WIRED, PID_DONGLE] {
+            let mut s = Sim::new();
+            let _m = crate::replay::feature_mouse(VID, pid, "X3 Pro", &[crate::replay::col(0xFFFF, 1, 0, 0, 65)], move |f| match f {
+                Some(f) => {
+                    s.set(f.try_into().unwrap()).unwrap();
+                    vec![]
+                }
+                None => s.get(),
+            });
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[1] = 900);
+            assert_eq!((was.settings.unwrap().dpi[1], was.buttons.is_some()), (800, true), "{pid:04X}");
+            assert_eq!(now.settings.unwrap().dpi[1], 900, "{pid:04X}");
+        }
+    }
 }

@@ -606,14 +606,23 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_osd_volume: ({ volume }) => (prefs = { ...prefs, osd_volume: volume }),
   test_osd_sound: () => null,
   record_state: () => recNow(),
-  record_start: () => {
+  record_start: async () => {
+    await wait(400);
     recFrom = Date.now();
     recT = window.setTimeout(() => recSet("done", "time"), REC_MAX * 1000);
     return recSet("recording");
   },
   record_stop: async () => (recState === "recording" && recSet("done", "user"), await wait(1500), "Rekaman Wispmouse (mock)\n+0.012  >> 08 10 00 00 01\n+0.019  << 08 10 00 00 01 5A\n".repeat(20)),
   record_cancel: () => recSet("idle"),
-  record_save: () => "C:\\Users\\you\\Downloads\\wispmouse-rekaman-1765700000.txt",
+  record_save: () => "C:\\Users\\you\\Downloads\\wispmouse-laporan-1765700000.txt",
+  // ?copy=0: Windows refuses the file, ?copy=00: the plain text too
+  report_copy: async ({ text }) => {
+    await wait(150);
+    const q = new URLSearchParams(location.search).get("copy");
+    if (q === "00") navigator.clipboard.writeText = () => Promise.reject(new Error("no"));
+    if (q) throw "Laporan tidak bisa disalin.";
+    (window as unknown as { reportFile: unknown }).reportFile = text;
+  },
   mouse_report: async () => (await wait(1500), "Wispmouse mouse report (read-only, mock)\n373B:1293  \"Wireless Mouse\"\n  if 1  page 0x0001 usage 0x02  in 8 out 0 feat 0\n  if 2  page 0xFF02 usage 0x02  in 32 out 32 feat 0\n"),
   set_osd_look: ({ look }) => ((window as unknown as { osdLook: unknown }).osdLook = look, null),
   set_sound_master: ({ enabled }) => (prefs = { ...prefs, sound_master: enabled }),
@@ -728,6 +737,26 @@ function recSet(s: string, ended: string | null = null) {
 }
 
 const subs: Record<string, ((e: { payload: unknown }) => void)[]> = {};
+// "mouse-press" while recording, from this page's own events: Rust hears every mouse, also outside the window
+{
+  const names = ["left", "middle", "right", "back", "forward"];
+  let moved = 0, turned = "", at = 0;
+  const press = (what: string) => {
+    if (recState !== "recording") return void (moved = 0);
+    subs["mouse-press"]?.forEach((cb) => cb({ payload: { id: dev.connected ? "373B:10C9" : "1234:5678", what } }));
+  };
+  window.addEventListener("mousedown", (e) => press(names[e.button]), true);
+  window.addEventListener("mousemove", (e) => {
+    const was = moved;
+    moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+    if (was < 300 && moved >= 300) press("move");
+  }, true);
+  window.addEventListener("wheel", (e) => {
+    const what = e.deltaY < 0 ? "up" : "down";
+    if (what !== turned || e.timeStamp - at > 300) press(what);
+    (turned = what), (at = e.timeStamp);
+  }, { capture: true, passive: true });
+}
 export async function listen<T>(event: string, cb: (e: { payload: T }) => void) {
   (subs[event] ??= []).push(cb as (e: { payload: unknown }) => void);
   return () => {};

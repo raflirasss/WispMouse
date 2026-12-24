@@ -1114,4 +1114,43 @@ pub(crate) mod tests {
         let now = &d.sim.as_ref().unwrap().raw;
         assert_eq!((now.dpi, now.params[O_DEBOUNCE]), (old.dpi, old.params[O_DEBOUNCE]));
     }
+
+    /// The way to the mouse: its cable, or the receiver, which has a status, picks the mouse and hands its answer over.
+    pub fn line(receiver: bool, mut mouse: impl FnMut(&Frame) -> Option<Frame>) -> impl FnMut(Option<&[u8]>) -> Vec<u8> {
+        let (mut reply, mut waiting) = ([0u8; LEN], [0u8; LEN]);
+        move |f| {
+            let Some(f) = f else { return reply.to_vec() };
+            let f: Frame = f.try_into().unwrap();
+            match f[0] {
+                D_STATUS if receiver => reply = frame(&[1, 0, 55, 0, 0, 1]),
+                D_READ if receiver => reply = waiting,
+                D_SELECT | 0xFE if receiver => {}
+                _ => {
+                    let r = mouse(&f).unwrap_or([0; LEN]);
+                    *(if receiver { &mut waiting } else { &mut reply }) = r;
+                }
+            }
+            Vec::new()
+        }
+    }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        use crate::replay::{col, feature_mouse, whole_app};
+        for (pid, receiver, ry, id) in [(0x4026, false, false, 1851), (0x402D, true, false, 1851), (0x5043, false, true, 3854), (0x5045, true, true, 3854)] {
+            let mut s = Sim { raw: raw(ry), id, stuck: None, blind: false, sent: vec![] };
+            let mouse = move |f: &Frame| {
+                let a = s.answer(f);
+                if a.is_none() {
+                    s.write(f);
+                }
+                a
+            };
+            let _m = feature_mouse(VID, pid, "Wireless Receiver", &[col(1, 2, 8, 0, 0), col(PAGE, USAGE, 0, 0, 65)], line(receiver, mouse));
+            let (was, now) = whole_app(|s| s.dpi[0] = 900);
+            assert_eq!((was.settings.unwrap().dpi[0], was.unknown_model), (800, false), "{pid:04X}");
+            assert_eq!(now.settings.unwrap().dpi[0], 900, "{pid:04X}");
+        }
+    }
 }

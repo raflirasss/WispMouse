@@ -2485,4 +2485,26 @@ mod tests {
         assert_eq!(j["params"].as_str().unwrap().len(), 128);
         assert!(j["buttons"].is_null());
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for m in [&SPIRIT_PRO_8K, &SPIRIT_PRO_8K_V2] {
+            for (pid, dongle) in [(m.pid_wired, false), (m.pid_dongle, true)] {
+                let mut s = Sim::new(m.v2, dongle);
+                let cols = [crate::replay::col(USAGE_PAGE, USAGE_CONFIG, 0, 0, 65), crate::replay::col(USAGE_PAGE, USAGE_NOTIFY, 65, 0, 0)];
+                let _m = crate::replay::feature_mouse(VID, pid, "SPIRIT Pro", &cols, move |f| match f {
+                    Some(f) => {
+                        s.take(f.try_into().unwrap()).unwrap();
+                        vec![]
+                    }
+                    None => s.reply.to_vec(),
+                });
+                let (was, now) = crate::replay::whole_app(|s| s.dpi[0] += 100);
+                let old = was.settings.unwrap().dpi[0];
+                assert!(was.buttons.is_some() && old >= DPI_MIN, "{} {pid:04X}", m.name());
+                assert_eq!(now.settings.unwrap().dpi[0], old + 100, "{} {pid:04X}", m.name());
+            }
+        }
+    }
 }

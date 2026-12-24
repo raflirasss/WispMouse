@@ -618,8 +618,8 @@ impl Corsair {
             return sim(f);
         }
         let dev = self.dev.as_mut().ok_or("device belum dibuka")?;
-        let in_len = dev.caps.in_len as usize;
-        let mut buf = [0u8; 513];
+        // as long as the reports of this mouse or receiver are
+        let mut buf = vec![0u8; (dev.caps.in_len as usize).max(65)];
         while dev.read_timeout(&mut buf, 0)? > 0 {}
         dev.write_report(0, f)?;
         let end = Instant::now() + Duration::from_millis(REPLY_MS);
@@ -628,8 +628,8 @@ impl Corsair {
             if n == 0 {
                 break;
             }
-            // Windows puts the report id (0) in front of a report without one
-            let r = if n == in_len && n > 3 { &buf[1..n] } else { &buf[..n] };
+            // Windows always puts the report id (0) in front of a report without one
+            let r = &buf[1..n];
             if r.len() >= 3 && r[0] & 7 == f[0] & 7 && r[1] == f[1] {
                 return if r[2] == 0 { Ok(r.to_vec()) } else { Err(format!("Corsair properti 0x{:02X}: status {}", f[2], r[2])) };
             }
@@ -1461,6 +1461,39 @@ mod tests {
         }
         for m in &BMICE {
             assert!(BRAGI_IDS.contains(&(VID, m.pid)));
+        }
+    }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn legacy_answers_through_windows() {
+        let (mut s, mut reply) = (LSim::new(), vec![0u8; 64]);
+        let _m = crate::replay::feature_mouse(VID, 0x1B5C, "", &[crate::replay::col(PAGE_LEGACY, USAGE_LEGACY, 0, 0, 65)], move |f| {
+            if let Some(f) = f {
+                reply = Some(s.answer(f).unwrap()).filter(|r| !r.is_empty()).unwrap_or(vec![0; 64]);
+            }
+            reply.clone()
+        });
+        let (was, now) = crate::replay::whole_app(|s| s.dpi[0] = 900);
+        assert_eq!((was.settings.unwrap().dpi[0], was.unknown_model), (1500, false));
+        assert_eq!(now.settings.unwrap().dpi[0], 900);
+    }
+
+    /// The reports of a Bragi mouse are 64 bytes, on some receivers up to 1024: with the zero in front in both cases.
+    #[test]
+    fn bragi_answers_through_windows() {
+        for len in [65u16, 1025] {
+            let mut s = BSim::new(0x1BE3);
+            let _m = crate::replay::made(VID, 0x1BE3, &[crate::replay::col(PAGE_BRAGI, 1, len, len, 0)], move |_, f| {
+                assert_eq!((f[0], f.len()), (0, len as usize));
+                let mut r = s.answer(&f[1..]).unwrap_or(vec![f[1] & 7, f[2], 5]);
+                r.insert(0, 0);
+                r.resize(len as usize, 0);
+                vec![r]
+            });
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[0] = 900);
+            assert_eq!((was.settings.unwrap().dpi[0], was.unknown_model), (1000, false), "{len}");
+            assert_eq!(now.settings.unwrap().dpi[0], 900, "{len}");
         }
     }
 }

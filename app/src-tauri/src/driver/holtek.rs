@@ -950,4 +950,19 @@ mod tests {
         }
         assert!(!CFATER.settings);
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn fater_answers_through_windows() {
+        let mut reply = vec![0u8; 8];
+        let _m = crate::replay::feature_mouse(VID, 0xA09F, "", &[crate::replay::col(0xFF00, 1, 0, 0, 9)], move |f| {
+            if let Some(f) = f {
+                reply = f.to_vec();
+            }
+            reply.clone()
+        });
+        let mut b = crate::device::Bench::new();
+        assert!(b.connect(), "{:?}", b.state());
+        assert_eq!(b.state().firmware.map(|f| f.name).as_deref(), Some("Fater MCR-9000B"));
+    }
 }

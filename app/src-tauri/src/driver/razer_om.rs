@@ -2686,4 +2686,43 @@ pub mod tests {
         assert!(!d.identify(&cx, 0x0200) && d.spec.is_none());
         assert!(writes(&mut d).is_empty());
     }
+
+    /// Plugged in as Windows shows it: the control collection is the mouse one, which is only open to feature reports.
+    fn plug(pid: u16, mut s: Sim) -> crate::replay::Replay {
+        use crate::replay::{col, feature_mouse};
+        feature_mouse(VID, pid, "Razer", &[col(1, 2, 9, 0, FEATURE_LEN), col(1, 6, 16, 0, 0)], move |f| {
+            if let Some(q) = f {
+                s.reply = s.answer(q.try_into().unwrap());
+            }
+            s.reply.clone()
+        })
+    }
+
+    /// Up to 1.0.11 every answer lost its last byte on Windows, so a Viper V3 Pro that answered at once was "asleep".
+    #[test]
+    fn answers_through_windows() {
+        let _m = plug(0x00C1, v3_pro());
+        let (was, now) = crate::replay::whole_app(|s| (s.dpi[1], s.rate_idx) = (900, 1));
+        let s = was.settings.unwrap();
+        assert_eq!((&s.dpi[..3], s.active_stage, was.battery.and_then(|b| b.percent)), (&[400, 800, 1600][..], 2, Some(50)));
+        assert_eq!((was.unknown_model, was.cable), (false, false));
+        let s = now.settings.unwrap();
+        assert_eq!((s.dpi[1], s.rate_idx), (900, 1));
+    }
+
+    /// One mouse of every group, with every command answered that it could be asked for.
+    #[test]
+    fn every_group_answers_through_windows() {
+        for m in MODELS {
+            let pid = m.specs[0].pid;
+            let mut s = v3_pro();
+            (s.tids, s.legacy) = ((0..=255).collect(), Some(1));
+            let _m = plug(pid, s);
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[0] = 900);
+            // without a stage list it is the DPI in use
+            let dpi = was.settings.unwrap().dpi[0];
+            assert!(matches!(dpi, 400 | 800) && !was.unknown_model, "{pid:04X}: {dpi}");
+            assert_eq!(now.settings.unwrap().dpi[0], 900, "{pid:04X}");
+        }
+    }
 }

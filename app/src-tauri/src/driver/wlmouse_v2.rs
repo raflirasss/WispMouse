@@ -488,4 +488,15 @@ mod tests {
         assert!(e.apply_settings(&cx, new).is_err());
         assert_eq!(m.lock().unwrap().regs[&(1, 0x88)], vec![2, 0x13, LOD_PRECISE]);
     }
+
+    /// Behind the code that talks to Windows, which leaves the zero in front of these reports out of its count.
+    #[test]
+    fn answers_through_windows() {
+        for &(vid, pid) in IDS {
+            let _m = sim(&Arc::new(Mutex::new(model()))).plug(vid, pid, crate::replay::col(0xFF00, 1, 0, 0, PACKET as u16 + 1));
+            let (was, now) = crate::replay::whole_app(|s| s.dpi[0] = 900);
+            assert_eq!(was.settings.unwrap().dpi[0], 400, "{pid:04X}");
+            assert_eq!(now.settings.unwrap().dpi[0], 900, "{pid:04X}");
+        }
+    }
 }

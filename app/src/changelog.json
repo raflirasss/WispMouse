@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.0.12",
+    "date": "2026-12-25",
+    "added": [
+      {
+        "id": "Laporan mouse sekarang punya panduan bergambar, sekitar 30 detik: gerakkan mouse, tekan tiap tombol yang berkedip, lalu pilih yang bermasalah. Tombol yang terbaca langsung jadi hijau, dan mouse yang belum dikenal Wispmouse juga bisa dites",
+        "en": "The mouse report now has an animated guide, about 30 seconds: move the mouse, press each blinking button, then choose what is wrong. Buttons that are picked up turn green at once, and a mouse Wispmouse doesn't know yet can be tested too"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Salin laporan mouse dan Rekam masalah digabung jadi satu tombol. Hasilnya disalin sebagai file, jadi tinggal Ctrl+V di chat",
+        "en": "Copy mouse report and Record a problem are now one button. The result is copied as a file, so just press Ctrl+V in a chat"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Mouse Razer yang terus \"tidak menjawab (tidur?)\", seperti Viper V3 Pro lewat dongle: mouse-nya sebenarnya menjawab, tapi jawabannya salah dibaca di Windows. Perbaikan yang sama berlaku untuk mouse Lamzu, Pwnage, G-Wolves, Corsair, Pulsar, SPIRIT Pro 3950 dan lainnya yang memakai jalur baca yang sama",
+        "en": "Razer mice that kept saying \"doesn't answer (asleep?)\", like the Viper V3 Pro over its dongle: the mouse did answer, but the answer was misread on Windows. The same fix covers the Lamzu, Pwnage, G-Wolves, Corsair, Pulsar, SPIRIT Pro 3950 and other mice that are read the same way"
+      },
+      {
+        "id": "Salin laporan mouse bisa menunggu 20 detik atau lebih kalau ada perangkat USB yang tidak menjawab saat ditanya namanya",
+        "en": "Copy mouse report could wait 20 seconds or more if a connected USB device didn't answer when asked for its name"
+      }
+    ]
+  },
+  {
     "version": "1.0.11",
     "date": "2026-12-24",
     "added": [
