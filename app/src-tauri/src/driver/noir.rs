@@ -468,7 +468,7 @@ pub fn check_reply(r: &[u8]) -> Result<Frame, String> {
     let mut f = [0u8; LEN];
     f.copy_from_slice(r);
     if f[O_DPI..O_DPI + 3].iter().all(|&b| b == 0) || f[O_DPI..O_DPI + 3].iter().all(|&b| b == 0xFF) {
-        return Err("mouse belum mengirim setting (blok kosong)".into());
+        return Err("mouse belum siap, gerakkan sebentar (setting masih kosong)".into());
     }
     let count = f[O_COUNT] as usize;
     if !(1..=RATES.len() as u8).contains(&f[O_RATE])

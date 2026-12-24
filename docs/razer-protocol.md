@@ -60,7 +60,9 @@ cabang `isElectron` di kode yang sama).
   (berhenti, tidak dikirim ulang).
 - **Waktu**: `init(..., claimInterface, 0, 5, 5, 10, 10)` di Synapse Web → 5 ms out→in, 10 ms antar-baca, 10 kali baca.
   Driver: 5 ms, 10 ms, 10 kali baca, kirim ulang maks 3 kali (default Synapse 20; dibatasi supaya worker tidak lama
-  terblokir).
+  terblokir). Bedanya dari Synapse: jawaban lama dan status 0 dibaca lagi, bukan langsung dikirim ulang (`razer::talk`,
+  dipakai dua driver). Sampai mouse menjawab, bacaan masih berisi yang sebelumnya, jadi kirim ulang cepat bisa habis
+  sebelum jawaban pertama datang.
 
 PEMBANDING: openrazer `struct razer_report` sama persis (status, transaction_id, remaining_packets BE16, protocol_type,
 data_size, command_class, command_id, arguments[80], crc, reserved) dan CRC-nya juga XOR byte 2..87. Bedanya openrazer
@@ -264,7 +266,15 @@ Dikeluarkan dari keduanya: 0x00B3 HyperPolling dongle (cmdSteer 0xE0), 0x0095 Or
 ## Mouse dari OpenMouse (`driver/razer_om.rs`)
 
 Sumber: OpenMouse (AGPL-3.0) commit `f9aa90b`: `src/razer/devices.ts`, `src/razer/codec.ts`, `src/drivers/razer/hid.ts`,
-`viper-hid.ts`, `viper-mini-hid.ts`, `cobra-hid.ts`. **Belum ada satu pun yang diuji di mouse asli** (`verified: false`).
+`viper-hid.ts`, `viper-mini-hid.ts`, `cobra-hid.ts`; lift-off dua tinggi, rotasi, kurva dan 8000 Hz dari commit `da38edb`.
+**Belum ada satu pun yang diuji di mouse asli** (`verified: false`).
+
+**Waktu menjawab** (`pace_of`): openrazer menunggu per produk sebelum membaca: 0,6 ms untuk mouse kabel, 31 ms untuk
+kebanyakan wireless, 59,9 ms untuk 00C1, 00B8, 009F dan beberapa lain, 400 ms untuk 0062, 0094, 0095, 00E0. Sampai v1.0.10
+driver ini membaca setelah 20 ms dan menganggap jawaban yang belum siap sebagai hilang, jadi menyerah setelah 60 ms: laporan
+Viper V3 Pro (00C1) yang tersambung tapi "tidak menjawab" (2026-12-24). Sekarang tunggu sesuai tabel itu, lalu baca lagi tiap
+20 ms sampai 10 kali. OpenMouse menunggu 100 ms per bacaan di mouse yang sama. Setelah menulis polling lewat dongle: jeda
+150 ms, karena radionya putus sebentar.
 
 Transportnya sama (feature report 90 byte, `razer::frame` / `parse_reply`), bedanya transaction id tetap per PID
 (0x1F / 0x3F / 0xFF; id salah = mouse diam) dan command / argumennya milik OpenMouse. Koleksi kontrol: koleksi mana pun
@@ -276,11 +286,16 @@ dengan feature report 91 byte (mouse page 1 / usage 2 dulu, lalu page vendor).
 | `7 04 85` `[store]` / `7 04 05` `[store, X, Y, 0]` | DPI aktif (big endian) |
 | `26h 04 86` `[store]` / `26h 04 06` `[store, aktif, jumlah, (id, X, Y, 0)*]` | tabel stage |
 | `1 00 85` / `1 00 05` `[1000/hz]` | polling klasik, paling tinggi 1000 Hz |
-| `2 00 C0` `[0]` / `2 00 40` `[0, 8000/hz]` (+ `[1, kode]` id 1F di 00B2, 00C1) | polling baru, paling tinggi 4000 Hz |
+| `2 00 C0` `[0]` / `2 00 40` `[0, 8000/hz]` (+ `[1, kode]` id 1F di 00B2, 00C1) | polling baru, paling tinggi 4000 Hz; 8000 Hz (kode 1) hanya di 00C1 |
 | `2 07 80` / `2 07 84` | baterai / sedang mengisi |
 | `2 07 83` / `2 07 03` | tidur setelah (detik) |
 | `2 07 81` / `2 07 01` `[raw, 0]` | hemat daya (raw = persen x 255 / 100) |
-| `5 0B 85` / `4 0B 0B` `[0, 4, 1, level]` | lift-off (00A5, 00A6, 00B8, 00C0, 00C1) |
+| `5 0B 85` / `4 0B 0B` `[0, 4, 1, level]` | lift-off (00A5, 00A6, 00B8, 00C0, 00C1); jawaban `[_, _, level, angkat - 1, taruh - 1]` |
+| `4 0B 0B` `[0, 4, 4, 1]` lalu `10 0B 05` `[0, 4, angkat - 1, taruh - 1, 0...]` | mode Asimetris (00A5, 00A6, 00C0, 00C1); tanpa yang pertama ditolak (status 3). Cadangan: `[0, 4, 4, 0]`, atau `3 0B 03` `[0, 4, 1]` + `[0, 4, 4, 1]`. Menulis level = kembali ke mode biasa |
+| `4 0B 8B` `[0, 4]` | mode lift-off `[0, 4, mode, level]`, 4 = Asimetris (dari kode Synapse Web untuk V4; di V3 Pro hanya nilai 4 yang dipercaya) |
+| `3 0B 94` `[1]` / `3 0B 14` `[1, nyala, sudut]` | Mouse Rotation, -44..44 (00C0, 00C1; perintah dari Synapse Web V4, 0B/94 dijawab V3 Pro) |
+| `2 0B 90` / `2 0B 10` `[1, nyala]`, `2 0B 91` / `2 0B 11` `[1, kurva]` | Dynamic Sensitivity: 0 Klasik, 1 Natural, 2 Lompat, 3 kurva sendiri (hanya dibaca). Dari OpenMouse di Basilisk V4 Pro; 0B/90 dan 0B/91 dijawab V3 Pro |
+| `1 07 90` / `1 07 10` `[1..3]` id FF | lampu receiver 00C1: koneksi, baterai, baterai lemah (openrazer) |
 | `2 02 94/96/97` / `2 02 14/16/17` | mode roda, akselerasi, Smart-Reel (keluarga Basilisk V3) |
 | `3 0F 84` / `3 0F 04` `[1, zona, nilai]` | kecerahan lampu (0099, 00CB: zona 1 dan 4) |
 | `3 03 83` / `3 03 03` `[1, 5, nilai]` | kecerahan lampu (004C) |
@@ -290,8 +305,9 @@ dengan feature report 91 byte (mouse page 1 / usage 2 dulu, lalu page vendor).
 |---|---|---|
 | `razer-om-wired` | 48 PID berkabel lama dan baru | DPI + stage, polling; 0078, 00A3: satu nilai DPI |
 | `razer-om` | 52 PID wireless (termasuk dock 00A4) | + baterai, tidur, hemat daya |
-| `razer-viper-v2-pro` | 00A5, 00A6 | + lift-off; polling sampai 1000 Hz |
-| `razer-viper-v3` | 00B8, 00C0, 00C1 | + lift-off, tombol (kanan, 2 samping, DPI, scroll) |
+| `razer-viper-v2-pro` | 00A5, 00A6 | + lift-off dan mode Asimetris, jumlah stage; polling sampai 1000 Hz |
+| `razer-viper-v3` | 00C0, 00C1 | + rotasi, kurva sensitivitas, lampu receiver, semua tombol kecuali kiri; 8000 Hz di 00C1 |
+| `razer-viper-v3-hs` | 00B8 | + lift-off, jumlah stage, tombol seperti V3 Pro; polling sampai 1000 Hz |
 | `razer-viper-mini` | 008A | satu nilai DPI, polling, tombol (termasuk tombol keyboard) |
 | `razer-basilisk-pro` | 00AA, 00AB, 00CC, 00CD, 00D6, 00D7 | baterai, tidur, hemat daya, roda scroll |
 | `razer-basilisk-v3` | 0099, 00CB | roda scroll, kecerahan lampu |
@@ -303,18 +319,19 @@ feature report 91 byte. Dikenali dengan bacaan saja: Get Firmware dicoba di id 1
 (keyboard Razer tidak punya DPI). Gagal = dibiarkan 60 detik. Batas DPI 16000, atau nilai yang sudah ada di mouse kalau
 lebih tinggi. 00B3 dan 0095 tidak pernah dibuka.
 
-**Aturan tulis**: semua setting dibaca ulang dulu (satu tidak terjawab = tidak ada yang ditulis), hanya yang diubah yang
+**Aturan tulis**: semua setting dibaca ulang dulu (satu tidak terjawab = tidak ada yang ditulis; yang memang tidak dijawab
+sejak mouse dibaca, misalnya rotasi di firmware lama, dilewati dan disembunyikan di jendela), hanya yang diubah yang
 ditulis, dibaca ulang, dan dikembalikan kalau tidak cocok. Ditolak selama device mode = 3 (Synapse). Setiap frame dicek
-`razer_om::allowed()`. Stage yang tidak diubah ditulis kembali apa adanya; jumlah stage tidak bisa diubah. Tombol kiri
-tidak pernah ditulis; isi semua tombol disimpan ke `mouse-backup/` sebelum tulisan pertama. Hemat daya tidak ditulis di
+`razer_om::allowed()`. Stage yang tidak diubah ditulis kembali apa adanya; jumlah stage hanya bisa diubah di Viper V2 Pro
+dan keluarga V3 (openrazer menulis jumlah berapa pun di sana), id stage baru melanjutkan dari id pertama. Tombol kiri tidak
+pernah ditulis; isi semua tombol disimpan ke `mouse-backup/` sebelum tulisan pertama. Hemat daya tidak ditulis di
 atas 1000 Hz.
 
 **Sengaja tidak didukung**:
 - 00B3 (HyperPolling dongle), 0095 (Orochi V2 Bluetooth), 0013 / 0016 / 0029 (lebih tua dari report 90 byte).
-- 8000 Hz.
+- 8000 Hz selain di dongle Viper V3 Pro (OpenMouse juga mendaftarnya untuk 0091, 00B2, 009F).
 - Efek lampu (tidak bisa dibaca balik, jadi tidak bisa diverifikasi atau dikembalikan); hanya kecerahan.
-- Lift-off / landing asimetris, Dynamic Sensitivity.
-- Tombol Naga (21 kontrol, jendela hanya 8 slot), tombol tengah di Viper V3 (belum pernah dicek di mouse), tombol
-  keyboard di Viper V3.
-- Menambah / mengurangi jumlah stage DPI.
+- Menggambar kurva Dynamic Sensitivity sendiri (250 titik): kurva yang sudah ada di mouse dibiarkan.
+- Macro onboard, HyperShift, dan kalibrasi mousepad di Viper V3: belum ada perintah yang terbukti.
+- Tombol Naga (21 kontrol, jendela hanya 8 slot).
 - Serial (`00 02` / `00 82`), ganti device mode, pairing, firmware/DFU.

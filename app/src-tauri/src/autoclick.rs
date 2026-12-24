@@ -1,5 +1,6 @@
 //! Software autoclicker (like OP Auto Clicker): a hotkey starts/stops clicks sent through Windows `SendInput`.
-//! Nothing is sent to the mouse itself.
+//! Nothing is sent to the mouse itself. Clicks that would land on Wispmouse's own window or tray menu are left out, so
+//! it never changes a setting (the window locks itself as well while this runs, src/aclock.ts).
 //!
 //! The hotkey is read with `GetAsyncKeyState` (no keyboard/mouse hook, so no input delay). While idle the
 //! thread checks every 10 ms; while clicking, a high-resolution waitable timer keeps short intervals (down to
@@ -10,13 +11,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, POINT};
 use windows_sys::Win32::System::Threading::{CreateWaitableTimerExW, SetWaitableTimer, WaitForSingleObject, INFINITE};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
     MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEINPUT,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetCursorPos};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetAncestor, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowThreadProcessId, SetCursorPos, WindowFromPoint, GA_ROOT,
+    GWL_EXSTYLE, WS_EX_TRANSPARENT,
+};
 
 const VK_LBUTTON: u16 = 0x01;
 const VK_RBUTTON: u16 = 0x02;
@@ -90,7 +94,29 @@ fn locked() -> bool {
     unsafe { GetForegroundWindow().is_null() }
 }
 
-fn click(cfg: &Config) {
+/// One of Wispmouse's own windows is at `at`, or under the cursor. Its popups and the AUTO badge let clicks through
+/// (WS_EX_TRANSPARENT), so they don't count.
+fn on_own_window(at: Option<(i32, i32)>) -> bool {
+    unsafe {
+        let mut p = POINT { x: 0, y: 0 };
+        match at {
+            Some((x, y)) => p = POINT { x, y },
+            None if GetCursorPos(&mut p) == 0 => return false,
+            None => {}
+        }
+        // the page is a child window of WebView2's process: ask the window it sits in
+        let top = GetAncestor(WindowFromPoint(p), GA_ROOT);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(top, &mut pid);
+        pid == std::process::id() && GetWindowLongW(top, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT == 0
+    }
+}
+
+/// False = nothing sent: the click would have landed on Wispmouse itself.
+fn click(cfg: &Config) -> bool {
+    if on_own_window(cfg.fixed) {
+        return false;
+    }
     let (d, u) = match cfg.button {
         1 => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
         2 => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
@@ -110,6 +136,7 @@ fn click(cfg: &Config) {
         }
         SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
     }
+    true
 }
 
 /// Precise sleeps for short intervals (the default Windows timer is ~15 ms coarse).
@@ -182,8 +209,7 @@ pub fn start(cfg: Arc<Mutex<Config>>, on_change: impl Fn(bool, &Config) + Send +
             let mut next = Instant::now();
             let mut count = 0u32;
             'run: loop {
-                click(&c);
-                count += 1;
+                count = count.saturating_add(click(&c) as u32);
                 if c.repeat > 0 && count >= c.repeat {
                     break;
                 }

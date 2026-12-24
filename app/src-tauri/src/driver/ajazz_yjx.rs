@@ -1124,6 +1124,45 @@ mod tests {
         assert!(sent(&mut d).is_empty());
     }
 
+    /// Charged on the cable, back on the receiver, which gives an empty settings block until the mouse is linked, and a
+    /// press of the DPI button before the settings were read (docs/driver-baru.md: every new driver has this test).
+    #[test]
+    fn back_from_the_cable() {
+        use std::{cell::RefCell, rc::Rc};
+        let s = Sim { settings: reply(), buttons: noir::STOCK, reply: None, dir: Default::default(), id: MODELS[0].id, writes: vec![], garble: false, stuck: false };
+        let sim = Rc::new(RefCell::new(s));
+        let plug = |vid| {
+            let (sim, mut note) = (sim.clone(), noir::frame(&[0xAA, noir::NOTIFY]));
+            (note[8], note[9], note[10]) = (0x10, 5, 4);
+            let c = hid::Collection { page: noir::USAGE_PAGE, usage: noir::USAGE, in_len: 65, out_len: 65, feature_len: 0 };
+            crate::replay::made(vid, PID, &[c], move |_, b| {
+                let mut s = sim.borrow_mut();
+                s.take(b[1..].try_into().unwrap());
+                let empty = b[2] == noir::RD_SET && s.settings[O_DPI] == s.settings[O_DPI + 1];
+                s.reply.into_iter().chain(empty.then_some(note)).map(|r| [&[0][..], &r].concat()).collect()
+            })
+        };
+        let dpi = |b: &crate::device::Bench| b.state().settings.map(|s| s.dpi[0]);
+        let mut b = crate::device::Bench::new();
+        let cable = plug(noir::VID_CABLE);
+        b.wait(3);
+        assert_eq!((dpi(&b), b.state().mode.as_deref()), (Some(400), Some(noir::MODE_CABLE)));
+        drop(cable);
+        sim.borrow_mut().settings[O_DPI..O_DPI + 12].fill(0);
+        let _receiver = plug(noir::VID_DONGLE);
+        b.wait(3);
+        b.skip(60); // the quick retries are over
+        b.wait(12);
+        assert_eq!(dpi(&b), None);
+        let mut now = reply();
+        now[O_DPI..O_DPI + 2].copy_from_slice(&1600u16.to_le_bytes());
+        sim.borrow_mut().settings = now;
+        b.wait(12);
+        let st = b.state();
+        assert_eq!((dpi(&b), st.mode.as_deref(), st.responding, st.error), (Some(1600), Some(noir::MODE_DONGLE), true, None));
+        assert!(sim.borrow().writes.is_empty(), "only reads");
+    }
+
     #[test]
     fn dpi_button_is_heard() {
         let (mut d, cx) = sim(0);

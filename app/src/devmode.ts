@@ -1,12 +1,13 @@
 // Dev panel of the browser preview: pick any mouse, then plug, charge, drain or break it and watch the app.
 // Only mock.ts imports this file, and the mock is only loaded in dev outside Tauri (api.ts): it never gets into a build.
 import "./devmode.css";
-import { brandOf } from "./brands";
+import { STABLE, brandOf } from "./brands";
 import { DEV_MOUSE } from "./devmouse";
-import type { Caps, DevState, Prefs, Settings } from "./types";
+import type { Caps, ConnectedMouse, DevState, Prefs, Settings } from "./types";
 
 type Row = { caps: Caps; sample_settings: Settings | null; model?: string | null };
-interface Ctl {
+/** `Bag`: all the mock keeps for one mouse. */
+interface Ctl<Bag> {
   rows: Row[];
   current: { id: string; model: string | null };
   get(): DevState;
@@ -17,7 +18,12 @@ interface Ctl {
   profiles(): number;
   setProfile(n: number): void;
   setReject(on: boolean): void;
+  setClicker(on: boolean): void;
   setUpdate(kind: "none" | "download" | "ready" | "offline"): void;
+  bag(): Bag;
+  unbag(b: Bag): void;
+  /** another mouse becomes the one in use, fresh */
+  open(id: string, model: string | null): void;
 }
 
 // ---------------------------------------------------------------- the frame
@@ -68,17 +74,43 @@ interface Sim {
 }
 const FRESH: Sim = { conn: "24", plug: "none", pct: 62, unknown: false, readonly: false, reject: false, unread: false, slow: false, error: false, stale: false };
 const KEY = "wisp-dev-sim";
+
+/** One of the connected mice. The first is the one of the address, chosen in the list; one of them is in use. */
+interface Unit<Bag> {
+  id: string;
+  driver: string;
+  model: string | null;
+  /** as the app names it */
+  name: string;
+  battery: boolean;
+  sim: Sim;
+  /** its state without the changes in `sim`, once it was in use */
+  base: DevState | null;
+  bag: Bag | null;
+  /** what comes back when a change is switched off again */
+  kept: Pick<DevState, "settings" | "buttons" | "light" | "firmware"> | null;
+  known: { rate_idx: number; dpi: number[] } | null;
+  capsKey: string;
+  /** it answered at least once: before that nothing is known of its settings */
+  read: boolean;
+}
+/** The other mice, kept like the changes. */
+const MORE = "wisp-dev-more";
+type Saved = Pick<Unit<unknown>, "driver" | "model" | "sim">;
+const plugged = (x: { sim: Sim }) => x.sim.conn !== "off" && x.sim.conn !== "new";
+const awake = (x: { sim: Sim }) => plugged(x) && x.sim.conn !== "sleep";
+const modeOf = (m: Sim) => (m.plug === "cable" ? "Kabel USB" : m.conn === "bt" ? "Bluetooth" : "2.4 GHz");
 // options in the address decide the start themselves (links from the other sessions, the test scripts)
 const URL_OPTS = ["state", "try", "charging", "nobat", "unknown", "keep", "cable", "reject", "slow", "stale"];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const byName = (a: string, b: string) => a.localeCompare(b, "id", { numeric: true, sensitivity: "base" });
 
-export function initDev(ctl: Ctl) {
+export function initDev<Bag>(ctl: Ctl<Bag>) {
   const params = new URLSearchParams(location.search);
   const byUrl = URL_OPTS.some((k) => params.has(k) && !params.get(k)!.startsWith("onboard")); // onboard is a button here too
-  const base = structuredClone(ctl.get());
-  const sim: Sim = { ...FRESH };
+  let base = structuredClone(ctl.get());
+  let sim: Sim = { ...FRESH };
   if (byUrl) {
     sim.conn = base.official_app ? "official" : !base.caps ? "new" : !base.connected ? "off" : !base.responding ? "sleep" : "24";
     sim.plug = base.cable ? "cable" : base.battery?.charging ? "dock" : "none";
@@ -87,33 +119,38 @@ export function initDev(ctl: Ctl) {
     sim.stale = params.get("stale") === "1";
     sim.readonly = !!base.caps?.read_only;
   }
-  const hasBattery = !!base.caps?.battery;
-  const hasOnboard = !!base.caps && (base.caps.id.startsWith("logitech") || base.caps.id === DEV_MOUSE); // profiles in the mouse, G-Shift
-  // what comes back when a change is switched off again
-  let kept = { settings: base.settings, buttons: base.buttons, light: base.light, firmware: base.firmware };
-  let known: { rate_idx: number; dpi: number[] } | null = null;
-  let capsKey = "";
+  let hasBattery = !!base.caps?.battery;
+  const onboardOf = (d: DevState) => !!d.caps && (d.caps.id.startsWith("logitech") || d.caps.id === DEV_MOUSE); // profiles in the mouse, G-Shift
+  let hasOnboard = onboardOf(base);
+  const main: Unit<Bag> = {
+    id: "a", driver: ctl.current.id, model: ctl.current.model, name: base.firmware?.model || base.caps?.name || "", battery: hasBattery,
+    sim, base, bag: null, kept: { settings: base.settings, buttons: base.buttons, light: base.light, firmware: base.firmware }, known: null, capsKey: "", read: true,
+  };
+  let units = [main];
+  /** the one in use; `base`, `sim`, `hasBattery` and `hasOnboard` are its own */
+  let u = main;
 
   function build(): DevState {
     const d = structuredClone(ctl.get());
-    if (d.caps) kept = { settings: d.settings, buttons: d.buttons, light: d.light, firmware: kept.firmware };
+    if (d.caps && u.read) u.kept = { settings: d.settings, buttons: d.buttons, light: d.light, firmware: u.kept!.firmware };
     const seen = sim.conn !== "new";
     d.connected = !["off", "official", "new"].includes(sim.conn);
     d.responding = sim.conn !== "sleep";
     d.official_app = sim.conn === "official";
     d.cable = sim.plug === "cable";
-    d.mode = d.cable ? "Kabel USB" : sim.conn === "bt" ? "Bluetooth" : "2.4 GHz";
+    d.mode = modeOf(sim);
+    d.mice = connected();
     d.battery = seen && hasBattery && sim.pct !== -1 ? { percent: sim.pct, charging: sim.plug !== "none", stale: sim.stale && sim.pct != null } : null;
     d.battery_none = sim.pct === -1 || base.battery_none;
     d.error = sim.error ? "Mouse tidak menjawab (contoh error dari dev mode)." : null;
     d.unknown_model = sim.unknown || base.unknown_model;
     d.limits = sim.slow ? { rates_hz: (base.caps?.rates_hz ?? []).filter((r) => r <= 1000), dpi_ranges: null, debounce_opts: null, rates_need_dongle: d.cable ? null : (base.caps?.rates_hz ?? []).filter((r) => r > 1000) } : base.limits;
     const key = `${seen}${sim.unknown}${sim.readonly}`;
-    if (key !== capsKey) {
-      capsKey = key;
+    if (key !== u.capsKey || (!u.read && d.responding)) {
+      u.capsKey = key;
       if (!seen || !base.caps) Object.assign(d, { caps: null, settings: null, buttons: null, light: null, firmware: null });
       else {
-        Object.assign(d, kept);
+        Object.assign(d, u.kept);
         d.caps = { ...base.caps };
         // like Rust: a model the driver does not know gets the basic settings only
         if (sim.unknown) {
@@ -123,16 +160,19 @@ export function initDev(ctl: Ctl) {
         if (sim.readonly) Object.assign(d.caps, { read_only: true, dpi_readonly: true });
       }
     }
-    if (d.settings && sim.unread !== !!known) {
+    // a mouse that has been asleep since it was plugged in: only its name is known
+    if (!u.read) Object.assign(d, d.responding ? { stored: base.stored, profile: base.profile } : { settings: null, buttons: null, light: null, battery: null, stored: null, profile: null });
+    u.read ||= d.responding;
+    if (d.settings && sim.unread !== !!u.known) {
       const s = d.settings;
       if (sim.unread) {
-        known = { rate_idx: s.rate_idx, dpi: [...s.dpi] };
+        u.known = { rate_idx: s.rate_idx, dpi: [...s.dpi] };
         s.dpi = s.dpi.map((v, i) => (i === s.active_stage - 1 ? 0 : v));
         s.rate_idx = 0;
       } else {
-        s.dpi = s.dpi.map((v, i) => v || (known!.dpi[i] ?? v));
-        s.rate_idx ||= known!.rate_idx;
-        known = null;
+        s.dpi = s.dpi.map((v, i) => v || (u.known!.dpi[i] ?? v));
+        s.rate_idx ||= u.known!.rate_idx;
+        u.known = null;
       }
     }
     ctl.setReject(sim.reject);
@@ -141,9 +181,11 @@ export function initDev(ctl: Ctl) {
 
   /** The panel changed something: tell the app, pop up what the real app would, remember it for the next mouse. */
   function change(patch: Partial<Sim>) {
+    const was = plugged(u);
     Object.assign(sim, patch);
-    sessionStorage.setItem(KEY, JSON.stringify(sim));
+    save();
     push(build());
+    if (was !== plugged(u)) settle();
   }
   function push(next: DevState) {
     const prev = ctl.get();
@@ -151,18 +193,6 @@ export function initDev(ctl: Ctl) {
     const m = observe(prev, next);
     if (m) popup(m);
     draw();
-  }
-
-  if (!byUrl) {
-    try {
-      const old = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Sim | null;
-      if (old) {
-        Object.assign(sim, old);
-        ctl.set(build()); // before the app asks for the first state
-      }
-    } catch {
-      sessionStorage.removeItem(KEY);
-    }
   }
 
   // ---------------------------------------------------------------- popup: the messages of watch.rs, drawn like osd.rs
@@ -280,6 +310,116 @@ export function initDev(ctl: Ctl) {
     .map((m) => ({ ...m, brand: m.brand === "Lainnya" ? UNKNOWN : m.brand, shown: isUnknown(m.model) ? UNKNOWN : m.model, sub: isUnknown(m.model) ? `mirip ${m.id}` : m.id }))
     .map((m) => (m.id === DEV_MOUSE ? { ...m, brand: "Semua fitur", sub: "bukan mouse asli" } : m))
     .sort((a, b) => Number(b.id === DEV_MOUSE) - Number(a.id === DEV_MOUSE) || byName(a.brand, b.brand) || byName(a.shown, b.shown) || byName(a.id, b.id));
+  // ---------------------------------------------------------------- several mice connected, as in device/mice.rs
+
+  /** What the app gets to choose from: nothing while only one is connected. */
+  function connected(): ConnectedMouse[] {
+    const here = units.filter(plugged);
+    if (here.length < 2 || sim.conn === "new") return [];
+    return here.map((x) => ({
+      id: x.id, driver: x.driver, name: x.name, mode: awake(x) ? modeOf(x.sim) : null,
+      battery: x.battery && x.sim.pct !== -1 ? x.sim.pct : null, answers: awake(x), active: x === u,
+    }));
+  }
+  function save() {
+    sessionStorage.setItem(KEY, JSON.stringify(main.sim));
+    sessionStorage.setItem(MORE, JSON.stringify(units.filter((x) => x !== main).map(({ driver, model, sim }): Saved => ({ driver, model, sim }))));
+  }
+  function make(driver: string, model: string | null, set: Partial<Sim> = {}): Unit<Bag> | null {
+    const caps = (ctl.rows.find((r) => r.caps.id === driver && r.model === model) ?? ctl.rows.find((r) => r.caps.id === driver))?.caps;
+    if (!caps) return null;
+    const id = "abcdefghijklmnopqrstuvwxyz".split("").find((c) => units.every((x) => x.id !== c))!;
+    const name = model && isUnknown(model) ? UNKNOWN : (model ?? caps.models[0] ?? caps.name);
+    return { id, driver, model, name, battery: caps.battery, sim: { ...FRESH, ...set }, base: null, bag: null, kept: null, known: null, capsKey: "", read: false };
+  }
+  function connect(driver: string, model: string | null, set?: Partial<Sim>) {
+    const x = make(driver, model, set);
+    if (x) units.push(x);
+  }
+  /** Another model in the place of `x`, with the same connection and battery. */
+  function swap(x: Unit<Bag>, m: { id: string; model: string }) {
+    const y = make(m.id, m.model, x.sim);
+    if (!y) return;
+    units = units.map((o) => (o === x ? y : o));
+    if (choice === x.id) choice = y.id;
+    if (x === u) enter(y);
+    moved();
+    panel.querySelector<HTMLElement>(`[data-unit="${y.id}"][data-do="swap"]`)?.focus({ preventScroll: true });
+  }
+  /** The mouse the user picked in the app; it is taken again when it comes back. */
+  let choice = "";
+  /** Takes `x` into use. Only a mouse that takes the place of one that was pulled out gets the popup. */
+  function enter(x: Unit<Bag>) {
+    const before = ctl.get();
+    if (x !== u) {
+      stopRun();
+      u.bag = ctl.bag();
+      u = x;
+      if (x.bag) ctl.unbag(x.bag);
+      else ctl.open(x.driver, x.model);
+      base = x.base ??= structuredClone(ctl.get());
+      x.kept ??= { settings: base.settings, buttons: base.buttons, light: base.light, firmware: base.firmware };
+      sim = x.sim;
+      [hasBattery, hasOnboard] = [!!base.caps?.battery, onboardOf(base)];
+    }
+    const next = { ...build(), switches: (before.switches ?? 0) + 1 };
+    ctl.set(next);
+    const m = before.connected ? null : observe(before, next);
+    if (m) popup(m);
+    // its battery is not news (Observer::switched)
+    const p = ctl.prefs();
+    const pct = next.battery?.percent ?? null;
+    warned = pct == null || charging(next) ? 0 : Math.min(...p.low_at.filter((x) => x > 0 && pct <= x), 101) % 101;
+    fullShown = charging(next) && pct != null && pct >= p.full_at;
+    draw();
+  }
+  let moveT = 0;
+  /** use_mouse: picked in the app, or here. */
+  function use(id: string) {
+    const x = units.find((x) => x.id === id && plugged(x));
+    if (!x) throw "Mouse itu sudah tidak terhubung.";
+    choice = id;
+    clearTimeout(moveT);
+    if (x !== u) enter(x);
+  }
+  /** After a plug change: the picked mouse when it is back, else one that answers instead of one that is gone or silent. */
+  function settle(now = false) {
+    clearTimeout(moveT);
+    const here = units.filter(plugged);
+    const picked = here.find((x) => x.id === choice);
+    const gone = !here.includes(u);
+    const to = picked && awake(picked) ? picked : gone || (!picked && !awake(u)) ? (here.find(awake) ?? (gone ? (here[0] ?? (units.includes(u) ? undefined : main)) : undefined)) : undefined;
+    if (!to || to === u) return;
+    if (now) enter(to);
+    else moveT = window.setTimeout(() => enter(to), gone ? 900 : 2500);
+  }
+  /** Something changed on a mouse that may not be the one in use. */
+  function changeUnit(x: Unit<Bag>, patch: Partial<Sim>) {
+    if (x === u) return change(patch);
+    const was = plugged(x);
+    Object.assign(x.sim, patch);
+    save();
+    push(build());
+    if (was !== plugged(x)) settle();
+  }
+  function more(kind: string) {
+    if (kind === "same") connect(u.driver, u.model ?? u.name);
+    else {
+      units = [main];
+      choice = "";
+    }
+    moved();
+  }
+  /** The list of mice got longer or shorter. */
+  function moved() {
+    // the address no longer says how many there are
+    const q = new URLSearchParams(location.search);
+    if (q.has("mice")) q.delete("mice"), [window, parent].forEach((w) => w.history.replaceState(null, "", `?${q}`));
+    save();
+    if (units.includes(u)) push(build());
+    settle(!units.includes(u));
+  }
+
   const brands = new Set(mice.map((m) => m.brand)).size - 1; // without DEV MOUSE
   const firstOf = ctl.rows.find((r) => r.caps.id === ctl.current.id && !r.model)?.caps.models[0];
   const curModel = ctl.current.model ?? firstOf;
@@ -314,19 +454,22 @@ export function initDev(ctl: Ctl) {
     </div>
     <div class="dv-list"></div>
     <div class="dv-ctl">
-      <h4>Koneksi</h4>
+      <h4>Mouse tersambung <output data-o="count"></output></h4>
+      <div class="dv-units"></div>
+      <div class="dv-row">${btn("pick", "+ Mouse lain", "Pilih mouse yang mau dicolok lagi")}${btn("more:same", "+ Model sama", "Dua mouse dengan model yang sama: di aplikasi diberi #1 dan #2")}${btn("more:one", "Satu saja", "Cabut semua mouse tambahan")}</div>
+      <h4>Koneksi <output data-o="who"></output></h4>
       <div class="dv-row">${btn("conn:24", "2.4 GHz")}${btn("conn:cable", "Kabel USB-C", "Mouse dicolok langsung ke PC, sekalian mengisi baterai")}${btn("conn:bt", "Bluetooth")}</div>
       <div class="dv-row c4">${btn("conn:sleep", "Tidur")}${btn("conn:off", "Dicabut")}${btn("conn:official", "App resmi", "App resmi mereknya sedang terbuka")}${btn("conn:new", "Belum ada", "Wispmouse belum pernah melihat mouse")}</div>
       <h4>Casan</h4>
       <div class="dv-row">${btn("plug:none", "Lepas")}${btn("plug:cable", "Kabel USB-C")}${btn("plug:dock", "Dock")}</div>
-      <h4>Baterai <output></output></h4>
+      <h4>Baterai <output data-o="pct"></output></h4>
       <input type="range" min="0" max="100" aria-label="Isi baterai">
       <div class="dv-row c4">${btn("pct:5", "Sekarat")}${btn("pct:20", "Lemah")}${btn("pct:50", "50%")}${btn("pct:100", "Penuh")}</div>
       <div class="dv-row c2">${btn("run", "Percepat", "Baterai turun cepat, atau naik cepat kalau sedang dicas")}${btn("t:stale", "Data lama", "Mouse tidak mengirim angka baru, yang tampil angka terakhir")}${btn("pct:null", "Tak terbaca")}${btn("pct:-1", "Tanpa baterai")}</div>
       <h4>Ditekan di mouse</h4>
       <div class="dv-row">${btn("stage", "Tombol DPI")}${btn("dpi:-1", "DPI −")}${btn("dpi:1", "DPI +")}${btn("rate", "Polling")}${btn("profile", "Profil")}${btn("onboard", "Onboard", "Logitech memakai profil di dalam mouse")}${btn("onboard-save", "Onboard+", "Logitech yang stage DPI, tombol, macro dan profilnya bisa disimpan permanen")}${btn("swap", "Ganti stage", "Daftar stage di mouse diubah aplikasi lain")}</div>
       <h4>Kondisi</h4>
-      <div class="dv-row">${btn("t:unknown", UNKNOWN, "Modelnya belum dikenal: cuma setting dasar")}${btn("t:readonly", "Cuma baca")}${btn("t:reject", "Tolak ubah", "Semua perubahan ditolak mouse")}${btn("t:unread", "Nilai ?", "DPI dan polling tidak terbaca")}${btn("t:slow", "Maks 1000 Hz", "Koneksi ini membatasi polling")}${btn("t:error", "Error")}</div>
+      <div class="dv-row">${btn("t:unknown", UNKNOWN, "Modelnya belum dikenal: cuma setting dasar")}${btn("t:readonly", "Cuma baca")}${btn("t:reject", "Tolak ubah", "Semua perubahan ditolak mouse")}${btn("t:unread", "Nilai ?", "DPI dan polling tidak terbaca")}${btn("clicker", "Autoclicker", "Autoclicker software menyala atau mati: selama menyala, jendela terkunci")}${btn("t:slow", "Maks 1000 Hz", "Koneksi ini membatasi polling")}${btn("t:error", "Error")}</div>
       <h4>Update app</h4>
       <div class="dv-row c4">${btn("upd:none", "Terbaru")}${btn("upd:download", "Unduh")}${btn("upd:ready", "Siap")}${btn("upd:offline", "Offline")}</div>
       <h4>Contoh popup</h4>
@@ -344,35 +487,108 @@ export function initDev(ctl: Ctl) {
   const range = panel.querySelector<HTMLInputElement>("input[type=range]")!;
   const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  function drawList() {
-    const f = fold(search.value);
+  /** The mice that match, by brand. `row`: one of them as HTML. */
+  function rowsOf(text: string, row: (m: (typeof mice)[number], i: number) => string) {
+    const f = fold(text);
     let brand = "";
     const hits = mice.map((m, i) => ({ m, i })).filter(({ m }) => fold(m.brand + m.shown + m.id).includes(f) || fold(m.brand + m.sub).includes(f));
     const count = new Map<string, number>();
     hits.forEach(({ m }) => count.set(m.brand, (count.get(m.brand) ?? 0) + 1));
-    list.innerHTML =
-      hits
-        .map(({ m, i }) => {
-          const head = m.brand === brand ? "" : `<h4>${esc((brand = m.brand))}<i>${count.get(m.brand)}</i></h4>`;
-          return `${head}<button type="button" data-i="${i}" class="${i === at ? "on" : ""}" title="${esc(m.shown)}"><span>${esc(m.shown)}</span><small>${esc(m.sub)}</small></button>`;
-        })
-        .join("") || "<p>Tidak ada yang cocok.</p>";
-    if (!f) list.querySelector(".on")?.scrollIntoView({ block: "center" });
+    return hits.map(({ m, i }) => (m.brand === brand ? "" : `<h4>${esc((brand = m.brand))}<i>${count.get(m.brand)}</i></h4>`) + row(m, i)).join("") || "<p>Tidak ada yang cocok.</p>";
+  }
+  const label = (m: (typeof mice)[number]) => `<span>${esc(m.shown)}</span><small>${esc(m.sub)}</small>`;
+  function drawList() {
+    list.innerHTML = rowsOf(search.value, (m, i) => `<div class="dv-item"><button type="button" data-i="${i}" class="${i === at ? "on" : ""}" title="${esc(m.shown)}">${label(m)}</button><button type="button" data-add="${i}" title="Colok juga, jadi ada dua mouse atau lebih" aria-label="Colok juga ${esc(m.shown)}">+</button></div>`);
+    if (!fold(search.value)) list.querySelector(".on")?.scrollIntoView({ block: "center" });
     else list.scrollTop = 0;
   }
 
+  // the picker: which mouse to add, or to put in the place of `forUnit`
+  const picker = document.createElement("div");
+  picker.className = "dv-pick";
+  picker.hidden = true;
+  picker.innerHTML = `<b></b><input type="search" placeholder="Cari merek atau model" aria-label="Cari merek atau model" spellcheck="false"><div class="dv-list"></div>`;
+  panel.append(picker);
+  const pickText = picker.querySelector("input")!;
+  const pickList = picker.querySelector<HTMLElement>(".dv-list")!;
+  let forUnit: Unit<Bag> | null = null;
+  const tested = [...STABLE].map((name) => mice.findIndex((m) => m.model === name)).filter((i) => i >= 0);
+  function drawPick() {
+    const row = (m: (typeof mice)[number], i: number) => `<button type="button" data-pick="${i}" class="${forUnit && forUnit.driver === m.id && forUnit.name === m.shown ? "on" : ""}" title="${esc(m.shown)}">${label(m)}</button>`;
+    const own = pickText.value ? "" : `<h4>Sudah dites<i>${tested.length}</i></h4>${tested.map((i) => row(mice[i], i)).join("")}`;
+    pickList.innerHTML = own + rowsOf(pickText.value, row);
+    pickList.scrollTop = 0;
+  }
+  function openPick(from: HTMLElement, x: Unit<Bag> | null) {
+    forUnit = x;
+    picker.querySelector("b")!.textContent = x ? `Ganti ${x.name} dengan` : "Tambah mouse";
+    pickText.value = "";
+    drawPick();
+    picker.hidden = false;
+    // under what was clicked, or as low as the window allows
+    picker.style.top = `${Math.max(8, Math.min((from.closest(".dv-unit") ?? from).getBoundingClientRect().bottom + 4, panel.clientHeight - picker.offsetHeight - 8))}px`;
+    pickText.focus({ preventScroll: true });
+  }
+  function closePick(back = true) {
+    if (picker.hidden) return;
+    picker.hidden = true;
+    if (back) panel.querySelector<HTMLElement>(forUnit ? `[data-unit="${forUnit.id}"][data-do="swap"]` : '[data-act="pick"]')?.focus({ preventScroll: true });
+  }
+  function picked(i: number) {
+    const [m, x] = [mice[i], forUnit];
+    closePick();
+    if (x === main) return go(i); // the first mouse is the one of the address
+    if (x) return swap(x, m);
+    connect(m.id, m.model);
+    moved();
+  }
+  pickText.addEventListener("input", drawPick);
+  picker.addEventListener("keydown", (e) => {
+    const rows = [...pickList.querySelectorAll<HTMLButtonElement>("[data-pick]")];
+    const i = rows.indexOf(picker.ownerDocument.activeElement as HTMLButtonElement);
+    if (e.key === "Escape") closePick();
+    else if (e.key === "Enter" && e.target === pickText) rows[0]?.click();
+    else if (e.key === "ArrowDown") rows[Math.min(rows.length - 1, i + 1)]?.focus();
+    else if (e.key === "ArrowUp") i > 0 ? rows[i - 1].focus() : pickText.focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  panel.addEventListener("pointerdown", (e) => !picker.contains(e.target as Node) && closePick(false), true);
+  document.addEventListener("pointerdown", () => closePick(false), true); // the app next to it
+
   let run = 0;
   let upd = "none";
+  function drawUnits() {
+    const twin = (x: Unit<Bag>) => (units.filter((o) => o.name === x.name).length > 1 ? ` #${units.filter((o) => o.name === x.name).indexOf(x) + 1}` : "");
+    const b = (act: string, id: string, label: string, tip: string) => `<button type="button" data-unit="${id}" data-do="${act}" title="${esc(tip)}">${label}</button>`;
+    const focus = (panel.ownerDocument.activeElement as HTMLElement | null)?.dataset;
+    const box = panel.querySelector(".dv-units")!;
+    box.innerHTML = units
+      .map((x) => {
+        const on = plugged(x);
+        const says = !on ? "Dicabut" : x.sim.conn === "sleep" ? "Tidur" : x.sim.conn === "official" ? "App resmi terbuka" : `${modeOf(x.sim)}${x.battery && x.sim.pct != null && x.sim.pct >= 0 ? ` · ${x.sim.pct}%` : ""}`;
+        return `<div class="dv-unit${x === u ? " on" : ""}${awake(x) ? "" : " off"}" data-row="${x.id}"${x === u ? "" : ' title="Klik untuk memakai mouse ini"'}><button type="button" class="nm" data-unit="${x.id}" data-do="swap" title="${esc(x.name)} · klik untuk ganti mouse"><span>${esc(x.name)}${twin(x)}</span></button><small>${x === u ? "Dipakai · " : ""}${says}</small>${
+          on ? b(x.sim.conn === "sleep" ? "wake" : "sleep", x.id, x.sim.conn === "sleep" ? "Bangun" : "Tidur", "Mouse tidur atau dibangunkan") : ""
+        }${b(on ? "out" : "in", x.id, on ? "Cabut" : "Colok", on ? "Dongle atau kabelnya dicabut" : "Colok lagi")}${x === main ? "" : b("gone", x.id, "×", "Hapus dari daftar ini")}</div>`;
+      })
+      .join("");
+    if (focus?.unit) box.querySelector<HTMLElement>(`[data-unit="${focus.unit}"][data-do="${focus.do}"]`)?.focus();
+    out("count", String(units.filter(plugged).length));
+    out("who", units.length > 1 ? u.name + twin(u) : "");
+  }
+  const out = (o: string, text: string) => (panel.querySelector(`[data-o="${o}"]`)!.textContent = text);
   function draw() {
+    drawUnits();
     const d = ctl.get();
     const s = d.settings;
     const seen = sim.conn !== "new";
     const live = d.connected && d.responding && !!s;
-    const on: Record<string, boolean> = { [`conn:${sim.conn === "24" && sim.plug === "cable" ? "cable" : sim.conn}`]: true, [`plug:${sim.plug}`]: true, [`pct:${sim.pct}`]: hasBattery, [`upd:${upd}`]: true, run: !!run, onboard: params.get("try") === "onboard", "onboard-save": params.get("try") === "onboard-save" };
+    const on: Record<string, boolean> = { [`conn:${sim.conn === "24" && sim.plug === "cable" ? "cable" : sim.conn}`]: true, [`plug:${sim.plug}`]: true, [`pct:${sim.pct}`]: hasBattery, [`upd:${upd}`]: true, run: !!run, clicker: ctl.prefs().autoclick_running, onboard: u === main && params.get("try") === "onboard", "onboard-save": u === main && params.get("try") === "onboard-save" };
     for (const k of ["unknown", "readonly", "reject", "unread", "slow", "error", "stale"] as const) on[`t:${k}`] = sim[k];
     const off: Record<string, boolean> = {
       stage: !live || s!.dpi_count < 2, "dpi:-1": !live, "dpi:1": !live, rate: !live || rates().length < 2, profile: !live || ctl.profiles() < 2 || !d.profile,
-      onboard: !hasOnboard, "onboard-save": !hasOnboard, swap: !live, run: !hasBattery || !seen || sim.pct == null || sim.pct === -1, "plug:dock": !hasBattery,
+      "more:one": units.length < 2, onboard: !hasOnboard || u !== main, "onboard-save": !hasOnboard || u !== main, swap: !live, run: !hasBattery || !seen || sim.pct == null || sim.pct === -1, "plug:dock": !hasBattery,
       "t:slow": !base.caps || base.caps.rates_hz.every((r) => r <= 1000), "t:readonly": !base.settings, "t:unread": !base.settings, "t:reject": !base.settings, "t:stale": !hasBattery || !seen || sim.pct == null || sim.pct === -1,
     };
     panel.querySelectorAll<HTMLButtonElement>(".dv-ctl [data-act]").forEach((b) => {
@@ -383,7 +599,7 @@ export function initDev(ctl: Ctl) {
     range.disabled = !hasBattery || sim.pct === -1;
     range.value = String(Math.max(0, sim.pct ?? 0));
     range.style.setProperty("--p", `${range.value}%`);
-    panel.querySelector("output")!.textContent = !hasBattery || sim.pct === -1 ? "tidak ada" : sim.pct == null ? "?" : `${sim.pct}%`;
+    out("pct", !hasBattery || sim.pct === -1 ? "tidak ada" : sim.pct == null ? "?" : `${sim.pct}%`);
   }
 
   const rates = () => {
@@ -459,8 +675,13 @@ export function initDev(ctl: Ctl) {
       upd = v;
       ctl.setUpdate(v as "none");
       draw();
-    } else if (k === "pop") sample(v);
+    } else if (k === "clicker") ctl.setClicker(!ctl.prefs().autoclick_running);
+    else if (k === "more") more(v);
+    else if (k === "pick") openPick(panel.querySelector<HTMLElement>('[data-act="pick"]')!, null);
+    else if (k === "pop") sample(v);
     else if (k === "reset") {
+      units = [main];
+      moved(); // also takes ?mice= out of the address
       sessionStorage.removeItem(KEY);
       go(at);
     } else if (k === "copy") navigator.clipboard?.writeText(`${location.origin}/?mouse=${encodeURIComponent(cur.id)}&model=${encodeURIComponent(cur.model)}`).catch(() => {});
@@ -474,7 +695,24 @@ export function initDev(ctl: Ctl) {
   panel.addEventListener("click", (e) => {
     e.stopPropagation(); // the app closes its menus on clicks of its own only
     const b = (e.target as Element).closest<HTMLButtonElement>("button");
-    if (b?.dataset.i) go(Number(b.dataset.i));
+    const x = units.find((x) => x.id === b?.dataset.unit);
+    const what = b?.dataset.do;
+    const row = units.find((o) => o.id === (e.target as Element).closest<HTMLElement>("[data-row]")?.dataset.row);
+    if (b?.dataset.pick) picked(Number(b.dataset.pick));
+    else if (x && what === "swap") openPick(b!, x);
+    else if (!b && row && row !== u) {
+      if (!plugged(row)) row.sim.conn = "24";
+      use(row.id);
+      save();
+    } else if (b?.dataset.add) {
+      const m = mice[Number(b.dataset.add)];
+      connect(m.id, m.model);
+      moved();
+    } else if (x && what === "gone") {
+      units = units.filter((o) => o !== x);
+      moved();
+    } else if (x) changeUnit(x, { conn: what === "sleep" ? "sleep" : what === "out" ? "off" : "24", ...(what === "wake" && x.sim.pct === 0 ? { pct: 1 } : {}) });
+    else if (b?.dataset.i) go(Number(b.dataset.i));
     else if (b?.dataset.act) act(b.dataset.act);
   });
   panel.addEventListener("keydown", (e) => {
@@ -511,8 +749,30 @@ export function initDev(ctl: Ctl) {
         if (b?.offsetParent) b.click();
       }, 150);
   };
+  // before the app asks for the first state: what the panel had before this page was loaded, or ?mice=2..4
+  const many = Number(params.get("mice"));
+  if (many > 1)
+    [["inno-x1", "Inno X1", { pct: 85 }], ["inno-x1", "Inno X1", { pct: 40 }], ["logitech", "PRO X Superlight", { conn: "sleep", pct: null }]]
+      .slice(0, many - 1)
+      .forEach(([driver, model, set]) => connect(driver as string, model as string, set as Partial<Sim>));
+  if (!byUrl)
+    try {
+      const old = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Sim | null;
+      if (old) Object.assign(sim, old);
+      if (many < 2) for (const m of JSON.parse(sessionStorage.getItem(MORE) ?? "[]") as Saved[]) connect(m.driver, m.model, m.sim);
+      if (old || units.length > 1) ctl.set(build());
+    } catch {
+      sessionStorage.removeItem(KEY);
+      sessionStorage.removeItem(MORE);
+    }
+  else if (many > 1) ctl.set({ ...ctl.get(), mice: connected() });
+  if (units.length > 1 && !plugged(u)) settle(true);
   // the mock loads behind a top-level await, so the page may already be parsed
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", mount);
   else mount();
-  return { sample };
+  return {
+    sample, draw, use,
+    /** find_mice: the app looks at the others again */
+    look: () => settle(),
+  };
 }

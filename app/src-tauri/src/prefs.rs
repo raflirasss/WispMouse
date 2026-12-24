@@ -117,8 +117,12 @@ pub struct Prefs {
     pub rules: Vec<AppRule>,
     /// Battery saver: at 20 % polling drops from 1000 to 500 Hz, back when charging.
     pub saver: bool,
-    /// Polling index to put back after the saver lowered it (kept across restarts).
+    /// Polling index to put back after the saver lowered it (kept across restarts). Until 1.0.10 for whichever mouse was
+    /// connected; now per mouse in `saver_restores` (`watch::mouse_key`).
     pub saver_restore: Option<u8>,
+    pub saver_restores: std::collections::BTreeMap<String, u8>,
+    /// The mouse picked in the window while more than one was connected.
+    pub mouse: Option<crate::device::Choice>,
     /// Settings + buttons from before a per-app rule preset was applied (kept across restarts, so quitting
     /// while a game is in front still gets them back on the next start).
     pub rule_restore: Option<(Settings, [Button; 8])>,
@@ -252,6 +256,8 @@ impl Default for Prefs {
             rules: vec![],
             saver: true,
             saver_restore: None,
+            saver_restores: Default::default(),
+            mouse: None,
             rule_restore: None,
             rule_restore_driver: String::new(),
             rule_restore_light: None,

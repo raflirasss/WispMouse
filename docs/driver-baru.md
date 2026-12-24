@@ -66,6 +66,39 @@ dan `State`. Semua yang khas satu mouse ada di file drivernya.
   memakai persen terakhir yang diketahui. `read_battery` yang None di battery tick (setelah koneksi ini pernah
   memberi bacaan) membuat `responding = false` untuk mouse dengan `caps.battery && caps.settings`.
 
+## Pindah kabel ↔ dongle (jangan sampai harus tutup aplikasi)
+
+Bug lama di banyak merk: selesai dicas pakai kabel, mouse di dongle tidak terbaca sampai Wispmouse ditutup total. Worker
+(`device.rs`) sekarang menjamin ini untuk semua driver, tanpa kerja tambahan:
+
+- Setiap koneksi baru mulai tanpa setting. Selama setting belum terbaca di koneksi itu, worker terus membaca ulang dan
+  tiap 3 kali gagal membuka mouse dari awal. Kabar lain (baterai, tombol DPI) tidak dihitung sebagai "sudah terbaca".
+- Alat yang dicabut selalu dilepas, walaupun `plug_changed` drivernya tidak melihatnya.
+- Driver yang panic tidak mematikan pembaca mouse: semuanya dilepas dan dimulai lagi, letaknya masuk laporan mouse.
+
+Yang tetap tugas driver, karena worker tidak bisa mengetahuinya:
+
+1. **Tolak balasan kosong.** Selama mouse belum tersambung ke dongle, banyak receiver membalas blok berisi `00` atau `FF`
+   semua. Periksa balasannya (header, checksum, DPI dan stage masuk akal) sebelum mengisi `State.settings`; yang sudah
+   ada di State dianggap benar dan tidak dibaca lagi. Contoh: `noir::check_reply`, `protocol::parse_settings`.
+2. **Bacaan gagal** = `responding = false` dan alasan di `State.error`. Bacaan berhasil = `error = None`.
+3. **Jeda sendiri** (misalnya "jangan tanya lagi selama 30 detik") harus dihapus di `forget_waits`.
+4. **Test wajib**: mouse terbaca, `release`, balasan kosong (`00` dan `FF`), lalu balasan normal dengan DPI lain. Setelah
+   langkah kosong `State.settings` tidak boleh berisi balasan itu. Contoh: `ajazz_yjx::tests::back_from_the_cable`.
+5. Sebelum bilang selesai ke pemilik mouse, minta mereka mencoba: cas pakai kabel, cabut, kembali ke dongle, tanpa menutup
+   Wispmouse.
+
+## Dua mouse atau lebih yang nyambung
+
+Pengguna memilih mouse di kiri atas jendela (`device/mice.rs`). Driver tidak perlu tahu: semua pencarian alat lewat `hid.rs`,
+dan di sana alat milik mouse lain disembunyikan (`hid::see`). Yang perlu dijaga:
+
+1. Cari alat hanya lewat fungsi `hid.rs` (`present*`, `collections`, `find_*`, `pids_of`), jangan daftar sendiri.
+2. Kalau membuka alat dengan `CreateFileW` sendiri, panggil `hid::note_opened(path)`. Tanpa itu worker tidak tahu alat mana
+   yang sedang dipakai driver.
+3. `connect` dan `read_all` juga dijalankan sebentar untuk mouse yang tidak dipilih, dengan driver baru. Keduanya hanya boleh
+   membaca, dan data `static` harus dibedakan per path.
+
 ## Fitur yang otomatis ikut (tanpa kerja driver)
 
 Statistik klik/jarak (VID/PID dari `caps.usb_ids`), popup DPI/baterai/terhubung, notifikasi baterai, battery

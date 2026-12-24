@@ -12,16 +12,16 @@
 //!
 //! Model: one current DPI, shown as 1 stage. In onboard mode the running profile's DPI stages are read and shown, the
 //! active one can be chosen (volatile). Profile memory is written only from "Simpan permanen di mouse" (`save_profile`:
-//! DPI stages, buttons with their G-Shift layer, macros and profile name; enabling profiles is switched off), only on a format 4
-//! Superlight. Pairing and DFU are never touched.
+//! DPI stages, buttons with their G-Shift layer, macros, profile name and, where the profile has them, polling rate and
+//! lights; enabling profiles is switched off), only on the mice in `BOARDS`. Pairing and DFU are never touched.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use super::{ButtonAction, Caps, Connect, Ctx, Draft, Driver, Extra, Limits, Onboard, Stored, CONFIG_DIR, RAW_BUTTON, TOGGLE};
+use super::{ButtonAction, Caps, Connect, Ctx, Draft, Driver, Extra, Lighting, Limits, Onboard, Stored, CONFIG_DIR, RAW_BUTTON, TOGGLE};
 use crate::device::Event;
 use crate::hid;
-use crate::protocol::{macro_event_ok, Battery, Button, Firmware, MacroEvent, MacroKind, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD};
+use crate::protocol::{macro_event_ok, Battery, Button, Firmware, Light, MacroEvent, MacroKind, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD};
 
 // Ported from OpenMouse mouse-protocol (AGPL-3.0) @7f0c253: the product id lists in src/logitech/index.ts and
 // src/drivers/vendors.ts (LOGITECH_DIRECT_PRODUCT_IDS, LOGITECH_RECEIVER_PRODUCT_IDS, LOGITECH_BOOTLOADER_PRODUCT_IDS)
@@ -37,6 +37,10 @@ use crate::protocol::{macro_event_ok, Battery, Button, Firmware, MacroEvent, Mac
 // free macro sector (hidpp.ts writeActiveProfile, setCurrentProfile, setProfileEnabled).
 // @f9aa90b: 0x0003 getDeviceInfo and its transports / model id bytes (hidpp.ts readIdentity) and the product names of
 // src/logitech/index.ts (LOGITECH_PRODUCTS).
+// @da38edb: the light records of a format 1..5 profile and the two places they stand in, the report rate byte, and the
+// write test on a real G703, profile format 3 (onboard-profiles.ts, hidpp.ts, docs).
+// Facts only (no code) from libratbag, Solaar and Piper: the same light records, the voltage status bits, and which
+// record of a G PRO Wireless is which button.
 const VID: u16 = 0x046D;
 /// Our HID++ software id (1..15; 0 marks notifications). Replies echo it, so other software's traffic is ignored.
 const SWID: u8 = 0x0A;
@@ -108,8 +112,171 @@ fn reply_timeout(q: &[u8], ft: &Feats) -> Duration {
 /// Button records of a format 1..5 profile: 16 of 4 bytes per layer, the main one and G-Shift.
 const LAYERS: [usize; 2] = [0x20, 0x60];
 const RECORDS: usize = 16;
-/// Physical buttons of the Superlight: records 0..5 are the window's slots 0..5 (left, right, middle, back, forward).
-const BUTTONS: usize = 5;
+
+/// A mouse whose stored profile this app may write: the layout was seen on that very model.
+#[derive(Debug, PartialEq)]
+pub struct Board {
+    /// Its USB cable's PID, also one of the ids it gives behind a receiver.
+    cable: u16,
+    /// What it calls itself (0x0005).
+    name: &'static str,
+    /// Behind a receiver with this PID the name alone says enough (None: a Lightspeed receiver, the name and the id).
+    receiver: Option<u16>,
+    format: u8,
+    /// Physical buttons: the profile's records 0.. are the window's slots 0.., named so.
+    buttons: usize,
+    labels: [&'static str; 8],
+    /// Report rate (byte 0, in ms) and lights are edited in the profile too.
+    full: bool,
+}
+
+static BOARDS: [Board; 3] = [
+    Board {
+        cable: 0xC094,
+        name: SUPERLIGHT_NAME,
+        receiver: Some(0xC547),
+        format: 4,
+        buttons: 5,
+        labels: ["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "", "", ""],
+        full: false,
+    },
+    // G PRO Wireless
+    Board {
+        cable: 0xC088,
+        name: "G Pro Wireless Gaming Mouse",
+        receiver: None,
+        format: 3,
+        buttons: 8,
+        labels: ["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "Tombol DPI", "Belakang kanan", "Depan kanan"],
+        full: true,
+    },
+    // G703 (the Hero has another id and profile format)
+    Board {
+        cable: 0xC087,
+        name: "G703 Wired/Wireless Gaming Mouse",
+        receiver: None,
+        format: 3,
+        buttons: 6,
+        labels: ["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "Tombol DPI", "", ""],
+        full: true,
+    },
+];
+
+/// The two lights of a format 1..5 profile, 11 bytes each: logo, then the DPI light.
+const LIGHTS: [usize; 2] = [0xD0, 0xDB];
+const LIGHT_LEN: usize = 11;
+const FX_OFF: u8 = 0;
+const FX_STATIC: u8 = 1;
+const FX_CYCLE: u8 = 3;
+const FX_BREATHING: u8 = 0x0A;
+/// Time of one round per speed step, slowest first, and the step every mouse seen so far came with.
+const PERIODS: [u16; 7] = [20000, 12000, 8000, 5000, 3000, 2000, 1000];
+const PERIOD_STEP: u8 = 3;
+const LIGHTING: Lighting = Lighting {
+    stage_colors: false,
+    effects: &[(FX_OFF, "Mati"), (FX_STATIC, "Statis"), (FX_BREATHING, "Breathing"), (FX_CYCLE, "Spectrum")],
+    brightness: (1, 100),
+    speed: (1, PERIODS.len() as u8),
+};
+
+/// One light of the profile. What its effect does not use holds a value to start from when another one is chosen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Lamp {
+    effect: u8,
+    rgb: [u8; 3],
+    period: u16,
+    level: u8,
+    /// Shape of the breathing curve, kept as it is.
+    form: u8,
+}
+
+impl Lamp {
+    /// None = an effect this app does not know.
+    fn read(r: &[u8]) -> Option<Lamp> {
+        let level = |b: u8| if b == 0 { 100 } else { b.min(100) }; // 0 = not set: full
+        let new = Lamp { effect: r[0], rgb: [0xFF; 3], period: PERIODS[PERIOD_STEP as usize - 1], level: 100, form: 0 };
+        let rgb = [r[1], r[2], r[3]];
+        match r[0] {
+            FX_OFF => Some(new),
+            FX_STATIC => Some(Lamp { rgb, ..new }),
+            FX_CYCLE => Some(Lamp { period: u16::from_be_bytes([r[6], r[7]]), level: level(r[8]), ..new }),
+            FX_BREATHING => Some(Lamp { rgb, period: u16::from_be_bytes([r[4], r[5]]), form: r[6], level: level(r[7]), ..new }),
+            _ => None,
+        }
+    }
+
+    fn bytes(&self) -> [u8; LIGHT_LEN] {
+        let ([r, g, b], [hi, lo]) = (self.rgb, self.period.to_be_bytes());
+        let level = if self.level == 100 { 0 } else { self.level };
+        match self.effect {
+            FX_STATIC => [FX_STATIC, r, g, b, 0, 0, 0, 0, 0, 0, 0],
+            FX_CYCLE => [FX_CYCLE, 0, 0, 0, 0, 0, hi, lo, level, 0, 0],
+            FX_BREATHING => [FX_BREATHING, r, g, b, hi, lo, self.form, level, 0, 0, 0],
+            _ => [0; LIGHT_LEN],
+        }
+    }
+
+    /// The speed step nearest to its period.
+    fn speed(&self) -> u8 {
+        let at = (0..PERIODS.len()).min_by_key(|&i| PERIODS[i].abs_diff(self.period));
+        at.map_or(PERIOD_STEP, |i| i as u8 + 1)
+    }
+}
+
+fn lamps(sector: &[u8]) -> [Option<Lamp>; 2] {
+    LIGHTS.map(|at| Lamp::read(&sector[at..at + LIGHT_LEN]))
+}
+
+/// The profile's lights for the window: a colour each, the rest shared. What the two do not agree on is "?".
+fn light_of(sector: &[u8]) -> Light {
+    let l = lamps(sector);
+    let shared = |f: fn(&Lamp) -> u8| match l {
+        [Some(a), Some(b)] if f(&a) == f(&b) => Some(f(&a)),
+        _ => None,
+    };
+    let hex = |l: Lamp| format!("#{:02x}{:02x}{:02x}", l.rgb[0], l.rgb[1], l.rgb[2]);
+    Light { colors: l.iter().map(|l| l.map(hex)).collect(), effect: shared(|l| l.effect), brightness: shared(|l| l.level), speed: shared(Lamp::speed) }
+}
+
+/// The edited lights into `bytes`. Only what differs from `light_of(bytes)` is taken from `new`, so a light that was not
+/// touched, or a period between two speed steps, keeps its bytes.
+fn put_light(bytes: &mut [u8], new: &Light) -> Result<(), String> {
+    const NOTHING: &str = "Tidak ada yang ditulis.";
+    let shown = light_of(bytes);
+    let set = |new: Option<u8>, was: Option<u8>| new.filter(|_| new != was);
+    let (effect, level, speed) = (set(new.effect, shown.effect), set(new.brightness, shown.brightness), set(new.speed, shown.speed));
+    if effect.is_some_and(|e| LIGHTING.effects.iter().all(|(v, _)| *v != e)) {
+        return Err(format!("Efek lampu itu tidak ada di mouse ini. {NOTHING}"));
+    }
+    if level.is_some_and(|v| !(1..=100).contains(&v)) || speed.is_some_and(|v| !(1..=PERIODS.len() as u8).contains(&v)) {
+        return Err(format!("Kecerahan atau kecepatan lampu di luar batas. {NOTHING}"));
+    }
+    for (i, at) in LIGHTS.into_iter().enumerate() {
+        let color = new.colors.get(i).filter(|c| shown.colors.get(i) != Some(*c)).and_then(|c| c.as_deref());
+        if effect.is_none() && level.is_none() && speed.is_none() && color.is_none() {
+            continue;
+        }
+        let record = &mut bytes[at..at + LIGHT_LEN];
+        let mut lamp = match (Lamp::read(record), effect) {
+            (Some(l), _) => l,
+            (None, Some(_)) => Lamp::read(&[0; LIGHT_LEN]).ok_or("lampu tidak terbaca")?,
+            // an effect of another program stays until the user picks one of ours
+            (None, None) if color.is_some() => return Err(format!("Pilih dulu efek lampunya. {NOTHING}")),
+            (None, None) => continue,
+        };
+        lamp.effect = effect.unwrap_or(lamp.effect);
+        lamp.level = level.unwrap_or(lamp.level);
+        lamp.period = speed.map_or(lamp.period, |s| PERIODS[s as usize - 1]);
+        if let Some(c) = color {
+            let v = c.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok());
+            let [_, r, g, b] = v.ok_or_else(|| format!("Warna {c} tidak valid. {NOTHING}"))?.to_be_bytes();
+            lamp.rgb = [r, g, b];
+        }
+        record.copy_from_slice(&lamp.bytes());
+    }
+    Ok(())
+}
+
 const NAME_MAX: usize = 23;
 /// getInfo byte 2: the only macro format the encoder writes (0 = no onboard macros).
 const MACRO_FORMAT: u8 = 1;
@@ -153,8 +320,9 @@ fn to_code(r: [u8; 4]) -> Button {
         [0x80, 2, mods, key] if mods != 0 || key != 0 => [0x10, mods, key, 0],
         [0x80, 3, hi, lo] if hi != 0 || lo != 0 => [0x30, lo, hi, 0],
         [0xFF, 0xFF, 0xFF, 0xFF] => [0; 4],
-        [0x90, f @ 3..=5, 0, 0] => [0xF0, 1, f - 2, 0],
-        [0x90, f @ 6..=0x0B, 0, 0] => [RAW_BUTTON, 0x90, f, 0],
+        // the last byte means nothing to these: a G703's own DPI button is 90 05 00 08
+        [0x90, f @ 3..=5, 0, _] => [0xF0, 1, f - 2, 0],
+        [0x90, f @ 6..=0x0B, 0, _] => [RAW_BUTTON, 0x90, f, 0],
         [0, sector, 0, _] if sector != 0 => [RAW_BUTTON, 0xFD, sector, 0], // a macro this app does not know
         [a, b, _, d] => [RAW_BUTTON, 0xFE, a ^ b, d],
     }
@@ -524,7 +692,7 @@ pub struct Feats {
     pub write: Option<u8>,
     /// The same for sector 0, the profile directory: its own grant, never given with a profile's.
     pub directory: bool,
-    /// The one profile sector setCurrentProfile may name; set only by `set_profile`.
+    /// The one profile sector setCurrentProfile may name; set only by `Logitech::choose`.
     pub choose: Option<u8>,
 }
 
@@ -896,8 +1064,8 @@ pub struct Can {
     pub keys: [u8; 3],
     /// The settings show the onboard profile's DPI stages: the active one can be chosen, the values not changed.
     pub staged: bool,
-    /// The stages can be stored into the profile with "Simpan permanen di mouse" (`Logitech::writable`).
-    pub save: bool,
+    /// The profile can be stored with "Simpan permanen di mouse" (`Logitech::board`).
+    pub save: Option<&'static Board>,
     /// How many profiles the stored-profile mouse lists (0 = no profile switching offered).
     pub profiles: u8,
     /// The stored-profile mouse takes macros (macro format 1).
@@ -955,30 +1123,35 @@ pub fn caps_for(can: Can) -> &'static Caps {
     add(can.haptic, X_HAPTIC, "Getaran", TOGGLE);
     add(can.haptic_levels, X_HAPTIC_LEVEL, "Kekuatan getaran", &[(25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")]);
     add(can.host_mode, X_PROFILE, "Mode profil", &[(MODE_ONBOARD as u16, "Onboard"), (MODE_HOST as u16, "Dari PC")]);
-    add(can.save, X_DEFAULT, "Stage DPI bawaan", STAGE_CHOICES);
-    add(can.save, X_SHIFT, "Stage DPI shift", STAGE_CHOICES);
+    let save = can.save.is_some();
+    add(save, X_DEFAULT, "Stage DPI bawaan", STAGE_CHOICES);
+    add(save, X_SHIFT, "Stage DPI shift", STAGE_CHOICES);
     let mut slots: Vec<usize> = KEYS.iter().zip(can.keys).filter(|(_, b)| *b != 0).map(|((s, _), _)| *s).collect();
     let all = can.keys.iter().fold(0, |a, b| a | b);
     // buttons stored in the profile: only a mouse without 0x1B04 remapping
-    let stored = can.save && all == 0;
+    let stored = can.save.filter(|_| all == 0);
     let actions = TARGETS.iter().enumerate().filter(|(i, _)| all >> i & 1 == 1).map(|(_, (_, a))| a.clone());
     let mut onboard = Onboard {
         no_key_combos: true,
         settings_volatile: true,
         dpi_readonly: can.staged,
-        save_permanent: can.save,
-        stages_on_save: can.save,
+        save_permanent: save,
+        stages_on_save: save,
+        rate_on_save: can.save.is_some_and(|b| b.full),
         ..super::NO_ONBOARD
     };
     let mut actions: Vec<ButtonAction> = actions.collect();
-    if stored {
-        slots = (0..BUTTONS).collect();
+    if let Some(board) = stored {
+        slots = (0..board.buttons).collect();
         actions = ONBOARD_ACTIONS.to_vec();
         onboard = Onboard {
             no_key_combos: false,
             buttons_on_save: true,
-            button_labels: &["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "", "", ""],
+            button_labels: &board.labels,
             profiles: can.profiles,
+            lighting: board.full.then_some(LIGHTING),
+            light_on_save: board.full,
+            light_names: if board.full { &["Logo", "Lampu DPI"] } else { &[] },
             ..onboard
         };
         if can.macros {
@@ -998,7 +1171,7 @@ pub fn caps_for(can: Can) -> &'static Caps {
     let caps: &'static Caps = Box::leak(Box::new(Caps {
         rates_hz: if can.fast { &RATES_HZ } else { &RATES_4K },
         max_stages: if can.staged { STAGE_SLOTS as u8 } else { 1 },
-        macros: stored && can.macros,
+        macros: stored.is_some() && can.macros,
         scroll_reverse: can.invert,
         buttons: !slots.is_empty(),
         extras: leak(extras),
@@ -1179,11 +1352,18 @@ pub fn percent_from_mv(mv: u16) -> u8 {
     0
 }
 
-/// 0x1001 getBatteryVoltage: `[mV MSB, mV LSB, flags]`, flags bit 7 = charging, bits 0..1 == 2 = full.
+/// `percent_from_mv` for a reading of the mouse. An empty cell (a real G703 on its cable: 3497 mV) still shows 1 %; a
+/// voltage no lithium cell runs on is no reading.
+fn cell_percent(mv: u16) -> Option<u8> {
+    (mv >= 2500).then(|| percent_from_mv(mv).max(1))
+}
+
+/// 0x1001 getBatteryVoltage: `[mV MSB, mV LSB, flags]`, flags bit 7 = on the charger, then bits 0..2: 0 charging, 1 or
+/// 2 done.
 pub fn parse_voltage(p: &[u8]) -> Battery {
     let mv = u16::from_be_bytes([p[0], p[1]]);
     let charging = p[2] & 0x80 != 0;
-    let percent = if charging && p[2] & 0x03 == 2 { Some(100) } else { Some(percent_from_mv(mv)).filter(|&p| p > 0) };
+    let percent = if charging && matches!(p[2] & 0x07, 1 | 2) { Some(100) } else { cell_percent(mv) };
     Battery { percent, charging, ..Battery::now() }
 }
 
@@ -1193,7 +1373,7 @@ pub fn parse_adc(p: &[u8]) -> Battery {
     if p[2] & 1 == 0 || mv == 0 {
         return Battery { percent: None, charging: false, ..Battery::now() };
     }
-    Battery { percent: Some(percent_from_mv(mv)).filter(|&p| p > 0), charging: p[2] & 2 != 0, ..Battery::now() }
+    Battery { percent: cell_percent(mv), charging: p[2] & 2 != 0, ..Battery::now() }
 }
 
 /// A battery reading with the cable taken into account: a mouse on its USB cable is charging, whatever it reports.
@@ -1469,7 +1649,9 @@ pub struct Logitech {
     raw: Vec<u8>,
     format: u8,
     sectors: u8,
-    /// What the mouse calls itself (0x0005), never the name shown: `writable` and the backups go by it.
+    /// How many buttons the mouse says it has (getInfo).
+    buttons: u8,
+    /// What the mouse calls itself (0x0005), never the name shown: `board` and the backups go by it.
     model: Option<String>,
     /// Product ids the mouse gave (None = not read on this connection).
     ids: Option<Vec<u16>>,
@@ -1760,7 +1942,7 @@ impl Logitech {
         // [memory model, format, macro format, profiles, profiles out of box, buttons, sectors, size MSB, size LSB]
         let Some(info) = self.ask(cx, fi, 0, &[], 9)? else { return Ok(Err("fn 0 getInfo ditolak".into())) };
         let (format, size) = (info[1], u16::from_be_bytes([info[7], info[8]]) as usize);
-        (self.format, self.sectors) = (format, info[6]);
+        (self.format, self.sectors, self.buttons) = (format, info[6], info[5]);
         let what = format!("format profil {format}, sektor {size} byte, profil aktif 0x{sector:04X}");
         if !STAGE_FORMATS.contains(&format) || !(0x80..=1024).contains(&size) {
             return Ok(Err(format!("format belum didukung ({what})")));
@@ -1797,11 +1979,25 @@ impl Logitech {
         Ok(Some(out))
     }
 
-    /// Profile writes are offered only where the layout was seen on this very mouse: format 4 on the Superlight (C094
-    /// on its cable, or the "PRO X Wireless" behind a C547 receiver).
+    /// Profile writes are offered only where the layout was seen on this very mouse: on its own cable, or behind a
+    /// receiver when it calls itself so (and gives its id).
+    fn board(&self) -> Option<&'static Board> {
+        let named = |b: &Board| self.model.as_deref() == Some(b.name);
+        let behind = |b: &Board| match b.receiver {
+            Some(pid) => self.pid == pid,
+            None => self.receiver == Some("Lightspeed") && self.ids.iter().flatten().any(|id| *id == b.cable),
+        };
+        let is = |b: &&Board| self.pid == b.cable || named(b) && behind(b);
+        BOARDS.iter().find(is).filter(|b| !self.unknown && self.format == b.format && self.buttons as usize >= b.buttons)
+    }
+
     fn writable(&self) -> bool {
-        let superlight = self.pid == 0xC094 || self.pid == 0xC547 && self.model.as_deref() == Some(SUPERLIGHT_NAME);
-        !self.unknown && self.format == 4 && superlight
+        self.board().is_some()
+    }
+
+    /// The polling rate the profile holds, on a mouse where it is edited there (0 = no rate of ours).
+    fn stored_rate(&self) -> Option<u8> {
+        self.board().filter(|b| b.full).map(|_| self.raw.first().map_or(0, |ms| rate_idx_from_ms(*ms)))
     }
 
     /// Positions (1-based) in the stage list of the profile's default and DPI-shift slots (bytes 1 and 2, formats 2..5).
@@ -1812,6 +2008,14 @@ impl Logitech {
             stages.enumerate().find(|(_, (s, _))| *s == slot).map_or(1, |(i, _)| i as u16 + 1)
         };
         (position(1), position(2))
+    }
+
+    /// setCurrentProfile (volatile): the mouse loads user profile `sector`.
+    fn choose(&mut self, cx: &Ctx, sector: u8) -> Result<(), XErr> {
+        self.feats.choose = Some(sector);
+        let r = self.call(cx, self.feats.profiles, 3, &[0, sector]);
+        self.feats.choose = None;
+        r.map(|_| ())
     }
 
     /// Writes one user profile sector. The whitelist lets the memory functions through only for it, only while this runs.
@@ -2017,8 +2221,9 @@ impl Logitech {
         let (main, gshift) = self.profile_buttons(cx);
         let shown = [main, gshift];
         let wanted = [d.buttons.unwrap_or(main), d.gshift.unwrap_or(gshift)];
+        let count = self.board().map_or(0, |b| b.buttons);
         for (layer, at) in LAYERS.into_iter().enumerate() {
-            for i in 0..BUTTONS {
+            for i in 0..count {
                 let code = wanted[layer][i];
                 let changed = code != shown[layer][i];
                 let new = if code[0] == 0x70 {
@@ -2057,7 +2262,7 @@ impl Logitech {
                 bytes[at + 4 * i..][..4].copy_from_slice(&new);
             }
         }
-        if d.buttons.is_some() && (0..BUTTONS).all(|i| record(bytes, LAYERS[0], i) != LEFT_CLICK) {
+        if d.buttons.is_some() && (0..count).all(|i| record(bytes, LAYERS[0], i) != LEFT_CLICK) {
             return Err(format!("Minimal satu tombol harus tetap Klik kiri. {NOTHING}"));
         }
         Ok(plan)
@@ -2111,7 +2316,7 @@ impl Logitech {
         let (true, true, Some(sector)) = (self.staged, self.writable(), at) else {
             return Err(format!("Profil mouse ini tidak bisa disimpan sekarang (Mode profil harus Onboard). {NOTHING}"));
         };
-        let edits = d.buttons.is_some() || d.gshift.is_some() || d.name.is_some() || d.enabled.is_some();
+        let edits = d.buttons.is_some() || d.gshift.is_some() || d.name.is_some() || d.enabled.is_some() || d.light.is_some();
         if self.raw != shown || d.rev.is_some_and(|r| r != draft_rev(sector, &self.raw, &self.directory)) || (edits && d.rev.is_none()) {
             self.publish_read(cx);
             return Err(format!("{CHANGED} {NOTHING}"));
@@ -2131,6 +2336,12 @@ impl Logitech {
         }
         if let Some(name) = d.name.as_ref().filter(|n| n.trim() != decode_name(&old)) {
             encode_name(&mut bytes, name)?;
+        }
+        if let Some(light) = &d.light {
+            if !self.board().is_some_and(|b| b.full) {
+                return Err(format!("Lampu mouse ini belum bisa diatur. {NOTHING}"));
+            }
+            put_light(&mut bytes, light)?;
         }
         let mut plan = if self.stored() { self.plan_buttons(cx, &mut bytes, &d)? } else { Plan::default() };
         let directory = match &d.enabled {
@@ -2168,13 +2379,22 @@ impl Logitech {
             }
         }
         self.remember_macros(&plan);
+        // polling and lights are taken over when a profile is loaded: choose the running one again (volatile). The bytes
+        // are stored either way, so a refusal only means they start with the next switch-on
+        let lights = LIGHTS[0]..LIGHTS[1] + LIGHT_LEN;
+        let reload = bytes[0] != old[0] || bytes[lights.clone()] != old[lights];
+        if reload {
+            let _ = self.choose(cx, low);
+        }
         // the mouse keeps its slot number: move it to the chosen one, which also loads the new value
         let index = match active {
-            Some(a) if profile || a != cur.active_stage => Some(a - 1),
+            Some(a) if profile || a != cur.active_stage => Some(a),
+            None if reload => Some(cur.active_stage),
             _ => None,
         };
-        if let Some(i) = index {
-            let moved = self.call(cx, self.feats.profiles, 0x0C, &[i]);
+        let slot = index.and_then(|a| profile_stages(&bytes, self.format).get((a as usize).wrapping_sub(1)).map(|s| s.0));
+        if let Some(slot) = slot {
+            let moved = self.call(cx, self.feats.profiles, 0x0C, &[slot]);
             if !profile {
                 moved.map_err(|e| Self::err_text(e, "ganti stage"))?;
             }
@@ -2199,11 +2419,16 @@ impl Logitech {
     /// The stage values, count, default and shift stage of `new` into `bytes`; returns the stage to run (1-based).
     fn put_stages(&self, bytes: &mut [u8], cur: &Settings, new: &Settings) -> Result<u8, String> {
         const NOTHING: &str = "Tidak ada yang ditulis.";
-        let other = new.rate_idx != KEEP && new.rate_idx != cur.rate_idx
+        let rate = new.rate_idx != KEEP && new.rate_idx != cur.rate_idx;
+        let other = rate && !self.board().is_some_and(|b| b.full)
             || new.scroll_reversed != cur.scroll_reversed
             || new.extras.iter().any(|(k, v)| ![X_DEFAULT, X_SHIFT].contains(&k.as_str()) && cur.extras.get(k).is_some_and(|c| c != v));
         if other {
             return Err(format!("Terapkan dulu perubahan selain stage DPI, lalu Simpan permanen. {NOTHING}"));
+        }
+        if rate {
+            let ms = rate_ms(new.rate_idx).filter(|_| self.rates.contains(&new.rate_idx));
+            bytes[0] = ms.ok_or_else(|| format!("Polling rate itu tidak didukung mouse ini. {NOTHING}"))?;
         }
         let n = new.dpi_count as usize;
         if !(1..=STAGE_SLOTS).contains(&n) {
@@ -2226,7 +2451,7 @@ impl Logitech {
         let (default, default_was) = mark(X_DEFAULT, "Stage bawaan")?;
         let (shift, shift_was) = mark(X_SHIFT, "Stage shift")?;
         if new.dpi_count != cur.dpi_count || new.dpi[..n] != cur.dpi[..n] || default != default_was || shift != shift_was {
-            // format 4: default index, shift index, then five u16 LE slots; 0 = unused (as G HUB and OpenMouse)
+            // formats 3 and 4: default index, shift index, then five u16 LE slots; 0 = unused (as G HUB and OpenMouse)
             bytes[1] = default as u8 - 1;
             bytes[2] = shift as u8 - 1;
             for i in 0..STAGE_SLOTS {
@@ -2423,8 +2648,9 @@ impl Logitech {
         }
         let (map, mut complete) = (macro_map(), true);
         let mut layers = [[[0; 4]; 8]; 2];
+        let count = self.board().map_or(0, |b| b.buttons);
         for (layer, at) in LAYERS.into_iter().enumerate() {
-            for i in 0..BUTTONS {
+            for i in 0..count {
                 let r = record(&self.raw, at, i);
                 let mut code = to_code(r);
                 let ours = macro_ref(r).filter(|_| r[2..] == [0, 0] && self.macro_format == MACRO_FORMAT);
@@ -2452,11 +2678,12 @@ impl Logitech {
             let sector = self.profile.as_ref().map_or(0, |p| p.0);
             let stored = Stored { rev: draft_rev(sector, &self.raw, &self.directory), name: decode_name(&self.raw), enabled, gshift };
             let at = self.profile.as_ref().and_then(|(s, _)| self.directory.iter().position(|d| d.0 == *s));
-            cx.update(|s| (s.stored, s.profile) = (Some(stored), at.map(|i| i as u8 + 1)));
+            let light = self.board().filter(|b| b.full).map(|_| light_of(&self.raw));
+            cx.update(|s| (s.stored, s.profile, s.light) = (Some(stored), at.map(|i| i as u8 + 1), light));
             return main;
         }
         if cx.state().stored.is_some() {
-            cx.update(|s| (s.stored, s.profile) = (None, None));
+            cx.update(|s| (s.stored, s.profile, s.light) = (None, None, None));
         }
         let mut out = DEFAULT_BUTTONS;
         for (slot, cid) in KEYS {
@@ -2647,10 +2874,12 @@ impl Logitech {
         self.rates = rates;
         // `Settings` cannot say "unknown": a direction that was not read is taken out of the caps until it is
         self.staged = stages.is_some();
-        let save = self.staged && self.writable();
+        let board = self.board().filter(|_| self.staged);
+        let save = board.is_some();
         let profiles = if save { self.directory.len() as u8 } else { 0 };
         let macros = save && self.macro_format == MACRO_FORMAT;
-        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, save, profiles, macros, fast: self.rates.contains(&RATE_8K), ..can }));
+        let rate_idx = self.stored_rate().filter(|&r| save && r != 0).unwrap_or(rate_idx);
+        self.caps = Some(caps_for(Can { invert: wheel.is_some(), staged: self.staged, save: board, profiles, macros, fast: self.rates.contains(&RATE_8K), ..can }));
         self.publish_caps(cx);
         self.scroll = wheel.map_or(self.scroll, |w| w[0] & WHEEL_INVERT != 0);
         let scroll_reversed = self.scroll;
@@ -2800,6 +3029,9 @@ impl Logitech {
                 } else {
                     "Nilai stage tersimpan di profil mouse dan belum bisa diubah dari Wispmouse (pilih Mode profil \"Dari PC\" untuk mengatur DPI).".into()
                 });
+            }
+            if new.rate_idx != KEEP && new.rate_idx != cur.rate_idx && self.stored_rate().is_some() {
+                return Err("Polling rate disimpan di memori mouse: pakai tombol \"Simpan permanen di mouse\". Tidak ada yang ditulis.".into());
             }
             if !(1..=cur.dpi_count).contains(&new.active_stage) {
                 return Err(format!("stage aktif harus 1..{}", cur.dpi_count));
@@ -3040,10 +3272,7 @@ impl Driver for Logitech {
         }
         if self.profile.as_ref().is_some_and(|p| p.0 != sector) {
             let [0, low] = sector.to_be_bytes() else { return Err(format!("profil {n} bukan profil pengguna")) };
-            self.feats.choose = Some(low);
-            let r = self.call(cx, self.feats.profiles, 3, &[0, low]);
-            self.feats.choose = None;
-            r.map_err(|e| Self::err_text(e, "ganti profil"))?;
+            self.choose(cx, low).map_err(|e| Self::err_text(e, "ganti profil"))?;
         }
         self.publish_read(cx);
         Ok(())
@@ -3056,6 +3285,11 @@ impl Driver for Logitech {
 
     fn save_draft(&mut self, cx: &Ctx, draft: Draft) -> Result<(), String> {
         self.save_profile(cx, draft)
+    }
+
+    /// The lights live in the stored profile (`light_on_save`): only `save_draft` changes them.
+    fn apply_light(&mut self, _cx: &Ctx, _new: &Light) -> Result<(), String> {
+        Err("Lampu mouse ini hanya bisa diubah lewat tombol simpan di tab Lampu. Tidak ada yang ditulis.".into())
     }
 
     fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
@@ -3105,7 +3339,7 @@ impl Driver for Logitech {
             (self.scroll, self.fresh) = (false, None);
             (self.profile, self.staged, self.dpi_event, self.stage_note) = (None, false, false, None);
             self.stages_off = false;
-            (self.raw, self.format, self.sectors, self.model) = (Vec::new(), 0, 0, None);
+            (self.raw, self.format, self.sectors, self.buttons, self.model) = (Vec::new(), 0, 0, 0, None);
             self.ids = None;
             (self.directory, self.count, self.macro_format, self.shown) = (Vec::new(), 0, 0, None);
             self.unknown = f.family;
@@ -3441,6 +3675,13 @@ struct Plan {
 #[cfg(test)]
 pub fn superlight_caps() -> &'static Caps {
     tests::superlight_state()
+}
+
+/// The same for every mouse in `BOARDS`, with the name the window shows.
+#[cfg(test)]
+pub fn stored_caps() -> Vec<(&'static str, &'static Caps)> {
+    let [pro, g703] = tests::friend_caps();
+    vec![("PRO X Superlight", superlight_caps()), ("G PRO Wireless", pro), ("G703", g703)]
 }
 
 #[cfg(test)]
@@ -3897,7 +4138,7 @@ mod tests {
     #[test]
     fn caps_follow_the_mouse() {
         assert!(std::ptr::eq(caps_for(Can::default()), &CAPS));
-        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false, save: true, profiles: 5, macros: true, fast: true };
+        let can = Can { lod: true, smart: true, force: Some(45), invert: true, snap: true, host_mode: true, haptic: true, haptic_levels: true, keys: [0b11111, 0, 0b10100], staged: false, save: Some(&BOARDS[0]), profiles: 5, macros: true, fast: true };
         let c = caps_for(can);
         assert!(std::ptr::eq(c, caps_for(can)), "built once");
         assert_eq!((c.id, c.scroll_reverse, c.buttons, c.verified, c.macros), ("logitech", true, true, false, false));
@@ -3968,6 +4209,8 @@ mod tests {
         /// 0x8061 rate masks of the Lightspeed link: function 1, and function 0 (None = refused); None = as the cable
         air: Option<(u16, Option<u16>)>,
         rate_calls: Vec<u8>,
+        /// getInfo: profiles and buttons
+        counts: [u8; 2],
     }
 
     /// A real PRO X SUPERLIGHT (C094) profile, format 4: one 800 DPI stage (OpenMouse issue #159).
@@ -4183,6 +4426,293 @@ mod tests {
 
     pub(super) fn superlight_state() -> &'static Caps {
         superlight(friend_sector()).0.caps()
+    }
+
+    /// The profile a friend's G PRO Wireless (C088) and G703 (C087) run, from their 1.0.10 reports. The masked name bytes
+    /// are FF here, so the checksums are made again.
+    fn friend_profile(pro: bool) -> Vec<u8> {
+        let mut s = vec![0xFF; if pro { 255 } else { 256 }];
+        let rows: &[(usize, &str)] = if pro {
+            &[
+                (0x00, "01 01 00 90 01 20 03 40 06 80 0C 00 19 FF FF FF FF 00"),
+                (0x20, "80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08"),
+                (0x30, "80 01 00 10 90 05 00 00 80 01 00 08 80 01 00 10"),
+            ]
+        } else {
+            &[
+                (0x00, "01 01 00 90 01 20 03 40 06 80 0C 00 00 FF FF FF FF 00 01 00"),
+                (0x20, "80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08"),
+                (0x30, "80 01 00 10 90 05 00 08"),
+                (0x60, "80 01 00 01 80 01 00 02 80 01 00 04 80 01 00 08"),
+                (0x70, "80 01 00 10 90 05 00 08"),
+            ]
+        };
+        for (at, row) in rows.iter().chain(&[(0xD0, "03 00 00 00 00 00 1F 40 00 00 00 03 00 00 00 00 00 1F 40 00 00 00")]) {
+            let row = hex(row);
+            s[*at..at + row.len()].copy_from_slice(&row);
+        }
+        set_crc(&mut s);
+        s
+    }
+
+    /// One of the two on its USB cable, as in the reports.
+    fn friend(pro: bool) -> (Logitech, Ctx) {
+        let feats = Feats {
+            name: 2, dpi: 0, dpi_old: 17, dpi_old_version: 1, rate_ext: 0, rate: 16, battery: 0, volt: 13, keys: 0, smart: 0, smart_force: 0,
+            wheel: 0, haptic: 0, info: 15, snap: if pro { 0 } else { 10 }, ..MX
+        };
+        let mut lg = Logitech { ix: WIRED_IX, pid: if pro { 0xC088 } else { 0xC087 }, feats, fake: Some(Fake::new()), ..Default::default() };
+        let f = lg.fake.as_mut().unwrap();
+        (f.mode, f.sector, f.stage, f.format) = (MODE_ONBOARD, friend_profile(pro), 2, 3);
+        f.counts = if pro { [5, 8] } else { [3, 6] };
+        f.name = if pro { "G Pro Wireless Gaming Mouse" } else { "G703 Wired/Wireless Gaming Mouse" };
+        f.info = device_info(0x0C, if pro { "4079C0880000" } else { "4070C0870000" });
+        f.volt = if pro { [0x0F, 0x54, 0x80] } else { [0x0D, 0xA9, 0x80] };
+        if !pro {
+            let mut dir = hex("00 01 01 00 00 02 00 00 00 03 00 00 FF FF 00 00");
+            dir.resize(256, 0xFF);
+            set_crc(&mut dir);
+            f.mem.insert(0, dir);
+        }
+        let c = cx();
+        lg.read_all(&c);
+        (lg, c)
+    }
+
+    pub(super) fn friend_caps() -> [&'static Caps; 2] {
+        [true, false].map(|pro| friend(pro).0.caps())
+    }
+
+    fn changed(old: &[u8], new: &[u8]) -> Vec<usize> {
+        assert!(crc_ok(new) && old.len() == new.len());
+        (0..old.len() - 2).filter(|&i| old[i] != new[i]).collect()
+    }
+
+    #[test]
+    fn g_pro_wireless_and_g703_show_what_their_profile_holds() {
+        for (pro, name, percent, buttons) in [(true, "G PRO Wireless", 70, 8), (false, "G703", 1, 6)] {
+            let (mut lg, c) = friend(pro);
+            let (st, caps) = (c.state(), c.state().caps.unwrap());
+            assert_eq!((st.firmware.unwrap().model.as_str(), st.error), (name, None));
+            assert_eq!(st.battery, Some(Battery { percent: Some(percent), charging: true, ..Battery::now() }));
+            let s = st.settings.unwrap();
+            let dpi: &[u16] = if pro { &[400, 800, 1600, 3200, 6400] } else { &[400, 800, 1600, 3200] };
+            assert_eq!((&s.dpi[..s.dpi_count as usize], s.active_stage, caps.rates_hz[s.rate_idx as usize - 1]), (dpi, 3, 1000));
+            assert_eq!((s.extras[X_DEFAULT], s.extras[X_SHIFT], s.extras.get(X_SNAP).copied()), (2, 1, (!pro).then_some(0)));
+            let o = &caps.onboard;
+            assert!(o.save_permanent && o.stages_on_save && o.buttons_on_save && o.rate_on_save && o.light_on_save && caps.macros);
+            assert_eq!((o.remappable.len(), o.profiles), (buttons, if pro { 5 } else { 3 }));
+            assert!((0..8).all(|i| o.button_labels[i].is_empty() == (i >= buttons)));
+            let b = st.buttons.unwrap();
+            assert_eq!((b[..5].to_vec(), b[5]), (DEFAULT_BUTTONS[..5].to_vec(), [0xF0, 1, 3, 0]));
+            assert_eq!(b[6..], if pro { [[0x20, 8, 0, 0], [0x20, 16, 0, 0]] } else { [[0; 4]; 2] });
+            assert_eq!(st.stored.unwrap().gshift, if pro { [[0; 4]; 8] } else { b });
+            let white = || Some("#ffffff".to_string());
+            assert_eq!(st.light, Some(Light { colors: vec![white(), white()], effect: Some(FX_CYCLE), brightness: Some(100), speed: Some(PERIOD_STEP) }));
+            assert!(writes(&mut lg).is_empty());
+            // "Dari PC": none of it belongs to the mouse's profile any more, and the rate is set live
+            edit(&mut lg, &c, |s| s.extras.extend([(X_PROFILE.to_string(), MODE_HOST as u16)])).unwrap();
+            let st = c.state();
+            assert!(st.light.is_none() && st.stored.is_none() && st.rate_live() && st.caps.unwrap().onboard.lighting.is_none(), "{name}");
+            edit(&mut lg, &c, |s| (s.rate_idx, s.dpi[0]) = (2, 1250)).unwrap();
+            let s = c.state().settings.unwrap();
+            assert_eq!((s.rate_idx, s.dpi[0]), (2, 1250));
+        }
+    }
+
+    /// Which mouse may be written: its own cable, or a Lightspeed receiver with both its name and its id.
+    #[test]
+    fn a_profile_opens_only_for_the_mice_in_the_table() {
+        for pro in [true, false] {
+            let (mut lg, c) = friend(pro);
+            let ids = lg.ids.clone();
+            (lg.pid, lg.receiver, lg.ix) = (0xC539, Some("Lightspeed"), 1);
+            assert!(lg.writable());
+            lg.ids = None;
+            assert!(!lg.writable(), "the name alone");
+            lg.ids = Some(vec![0x4086, 0xC090]);
+            assert!(!lg.writable(), "the Hero");
+            lg.ids = ids;
+            lg.receiver = Some("Unifying");
+            assert!(!lg.writable());
+            lg.receiver = Some("Lightspeed");
+            lg.model = Some("PRO X Wireless".into());
+            assert!(!lg.writable());
+            // back on the cable: another format, fewer buttons than the table says, an unlisted mouse
+            (lg.pid, lg.receiver) = (if pro { 0xC088 } else { 0xC087 }, None);
+            for case in 0..3 {
+                let (was, buttons) = (lg.format, lg.buttons);
+                match case {
+                    0 => lg.format = 4,
+                    1 => lg.buttons = 5,
+                    _ => lg.unknown = true,
+                }
+                assert!(!lg.writable(), "{case}");
+                (lg.format, lg.buttons, lg.unknown) = (was, buttons, false);
+            }
+            assert!(lg.writable() && c.state().responding);
+        }
+    }
+
+    #[test]
+    fn stored_rate_and_stages_go_with_the_permanent_button() {
+        for pro in [true, false] {
+            let (mut lg, c) = friend(pro);
+            let old = friend_profile(pro);
+            // Terapkan, tray and rules: refused before anything is sent (the mouse would refuse it anyway)
+            assert!(edit(&mut lg, &c, |s| s.rate_idx = 3).unwrap_err().contains("Simpan permanen"));
+            assert!(!c.state().rate_live() && writes(&mut lg).is_empty());
+
+            let mut s = draft(&c, &[450, 900, 1600], 2, 1);
+            s.rate_idx = 3;
+            lg.save_draft(&c, stages(s)).unwrap();
+            let sent = writes(&mut lg);
+            assert_eq!(sent[0], if pro { "0B 6A 00 01 00 00 00 FF" } else { "0B 6A 00 01 00 00 01 00" });
+            // the profile is loaded again for the new rate, and then the stage in use
+            assert_eq!((sent.len(), &sent[17..]), (20, &["0B 8A".to_string(), "0B 3A 00 01".into(), "0B CA 02".into()][..]));
+            let new = lg.fake.as_ref().unwrap().sector.clone();
+            assert_eq!(new[..13], hex("02 01 00 C2 01 84 03 40 06 00 00 00 00")[..]);
+            assert!(changed(&old, &new).iter().all(|&i| i < 13));
+            let s = c.state().settings.unwrap();
+            assert_eq!((s.rate_idx, s.dpi_count, s.active_stage), (3, 3, 3));
+
+            // the rate alone leaves the stages as they are
+            let mut s = c.state().settings.unwrap();
+            s.rate_idx = 1;
+            lg.save_draft(&c, stages(s)).unwrap();
+            assert_eq!(changed(&new, &lg.fake.as_ref().unwrap().sector), [0]);
+            assert_eq!((c.state().settings.unwrap().rate_idx, lg.fake.as_ref().unwrap().stage), (1, 2));
+            // 8000 Hz is no rate of these mice
+            let mut s = c.state().settings.unwrap();
+            (s.rate_idx, lg.feats.choose) = (7, None);
+            assert!(lg.save_draft(&c, stages(s)).unwrap_err().contains("Polling"));
+        }
+    }
+
+    #[test]
+    fn a_refused_reload_does_not_undo_the_save() {
+        let (mut lg, c) = friend(true);
+        lg.fake.as_mut().unwrap().refuse = Some((11, 3));
+        let mut s = c.state().settings.unwrap();
+        s.rate_idx = 2;
+        lg.save_draft(&c, stages(s)).unwrap();
+        assert_eq!((lg.fake.as_ref().unwrap().sector[0], c.state().settings.unwrap().rate_idx), (4, 2));
+    }
+
+    #[test]
+    fn every_button_of_a_g_pro_wireless_and_g703_can_be_stored() {
+        for pro in [true, false] {
+            let (mut lg, c) = friend(pro);
+            let old = friend_profile(pro);
+            let mut b = c.state().buttons.unwrap();
+            b[4] = [0x30, 0xE9, 0, 0];
+            if pro {
+                (b[5], b[7]) = ([RAW_BUTTON, 0x90, 7, 0], [0x10, 1, 6, 0]);
+            }
+            let mut d = Draft { rev: c.state().stored.map(|s| s.rev), buttons: Some(b), ..Default::default() };
+            lg.save_draft(&c, d.clone()).unwrap();
+            let new = lg.fake.as_ref().unwrap().sector.clone();
+            assert_eq!(new[0x30..0x34], hex("80 03 00 E9")[..]);
+            if pro {
+                assert_eq!(new[0x34..0x40], hex("90 07 00 00 80 01 00 08 80 02 01 06")[..]);
+            } else {
+                assert_eq!(new[0x34..0x40], old[0x34..0x40], "the DPI button's record as the mouse made it");
+            }
+            assert!(changed(&old, &new).iter().all(|i| (0x30..0x40).contains(i)));
+            assert_eq!(c.state().buttons, Some(b));
+            // buttons alone: nothing to load again
+            assert!(!writes(&mut lg).iter().any(|w| w.starts_with("0B 3A")));
+            b[0] = [0; 4];
+            (d.rev, d.buttons) = (c.state().stored.map(|s| s.rev), Some(b));
+            assert!(lg.save_draft(&c, d).unwrap_err().contains("Klik kiri"));
+        }
+    }
+
+    #[test]
+    fn a_macro_on_a_g703_goes_above_its_three_profiles() {
+        let (mut lg, c) = friend(false);
+        let mut b = c.state().buttons.unwrap();
+        b[5] = [0x70, 0, 1, MACRO_MODE_COUNT];
+        let key = |down| MacroEvent { kind: MacroKind::Key, code: 4, down, delay: 20 };
+        let macros = vec![Some(crate::prefs::Macro { name: "m".into(), events: vec![key(true), key(false)] })];
+        lg.save_draft(&c, Draft { rev: c.state().stored.map(|s| s.rev), buttons: Some(b), macros, ..Default::default() }).unwrap();
+        let f = lg.fake.as_ref().unwrap();
+        assert_eq!(f.sector[0x34..0x38], [0, 4, 0, 0]);
+        assert!(f.mem[&4].len() == 256 && crc_ok(&f.mem[&4]) && f.mem[&4].starts_with(&[0x43, 0, 4]));
+        assert_eq!(c.state().buttons.unwrap()[5], b[5]);
+    }
+
+    fn light(c: &Ctx, f: impl FnOnce(&mut Light)) -> Draft {
+        let mut l = c.state().light.unwrap();
+        f(&mut l);
+        Draft { rev: c.state().stored.map(|s| s.rev), light: Some(l), ..Default::default() }
+    }
+
+    #[test]
+    fn lights_are_stored_in_the_profile() {
+        let (mut lg, c) = friend(true);
+        let at = |lg: &Logitech| lg.fake.as_ref().unwrap().sector[0xD0..0xE6].to_vec();
+        // Terapkan, presets and undo have no way in
+        assert!(lg.apply_light(&c, &Light::default()).is_err());
+        // unchanged: nothing is written
+        lg.save_draft(&c, light(&c, |_| ())).unwrap();
+        assert!(writes(&mut lg).is_empty());
+
+        lg.save_draft(&c, light(&c, |l| (l.effect, l.colors[0]) = (Some(FX_STATIC), Some("#ff8000".into())))).unwrap();
+        assert_eq!(at(&lg), hex("01 FF 80 00 00 00 00 00 00 00 00 01 FF FF FF 00 00 00 00 00 00 00"));
+        assert!(changed(&friend_profile(true), &lg.fake.as_ref().unwrap().sector).iter().all(|i| (0xD0..0xE6).contains(i)));
+        let sent = writes(&mut lg);
+        assert_eq!(sent[sent.len() - 2..], ["0B 3A 00 01", "0B CA 02"], "loaded again, on the stage that was running");
+        assert_eq!(c.state().light.unwrap().colors[0].as_deref(), Some("#ff8000"));
+
+        lg.save_draft(&c, light(&c, |l| (l.effect, l.brightness, l.speed) = (Some(FX_BREATHING), Some(40), Some(5)))).unwrap();
+        assert_eq!(at(&lg), hex("0A FF 80 00 0B B8 00 28 00 00 00 0A FF FF FF 0B B8 00 28 00 00 00"));
+        // one light's colour: the other keeps its bytes
+        lg.save_draft(&c, light(&c, |l| l.colors[1] = Some("#010203".into()))).unwrap();
+        assert_eq!(at(&lg), hex("0A FF 80 00 0B B8 00 28 00 00 00 0A 01 02 03 0B B8 00 28 00 00 00"));
+        lg.save_draft(&c, light(&c, |l| (l.effect, l.brightness) = (Some(FX_CYCLE), Some(100)))).unwrap();
+        assert_eq!(at(&lg), hex("03 00 00 00 00 00 0B B8 00 00 00 03 00 00 00 00 00 0B B8 00 00 00"));
+        lg.save_draft(&c, light(&c, |l| l.effect = Some(FX_OFF))).unwrap();
+        assert_eq!(at(&lg), [0; 22]);
+
+        let wrong: [fn(&mut Light); 4] =
+            [|l| l.effect = Some(9), |l| l.brightness = Some(101), |l| l.speed = Some(8), |l| (l.effect, l.colors[0]) = (Some(FX_STATIC), Some("red".into()))];
+        writes(&mut lg);
+        for f in wrong {
+            assert!(lg.save_draft(&c, light(&c, f)).unwrap_err().contains("Tidak ada yang ditulis"));
+        }
+        // made on another content of the profile
+        let mut late = light(&c, |l| l.effect = Some(FX_CYCLE));
+        late.rev = late.rev.map(|r| r ^ 1);
+        assert!(lg.save_draft(&c, late).unwrap_err().contains("sudah berubah"));
+        assert_eq!(flash_writes(&mut lg), 0);
+        // the Superlight has no lights
+        let (mut lg, c) = superlight(friend_sector());
+        let d = Draft { rev: c.state().stored.map(|s| s.rev), light: Some(Light { effect: Some(FX_OFF), ..Default::default() }), ..Default::default() };
+        assert!(c.state().light.is_none() && lg.save_draft(&c, d).unwrap_err().contains("Lampu"));
+        assert_eq!(flash_writes(&mut lg), 0);
+    }
+
+    /// What this app cannot name, or what the two lights do not share, is "?" and stays until the user picks something.
+    #[test]
+    fn lights_of_other_programs_keep_their_bytes() {
+        let mut s = friend_profile(false);
+        let own = hex("04 11 22 33 44 55 66 77 01 02 03 0A 00 FF 00 0D AC 07 32 00 00 00");
+        s[0xD0..0xE6].copy_from_slice(&own);
+        let shown = light_of(&s);
+        assert_eq!(shown, Light { colors: vec![None, Some("#00ff00".into())], ..Default::default() });
+        let with = |f: fn(&mut Light)| {
+            let (mut b, mut l) = (s.clone(), shown.clone());
+            f(&mut l);
+            put_light(&mut b, &l).map(|_| b[0xD0..0xE6].to_vec())
+        };
+        assert_eq!(with(|_| ()).unwrap(), own);
+        // the odd period (3500 ms) and the curve stay with the light whose colour or level changes
+        assert_eq!(with(|l| l.colors[1] = Some("#0000ff".into())).unwrap()[11..], hex("0A 00 00 FF 0D AC 07 32 00 00 00")[..]);
+        let dim = with(|l| l.brightness = Some(10)).unwrap();
+        assert_eq!((&dim[..11], &dim[11..]), (&own[..11], &hex("0A 00 FF 00 0D AC 07 0A 00 00 00")[..]));
+        assert!(with(|l| l.colors[0] = Some("#0000ff".into())).unwrap_err().contains("Pilih dulu efek"));
+        assert_eq!(with(|l| (l.effect, l.colors[0]) = (Some(FX_STATIC), Some("#0000ff".into()))).unwrap(), hex("01 00 00 FF 00 00 00 00 00 00 00 01 00 FF 00 00 00 00 00 00 00 00"));
     }
 
     #[test]
@@ -5163,7 +5693,11 @@ mod tests {
         assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x00]), Battery { percent: Some(50), charging: false, ..Battery::now() });
         assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x80]), Battery { percent: Some(50), charging: true, ..Battery::now() });
         assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x82]), Battery { percent: Some(100), charging: true, ..Battery::now() });
+        assert_eq!(parse_voltage(&[0x0E, 0xE3, 0x81]).percent, Some(100));
         assert_eq!(parse_voltage(&[0, 0, 0]), Battery { percent: None, charging: false, ..Battery::now() });
+        // a real G703, just put on its cable: 3497 mV
+        assert_eq!(parse_voltage(&[0x0D, 0xA9, 0x80]), Battery { percent: Some(1), charging: true, ..Battery::now() });
+        assert_eq!((parse_voltage(&[0x0D, 0xA9, 0]).percent, parse_voltage(&[0x01, 0xF4, 0]).percent), (Some(1), None));
         assert_eq!(parse_adc(&[0x0E, 0xE3, 0x03]), Battery { percent: Some(50), charging: true, ..Battery::now() });
         assert_eq!(parse_adc(&[0x0E, 0xE3, 0x02]), Battery { percent: None, charging: false, ..Battery::now() });
 
@@ -5180,7 +5714,7 @@ mod tests {
 
     impl Fake {
         fn new() -> Self {
-            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], writing: None, mem: BTreeMap::new(), current: 1, bad_writes: 0, bad_after: None, gone_after: None, macro_format: 1, doze: None, deaf: 0, left: usize::MAX, asked: 0, writes: vec![], info: vec![], name: "", air: None, rate_calls: Vec::new() }
+            Fake { dpi: [0x03, 0x20], lod: 2, rate: 3, smart: [2, 16, 50], wheel: [2, 0, 0], snap: 0, mode: MODE_HOST, haptic: [3, 50], keys: [0; 3], stuck: 0, asleep: false, refuse: None, mute: None, sector: c094_sector(), format: 4, stage: 0, volt: [0x0E, 0xE3, 0], writing: None, mem: BTreeMap::new(), current: 1, bad_writes: 0, bad_after: None, gone_after: None, macro_format: 1, doze: None, deaf: 0, left: usize::MAX, asked: 0, writes: vec![], info: vec![], name: "", air: None, rate_calls: Vec::new(), counts: [5, 5] }
         }
         /// Profile memory as it stands: profile 1, the directory or a blank sector.
         pub(super) fn memory(&self, sector: u8) -> Vec<u8> {
@@ -5189,11 +5723,11 @@ mod tests {
                 (_, Some(b)) => b.clone(),
                 (0, None) => {
                     let mut dir = hex("00 01 01 ff 00 02 00 ff 00 03 00 ff 00 04 00 ff 00 05 00 ff");
-                    dir.resize(255, 0xFF);
+                    dir.resize(self.sector.len(), 0xFF);
                     set_crc(&mut dir);
                     dir
                 }
-                _ => vec![0xFF; 255],
+                _ => vec![0xFF; self.sector.len()],
             }
         }
 
@@ -5212,7 +5746,7 @@ mod tests {
                 return Err(XErr::Hidpp(2));
             }
             // parameter bytes of each write; the padding after them must be zero
-            let writes = [((4, 6), 6), ((5, 3), 1), ((6, 3), 6), ((7, 1), 2), ((8, 2), 3), ((9, 2), 3), ((10, 1), 1), ((11, 1), 1), ((11, 3), 2), ((11, 6), 6), ((11, 7), 16), ((11, 8), 0), ((11, 12), 1), ((12, 2), 2)];
+            let writes = [((4, 6), 6), ((5, 3), 1), ((6, 3), 6), ((7, 1), 2), ((8, 2), 3), ((9, 2), 3), ((10, 1), 1), ((11, 1), 1), ((11, 3), 2), ((11, 6), 6), ((11, 7), 16), ((11, 8), 0), ((11, 12), 1), ((12, 2), 2), ((16, 2), 1), ((17, 3), 3)];
             if let Some((_, n)) = writes.iter().find(|(k, _)| *k == (fi, func)) {
                 assert!(p[*n..].iter().all(|b| *b == 0), "{q:02X?}");
                 self.writes.push(q[2..4 + n].iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "));
@@ -5285,9 +5819,13 @@ mod tests {
                     vec![]
                 }
                 (11, 2) => vec![self.mode],
-                (11, 0) => vec![1, self.format, self.macro_format, 5, 1, 5, 16, 0, 255],
+                (11, 0) => {
+                    let [hi, lo] = (self.sector.len() as u16).to_be_bytes();
+                    vec![1, self.format, self.macro_format, self.counts[0], 1, self.counts[1], 16, hi, lo]
+                }
                 (11, 3) => {
                     self.current = p[1];
+                    self.stage = self.memory(p[1])[1]; // a loaded profile starts on its default stage
                     vec![]
                 }
                 (11, 4) => vec![0, self.current],
@@ -5334,6 +5872,21 @@ mod tests {
                     vec![]
                 }
                 (13, 0) | (14, 0) => self.volt.to_vec(),
+                // 0x8060: 1, 2, 4 and 8 ms; in onboard mode the profile's rate, and these mice refuse another one
+                (16, 0) => vec![0b1000_1011],
+                (16, 1) => vec![if self.mode == MODE_ONBOARD { self.memory(self.current)[0] } else { 1 << (4 - self.rate) }],
+                (16, 2) if self.mode == MODE_ONBOARD => return Err(XErr::Hidpp(2)),
+                (16, 2) => {
+                    self.rate = rate_idx_from_ms(p[0]);
+                    vec![]
+                }
+                // 0x2201: 100..12000 by 50
+                (17, 1) => hex("00 00 64 E0 32 2E E0 00 00"),
+                (17, 2) => vec![0, self.dpi[0], self.dpi[1]],
+                (17, 3) => {
+                    self.dpi = [p[1], p[2]];
+                    vec![]
+                }
                 (12, 0) => vec![0, 0b11, 1],
                 (12, 1) => self.haptic.to_vec(),
                 (12, 2) => {

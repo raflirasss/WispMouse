@@ -52,11 +52,12 @@ const DRIVER_MODE: u8 = 3;
 /// Every "Synapse holds the mouse" message starts like this (read_all and the writes word the rest differently).
 const HELD_PREFIX: &str = "Razer Synapse sedang memegang mouse ini (driver mode)";
 
-const ST_BUSY: u8 = 1;
 const ST_OK: u8 = 2;
 const ST_NOT_SUPPORTED: u8 = 5;
+const ST_FAILED: u8 = 3;
+const ST_TIMEOUT: u8 = 4;
 /// Synapse Web's timing: 5 ms between write and read, 10 ms between reads (30 ms on the Basilisk), 10 reads; we resend
-/// at most 3 times (10 times while writing macros, Synapse up to 40).
+/// at most 3 times (10 times while writing macros, Synapse up to 40). See `talk`.
 const OUT_IN: Duration = Duration::from_millis(5);
 const BETWEEN_IN: Duration = Duration::from_millis(10);
 const BETWEEN_IN_BASILISK: Duration = Duration::from_millis(30);
@@ -324,7 +325,7 @@ pub enum Group {
 }
 
 /// Value of "angle_fix" (not the slider "angle" of other mice: this one can be off) when the angle correction is off (an angle is 0..44, or 212..255 for -44..-1).
-const ANGLE_OFF: u16 = 256;
+pub const ANGLE_OFF: u16 = 256;
 const LED_KEYS: [&str; 3] = ["led1", "led2", "led3"];
 
 /// Synapse's slider: 1..15 minutes. The wire value is in seconds.
@@ -344,7 +345,7 @@ const LED: &[(u16, &str)] = &[(0, "Mati"), (1, "Baterai"), (2, "Kualitas sinyal"
 const DIMMING: &[(u16, &str)] = &[(0, "Mati"), (1, "50%"), (2, "25%")];
 const WHEEL: &[(u16, &str)] = &[(0, "Bergerigi"), (1, "Bebas"), (2, "Bergerigi halus")];
 /// -44..44 degrees as the mouse stores them (negative = value + 256).
-const ANGLE: &[(u16, &str)] = &[
+pub const ANGLE: &[(u16, &str)] = &[
     (ANGLE_OFF, "Mati"),
     (212, "-44°"), (213, "-43°"), (214, "-42°"), (215, "-41°"), (216, "-40°"), (217, "-39°"), (218, "-38°"), (219, "-37°"),
     (220, "-36°"), (221, "-35°"), (222, "-34°"), (223, "-33°"), (224, "-32°"), (225, "-31°"), (226, "-30°"), (227, "-29°"),
@@ -716,6 +717,122 @@ pub fn parse_reply(q: &[u8; LEN], r: &[u8]) -> Reply {
     }
     let n = (r[5] as usize).min(80);
     Reply::Ok(r[8..8 + n].to_vec())
+}
+
+/// How long a mouse gets to answer: the wait before the first read, between reads, reads per send, sends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pace {
+    pub first: Duration,
+    pub again: Duration,
+    pub reads: usize,
+    pub sends: usize,
+}
+
+/// The control collection as `talk` needs it.
+pub trait Port {
+    fn send(&mut self, q: &[u8; LEN]) -> Result<(), String>;
+    fn answer(&mut self) -> Result<Vec<u8>, String>;
+    fn wait(&mut self, d: Duration) {
+        sleep(d);
+    }
+}
+
+impl Port for hid::Device {
+    fn send(&mut self, q: &[u8; LEN]) -> Result<(), String> {
+        self.set_feature(0, q)
+    }
+    fn answer(&mut self) -> Result<Vec<u8>, String> {
+        self.get_feature(0)
+    }
+}
+
+/// Why a request has no data.
+#[derive(Debug, PartialEq)]
+pub enum Fault {
+    Io(String),
+    /// No answer to this request came back.
+    Silent,
+    NotSupported,
+    /// The mouse refused a write (status 3).
+    Failed,
+}
+
+/// One request and its answer. Until the mouse has answered, a read returns what was there before: the previous answer,
+/// one meant for another program, or our own request still marked new or busy. A receiver passes the request on by radio
+/// first, so that lasts up to 60 ms. All of these mean "not yet": read again. Sent again only when the reads run out, or
+/// when the mouse says that the request failed or timed out.
+pub fn talk(p: &mut impl Port, q: &[u8; LEN], pace: Pace) -> Result<Vec<u8>, Fault> {
+    let write = q[7] & 0x80 == 0;
+    let mut refused = false;
+    for _ in 0..pace.sends {
+        p.send(q).map_err(Fault::Io)?;
+        refused = false;
+        for i in 0..pace.reads {
+            p.wait(if i == 0 { pace.first } else { pace.again });
+            match parse_reply(q, &p.answer().map_err(Fault::Io)?) {
+                Reply::Ok(d) => return Ok(d),
+                Reply::Status(ST_NOT_SUPPORTED) => return Err(Fault::NotSupported),
+                Reply::Status(s @ (ST_FAILED | ST_TIMEOUT)) => {
+                    refused = write && s == ST_FAILED;
+                    break;
+                }
+                Reply::Status(_) | Reply::Other => {}
+            }
+        }
+    }
+    Err(if refused { Fault::Failed } else { Fault::Silent })
+}
+
+/// One read request for the mouse report, as text: when which answer came. Of an answer to another request (another
+/// program's) nothing is shown. True = answered.
+pub fn probe(p: &mut impl Port, q: &[u8; LEN]) -> Result<(bool, String), String> {
+    p.send(q)?;
+    let start = Instant::now();
+    let mut seen: Vec<(String, u128)> = Vec::new();
+    let mut ok = false;
+    for _ in 0..25 {
+        p.wait(Duration::from_millis(15));
+        let reply = parse_reply(q, &p.answer()?);
+        let what = match &reply {
+            Reply::Ok(d) => d.iter().take(24).map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "),
+            Reply::Status(s) => format!("status {s}"),
+            Reply::Other => "bukan jawaban ini".into(),
+        };
+        if seen.last().is_none_or(|(w, _)| *w != what) {
+            seen.push((what, start.elapsed().as_millis()));
+        }
+        ok = matches!(reply, Reply::Ok(_));
+        if ok || matches!(reply, Reply::Status(ST_FAILED | ST_TIMEOUT | ST_NOT_SUPPORTED)) {
+            break;
+        }
+    }
+    let list: Vec<String> = seen.iter().map(|(w, ms)| format!("{w} ({ms} ms)")).collect();
+    Ok((ok, format!("{:02X}/{:02X} id {:02X}: {}", q[6], q[7], q[1], list.join(", "))))
+}
+
+/// The reads of the mouse report: `alive` (twice, the first request may only wake the mouse), then `rest`; a mouse that
+/// stays silent is asked `other` instead. True = the connection broke.
+pub fn probe_all(p: &mut impl Port, alive: [u8; LEN], rest: &[[u8; LEN]], other: &[[u8; LEN]]) -> (String, bool) {
+    let mut out = String::new();
+    let mut ask = |q: &[u8; LEN]| match probe(p, q) {
+        Ok((ok, line)) => {
+            out += &format!("{line}\n");
+            Some(ok)
+        }
+        Err(e) => {
+            out += &format!("gagal: {e}\n");
+            None
+        }
+    };
+    let up = ask(&alive).and_then(|ok| if ok { Some(true) } else { ask(&alive) });
+    let gone = up.is_none_or(|up| if up { rest } else { other }.iter().any(|q| ask(q).is_none()));
+    (out, gone)
+}
+
+/// Razer's own programs that run now, for the mouse report: they can hold the mouse.
+pub fn apps_line() -> String {
+    let apps: Vec<String> = crate::winutil::processes().into_iter().filter(|n| n.to_lowercase().contains("razer")).collect();
+    format!("Program Razer yang jalan: {}\n", if apps.is_empty() { "tidak ada".into() } else { apps.join(", ") })
 }
 
 /// Battery reply `[battery id, level 0..255]` (Synapse: level * 100 / 255; only 255 = no reading, 0 is a real 0 %)
@@ -1173,17 +1290,31 @@ fn read_error(held: Option<bool>, dpi_ok: bool, asleep: bool, prev: Option<Strin
 // ---------------------------------------------------------------- I/O
 
 #[derive(Debug)]
-enum XErr {
+pub enum XErr {
     Io(String),
     NoReply,
     NotSupported,
+    /// The mouse answered that the write failed.
+    Failed,
     Refused,
 }
 
-fn err_text(e: XErr, what: &str) -> String {
+impl From<Fault> for XErr {
+    fn from(f: Fault) -> XErr {
+        match f {
+            Fault::Io(e) => XErr::Io(e),
+            Fault::Silent => XErr::NoReply,
+            Fault::NotSupported => XErr::NotSupported,
+            Fault::Failed => XErr::Failed,
+        }
+    }
+}
+
+pub fn err_text(e: XErr, what: &str) -> String {
     match e {
         XErr::NoReply => format!("{what}: mouse tidak merespon (sleep / jauh dari dongle?)"),
         XErr::NotSupported => format!("{what}: tidak didukung mouse ini"),
+        XErr::Failed => format!("{what}: ditolak mouse"),
         XErr::Refused => format!("{what}: perintah tidak ada di whitelist"),
         XErr::Io(m) => format!("{what}: {m}"),
     }
@@ -1379,24 +1510,13 @@ impl Razer {
         }
         let dev = self.dev.as_mut().ok_or_else(|| XErr::Io("tidak terhubung".into()))?;
         let is_macro = q[6] == SET_MACRO_DATA.1;
-        let wait = if self.model.full && !is_macro { BETWEEN_IN_BASILISK } else { BETWEEN_IN };
-        for _ in 0..if is_macro { RETRY_OUT_MACRO } else { RETRY_OUT } {
-            dev.set_feature(0, q).map_err(XErr::Io)?;
-            sleep(OUT_IN);
-            for i in 0..RETRY_IN {
-                if i > 0 {
-                    sleep(wait);
-                }
-                match parse_reply(q, &dev.get_feature(0).map_err(XErr::Io)?) {
-                    Reply::Ok(d) => return Ok(d),
-                    Reply::Status(ST_BUSY) => continue,
-                    Reply::Status(ST_NOT_SUPPORTED) => return Err(XErr::NotSupported),
-                    // new command / failed / timeout / someone else's answer: send again
-                    Reply::Status(_) | Reply::Other => break,
-                }
-            }
-        }
-        Err(XErr::NoReply)
+        let pace = Pace {
+            first: OUT_IN,
+            again: if self.model.full && !is_macro { BETWEEN_IN_BASILISK } else { BETWEEN_IN },
+            reads: RETRY_IN,
+            sends: if is_macro { RETRY_OUT_MACRO } else { RETRY_OUT },
+        };
+        Ok(talk(dev, q, pace)?)
     }
 
     /// `call` with a shortest answer; a shorter one counts as no answer.
@@ -1809,6 +1929,31 @@ impl Driver for Razer {
 
     fn is_open(&self) -> bool {
         self.mouse.is_some()
+    }
+
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        let m = self.mouse?;
+        let p = self.profile;
+        let mut list = vec![
+            (GET_FIRMWARE, vec![]),
+            (GET_MODE, vec![]),
+            (GET_STAGES, vec![p]),
+            (GET_RATE_HS, vec![p]),
+            (GET_BATTERY, vec![BATTERY_ID]),
+            (GET_CHARGING, vec![BATTERY_ID]),
+        ];
+        list.extend(self.model.groups.iter().flat_map(|g| g.reads(p).into_iter().map(|(w, _)| w)));
+        let mut rest: Vec<_> = list.into_iter().map(|(cmd, args)| frame(self.next_tid(), cmd, &args)).collect();
+        rest.retain(|q| self.allowed(q));
+        let mut out = format!("Razer {:04X}, {}, profil {p}\n{}", m.pid, if m.dongle { MODE_DONGLE } else { MODE_CABLE }, apps_line());
+        let (Some(dev), false) = (self.dev.as_mut(), rest.is_empty()) else { return Some(out) };
+        let (text, gone) = probe_all(dev, rest[0], &rest[1..], &[]);
+        out += &text;
+        if gone {
+            self.release();
+            cx.update(|s| (s.connected, s.responding) = (false, false));
+        }
+        Some(out)
     }
 
     fn release(&mut self) {
@@ -2495,6 +2640,56 @@ mod tests {
     }
 
     /// A mouse that does not answer at all reads as asleep, not as "04 86 not answered"; a held message still wins.
+    #[test]
+    fn an_answer_that_is_not_ready_is_read_again() {
+        /// Gives these reports in turn (the last one for good) and counts what is asked of it.
+        struct Slow(Vec<Vec<u8>>, usize, usize, Duration);
+        impl Port for Slow {
+            fn send(&mut self, _: &[u8; LEN]) -> Result<(), String> {
+                self.1 += 1;
+                Ok(())
+            }
+            fn answer(&mut self) -> Result<Vec<u8>, String> {
+                self.2 += 1;
+                Ok(if self.0.len() > 1 { self.0.remove(0) } else { self.0[0].clone() })
+            }
+            fn wait(&mut self, d: Duration) {
+                self.3 += d;
+            }
+        }
+        let ms = Duration::from_millis;
+        let pace = Pace { first: ms(60), again: ms(20), reads: 10, sends: 3 };
+        let (q, other) = (frame(0x1F, GET_FIRMWARE, &[]), frame(0x1F, GET_MODE, &[]));
+        let with = |q: &[u8; LEN], status: u8| {
+            let mut r = q.to_vec();
+            r[0] = status;
+            r
+        };
+        let run = |q: &[u8; LEN], list: Vec<Vec<u8>>| {
+            let mut p = Slow(list, 0, 0, Duration::ZERO);
+            let r = talk(&mut p, q, pace);
+            (r, p.1, p.2, p.3)
+        };
+        // the previous answer, our request still new, then busy: one request, four reads
+        assert_eq!(run(&q, vec![with(&other, 2), with(&q, 0), with(&q, 1), with(&q, 2)]), (Ok(vec![0, 0]), 1, 4, ms(120)));
+        // the radio link timed out: asked again
+        assert_eq!(run(&q, vec![with(&q, 4), with(&q, 2)]), (Ok(vec![0, 0]), 2, 2, ms(120)));
+        assert_eq!(run(&q, vec![with(&q, 5)]), (Err(Fault::NotSupported), 1, 1, ms(60)));
+        // nothing at all, and a read that fails, are no answer; a write that keeps failing was refused
+        assert_eq!(run(&q, vec![vec![0; LEN]]), (Err(Fault::Silent), 3, 30, ms(720)));
+        assert_eq!(run(&q, vec![with(&q, 3)]).0, Err(Fault::Silent));
+        let w = frame(0x1F, SET_LIFT, &[0, 4, 1, 1]);
+        assert_eq!(run(&w, vec![with(&w, 3)]), (Err(Fault::Failed), 3, 3, ms(180)));
+
+        // the report shows the bytes of the answer, and nothing of another program's
+        let mut full = with(&q, 2);
+        (full[8], full[9]) = (1, 14);
+        let mut theirs = with(&other, 2);
+        theirs[8] = 0xAB;
+        let (ok, text) = probe(&mut Slow(vec![theirs, full], 0, 0, Duration::ZERO), &q).unwrap();
+        assert!(ok && text.starts_with("00/81 id 1F: bukan jawaban ini") && text.contains("01 0E") && !text.contains("AB"), "{text}");
+    }
+
     #[test]
     fn no_answer_reads_as_asleep() {
         assert_eq!(read_error(None, false, true, None).as_deref(), Some(ASLEEP_MSG));

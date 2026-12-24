@@ -499,6 +499,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -543,6 +545,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -926,6 +929,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "noir-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -959,6 +964,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -1194,6 +1200,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "spirit",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -1227,6 +1235,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": true,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -1850,6 +1859,8 @@
         }
       ],
       "id": "spirit-pro",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -1907,6 +1918,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -2539,6 +2551,8 @@
         }
       ],
       "id": "iris",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -2596,6 +2610,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -3418,6 +3433,8 @@
         }
       ],
       "id": "aero",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -3451,6 +3468,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -4078,6 +4096,8 @@
         }
       ],
       "id": "atk-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -4161,6 +4181,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -4798,6 +4819,8 @@
         }
       ],
       "id": "atk-3950",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -4866,6 +4889,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -5488,6 +5512,8 @@
         }
       ],
       "id": "atk-26k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -5546,6 +5572,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -6220,6 +6247,8 @@
         }
       ],
       "id": "atk-3950u",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -6320,6 +6349,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -7161,6 +7191,8 @@
         }
       ],
       "id": "atk-3955",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -7245,6 +7277,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -7545,6 +7578,8 @@
         }
       ],
       "id": "bitmouse-3311",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -7575,6 +7610,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -7866,6 +7902,8 @@
         }
       ],
       "id": "bitmouse-3315",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -7898,6 +7936,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -8203,6 +8242,8 @@
         }
       ],
       "id": "bitmouse-3395se",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -8234,6 +8275,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -8551,6 +8593,8 @@
         }
       ],
       "id": "bitmouse-26k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -8587,6 +8631,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -8905,6 +8950,8 @@
         }
       ],
       "id": "bitmouse-3395u",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -8935,6 +8982,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -9258,6 +9306,8 @@
         }
       ],
       "id": "bitmouse-3950dm",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -9287,6 +9337,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -9658,6 +9709,8 @@
         }
       ],
       "id": "bitmouse-3950u",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -9701,6 +9754,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -10072,6 +10126,8 @@
         }
       ],
       "id": "bitmouse-3955",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -10111,6 +10167,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -10304,6 +10361,8 @@
         }
       ],
       "id": "teevolution",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -10332,6 +10391,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -10506,6 +10566,8 @@
         }
       ],
       "id": "lamzu-atlantis",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -10538,6 +10600,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -10698,6 +10761,8 @@
         }
       ],
       "id": "scyrox",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -10728,6 +10793,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -10857,6 +10923,8 @@
         }
       ],
       "id": "zaopin",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -10890,6 +10958,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -11070,6 +11139,8 @@
         }
       ],
       "id": "gravastar",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -11098,6 +11169,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -11276,6 +11348,8 @@
         }
       ],
       "id": "pulsar-compx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -11309,6 +11383,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -11491,6 +11566,8 @@
         }
       ],
       "id": "vgn-f2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -11519,6 +11596,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -11677,6 +11755,8 @@
         }
       ],
       "id": "pwnage",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -11707,6 +11787,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -11864,6 +11945,8 @@
         }
       ],
       "id": "lamzu",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -11902,6 +11985,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -11984,6 +12068,8 @@
       "dpi_step": 200,
       "extras": [],
       "id": "instant",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -12014,6 +12100,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -12133,6 +12220,8 @@
         }
       ],
       "id": "pulsar-xs1",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -12164,6 +12253,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -12317,6 +12407,8 @@
         }
       ],
       "id": "pulsar-pro",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -12346,6 +12438,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -12423,6 +12516,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -12456,6 +12551,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -12514,6 +12610,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "fantech-3311",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -12544,6 +12642,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -12602,6 +12701,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "fantech-3325",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -12631,6 +12732,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -13284,6 +13386,8 @@
         }
       ],
       "id": "noir-m1nex",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -13341,6 +13445,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -13903,6 +14008,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "noir-m1lite",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -13960,6 +14067,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -14593,6 +14701,8 @@
         }
       ],
       "id": "rexus-3370",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -14651,6 +14761,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -15279,6 +15390,8 @@
         }
       ],
       "id": "rexus-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -15336,6 +15449,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -15964,6 +16078,8 @@
         }
       ],
       "id": "inno-x1",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -16020,6 +16136,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -16436,6 +16553,8 @@
         }
       ],
       "id": "vortex-x3pro",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -16468,6 +16587,7 @@
       "profile_may_overwrite": false,
       "profiles": 3,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -17029,6 +17149,8 @@
         }
       ],
       "id": "vortex-ignix-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -17065,6 +17187,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -17667,6 +17790,8 @@
         }
       ],
       "id": "vortex-ignix-v2-pro",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -17699,6 +17824,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -18333,6 +18459,8 @@
         }
       ],
       "id": "vortex-ignix-xtreme",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -18390,6 +18518,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -19016,6 +19145,8 @@
         }
       ],
       "id": "vortex-ignix-xtreme-3341",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           0,
@@ -19060,6 +19191,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -19482,6 +19614,8 @@
         }
       ],
       "id": "nova-ergo-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -19515,6 +19649,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -19813,6 +19948,8 @@
         }
       ],
       "id": "atlas-lite",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -19845,6 +19982,7 @@
       "profile_may_overwrite": true,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -20335,6 +20473,8 @@
         }
       ],
       "id": "atlas-3315",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           0,
@@ -20378,6 +20518,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -20746,6 +20887,8 @@
         }
       ],
       "id": "icarus-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": [
         58,
@@ -20780,6 +20923,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -21379,6 +21523,8 @@
         }
       ],
       "id": "spirit-pro-8k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           0,
@@ -21422,6 +21568,7 @@
       "profile_may_overwrite": false,
       "profiles": 8,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -22006,6 +22153,8 @@
         }
       ],
       "id": "spirit-pro-8k-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           0,
@@ -22049,6 +22198,7 @@
       "profile_may_overwrite": false,
       "profiles": 8,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -22173,6 +22323,8 @@
         }
       ],
       "id": "gearhub",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -22207,6 +22359,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -22340,6 +22493,8 @@
         }
       ],
       "id": "angry-miao-am30",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -22368,6 +22523,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -22481,6 +22637,8 @@
         }
       ],
       "id": "ajazz-aj200p",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -22509,6 +22667,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -22635,6 +22794,8 @@
         }
       ],
       "id": "keychron",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -22663,6 +22824,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -22784,6 +22946,8 @@
         }
       ],
       "id": "keychron-4k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -22812,6 +22976,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -22876,6 +23041,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "keychron-nape",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -22904,6 +23071,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -22972,6 +23140,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "angry-miao-am35",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -23000,6 +23170,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -23061,6 +23232,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "ajazz-nj",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -23089,6 +23262,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -23154,6 +23328,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "rapoo-vt9",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -23182,6 +23358,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -23673,6 +23850,8 @@
         }
       ],
       "id": "iris-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -23730,6 +23909,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -23801,6 +23981,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "logitech",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -23898,6 +24080,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -24437,6 +24620,8 @@
         }
       ],
       "id": "razer",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -24468,6 +24653,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -25309,6 +25495,8 @@
         }
       ],
       "id": "razer-viper-hs",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -25337,6 +25525,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -25923,6 +26112,8 @@
         }
       ],
       "id": "razer-basilisk",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -25997,6 +26188,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -26073,6 +26265,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "razer-om-wired",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -26144,6 +26338,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -26356,6 +26551,8 @@
         }
       ],
       "id": "razer-om",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -26413,6 +26610,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -26463,6 +26661,1472 @@
       "button_actions": [],
       "button_labels": [],
       "buttons": false,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 30000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "Rendah"
+            ],
+            [
+              2,
+              "Sedang"
+            ],
+            [
+              3,
+              "Tinggi"
+            ],
+            [
+              4,
+              "Asimetris"
+            ]
+          ]
+        },
+        {
+          "key": "lift_off",
+          "kind": {
+            "max": 26,
+            "min": 2,
+            "step": 1,
+            "type": "slider",
+            "unit": ""
+          },
+          "label": "Tinggi saat diangkat",
+          "options": []
+        },
+        {
+          "key": "landing",
+          "kind": {
+            "max": 25,
+            "min": 1,
+            "step": 1,
+            "type": "slider",
+            "unit": ""
+          },
+          "label": "Tinggi saat ditaruh",
+          "options": []
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              240,
+              "4 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              360,
+              "6 menit"
+            ],
+            [
+              420,
+              "7 menit"
+            ],
+            [
+              480,
+              "8 menit"
+            ],
+            [
+              540,
+              "9 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              660,
+              "11 menit"
+            ],
+            [
+              720,
+              "12 menit"
+            ],
+            [
+              780,
+              "13 menit"
+            ],
+            [
+              840,
+              "14 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        },
+        {
+          "key": "low_power",
+          "label": "Hemat daya saat baterai di bawah",
+          "options": [
+            [
+              5,
+              "5%"
+            ],
+            [
+              10,
+              "10%"
+            ],
+            [
+              15,
+              "15%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              35,
+              "35%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              45,
+              "45%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              55,
+              "55%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              65,
+              "65%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              85,
+              "85%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              95,
+              "95%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-viper-v2-pro",
+      "light_names": [],
+      "light_on_save": false,
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Viper V2 Pro"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rate_on_save": false,
+      "rates_hz": [
+        125,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "landing": 1,
+        "lift_off": 2,
+        "lod": 1,
+        "low_power": 5,
+        "sleep": 60
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            192,
+            11,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik dua kali"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            192,
+            6,
+            7,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI (mundur)"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            192,
+            70,
+            1,
+            144
+          ],
+          "group": "DPI",
+          "label": "DPI 400 selama ditahan"
+        },
+        {
+          "code": [
+            192,
+            70,
+            3,
+            32
+          ],
+          "group": "DPI",
+          "label": "DPI 800 selama ditahan"
+        },
+        {
+          "code": [
+            192,
+            70,
+            6,
+            64
+          ],
+          "group": "DPI",
+          "label": "DPI 1600 selama ditahan"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "Tombol DPI",
+        "Scroll atas",
+        "Scroll bawah"
+      ],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 35000,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "Rendah"
+            ],
+            [
+              2,
+              "Sedang"
+            ],
+            [
+              3,
+              "Tinggi"
+            ],
+            [
+              4,
+              "Asimetris"
+            ]
+          ]
+        },
+        {
+          "key": "lift_off",
+          "kind": {
+            "max": 26,
+            "min": 2,
+            "step": 1,
+            "type": "slider",
+            "unit": ""
+          },
+          "label": "Tinggi saat diangkat",
+          "options": []
+        },
+        {
+          "key": "landing",
+          "kind": {
+            "max": 25,
+            "min": 1,
+            "step": 1,
+            "type": "slider",
+            "unit": ""
+          },
+          "label": "Tinggi saat ditaruh",
+          "options": []
+        },
+        {
+          "key": "angle_fix",
+          "label": "Koreksi sudut",
+          "options": [
+            [
+              256,
+              "Mati"
+            ],
+            [
+              212,
+              "-44°"
+            ],
+            [
+              213,
+              "-43°"
+            ],
+            [
+              214,
+              "-42°"
+            ],
+            [
+              215,
+              "-41°"
+            ],
+            [
+              216,
+              "-40°"
+            ],
+            [
+              217,
+              "-39°"
+            ],
+            [
+              218,
+              "-38°"
+            ],
+            [
+              219,
+              "-37°"
+            ],
+            [
+              220,
+              "-36°"
+            ],
+            [
+              221,
+              "-35°"
+            ],
+            [
+              222,
+              "-34°"
+            ],
+            [
+              223,
+              "-33°"
+            ],
+            [
+              224,
+              "-32°"
+            ],
+            [
+              225,
+              "-31°"
+            ],
+            [
+              226,
+              "-30°"
+            ],
+            [
+              227,
+              "-29°"
+            ],
+            [
+              228,
+              "-28°"
+            ],
+            [
+              229,
+              "-27°"
+            ],
+            [
+              230,
+              "-26°"
+            ],
+            [
+              231,
+              "-25°"
+            ],
+            [
+              232,
+              "-24°"
+            ],
+            [
+              233,
+              "-23°"
+            ],
+            [
+              234,
+              "-22°"
+            ],
+            [
+              235,
+              "-21°"
+            ],
+            [
+              236,
+              "-20°"
+            ],
+            [
+              237,
+              "-19°"
+            ],
+            [
+              238,
+              "-18°"
+            ],
+            [
+              239,
+              "-17°"
+            ],
+            [
+              240,
+              "-16°"
+            ],
+            [
+              241,
+              "-15°"
+            ],
+            [
+              242,
+              "-14°"
+            ],
+            [
+              243,
+              "-13°"
+            ],
+            [
+              244,
+              "-12°"
+            ],
+            [
+              245,
+              "-11°"
+            ],
+            [
+              246,
+              "-10°"
+            ],
+            [
+              247,
+              "-9°"
+            ],
+            [
+              248,
+              "-8°"
+            ],
+            [
+              249,
+              "-7°"
+            ],
+            [
+              250,
+              "-6°"
+            ],
+            [
+              251,
+              "-5°"
+            ],
+            [
+              252,
+              "-4°"
+            ],
+            [
+              253,
+              "-3°"
+            ],
+            [
+              254,
+              "-2°"
+            ],
+            [
+              255,
+              "-1°"
+            ],
+            [
+              0,
+              "0°"
+            ],
+            [
+              1,
+              "1°"
+            ],
+            [
+              2,
+              "2°"
+            ],
+            [
+              3,
+              "3°"
+            ],
+            [
+              4,
+              "4°"
+            ],
+            [
+              5,
+              "5°"
+            ],
+            [
+              6,
+              "6°"
+            ],
+            [
+              7,
+              "7°"
+            ],
+            [
+              8,
+              "8°"
+            ],
+            [
+              9,
+              "9°"
+            ],
+            [
+              10,
+              "10°"
+            ],
+            [
+              11,
+              "11°"
+            ],
+            [
+              12,
+              "12°"
+            ],
+            [
+              13,
+              "13°"
+            ],
+            [
+              14,
+              "14°"
+            ],
+            [
+              15,
+              "15°"
+            ],
+            [
+              16,
+              "16°"
+            ],
+            [
+              17,
+              "17°"
+            ],
+            [
+              18,
+              "18°"
+            ],
+            [
+              19,
+              "19°"
+            ],
+            [
+              20,
+              "20°"
+            ],
+            [
+              21,
+              "21°"
+            ],
+            [
+              22,
+              "22°"
+            ],
+            [
+              23,
+              "23°"
+            ],
+            [
+              24,
+              "24°"
+            ],
+            [
+              25,
+              "25°"
+            ],
+            [
+              26,
+              "26°"
+            ],
+            [
+              27,
+              "27°"
+            ],
+            [
+              28,
+              "28°"
+            ],
+            [
+              29,
+              "29°"
+            ],
+            [
+              30,
+              "30°"
+            ],
+            [
+              31,
+              "31°"
+            ],
+            [
+              32,
+              "32°"
+            ],
+            [
+              33,
+              "33°"
+            ],
+            [
+              34,
+              "34°"
+            ],
+            [
+              35,
+              "35°"
+            ],
+            [
+              36,
+              "36°"
+            ],
+            [
+              37,
+              "37°"
+            ],
+            [
+              38,
+              "38°"
+            ],
+            [
+              39,
+              "39°"
+            ],
+            [
+              40,
+              "40°"
+            ],
+            [
+              41,
+              "41°"
+            ],
+            [
+              42,
+              "42°"
+            ],
+            [
+              43,
+              "43°"
+            ],
+            [
+              44,
+              "44°"
+            ]
+          ]
+        },
+        {
+          "key": "dynamic_sens",
+          "label": "Sensitivitas dinamis",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Klasik"
+            ],
+            [
+              2,
+              "Natural"
+            ],
+            [
+              3,
+              "Lompat"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              60,
+              "1 menit"
+            ],
+            [
+              120,
+              "2 menit"
+            ],
+            [
+              180,
+              "3 menit"
+            ],
+            [
+              240,
+              "4 menit"
+            ],
+            [
+              300,
+              "5 menit"
+            ],
+            [
+              360,
+              "6 menit"
+            ],
+            [
+              420,
+              "7 menit"
+            ],
+            [
+              480,
+              "8 menit"
+            ],
+            [
+              540,
+              "9 menit"
+            ],
+            [
+              600,
+              "10 menit"
+            ],
+            [
+              660,
+              "11 menit"
+            ],
+            [
+              720,
+              "12 menit"
+            ],
+            [
+              780,
+              "13 menit"
+            ],
+            [
+              840,
+              "14 menit"
+            ],
+            [
+              900,
+              "15 menit"
+            ]
+          ]
+        },
+        {
+          "key": "low_power",
+          "label": "Hemat daya saat baterai di bawah",
+          "options": [
+            [
+              5,
+              "5%"
+            ],
+            [
+              10,
+              "10%"
+            ],
+            [
+              15,
+              "15%"
+            ],
+            [
+              20,
+              "20%"
+            ],
+            [
+              25,
+              "25%"
+            ],
+            [
+              30,
+              "30%"
+            ],
+            [
+              35,
+              "35%"
+            ],
+            [
+              40,
+              "40%"
+            ],
+            [
+              45,
+              "45%"
+            ],
+            [
+              50,
+              "50%"
+            ],
+            [
+              55,
+              "55%"
+            ],
+            [
+              60,
+              "60%"
+            ],
+            [
+              65,
+              "65%"
+            ],
+            [
+              70,
+              "70%"
+            ],
+            [
+              75,
+              "75%"
+            ],
+            [
+              80,
+              "80%"
+            ],
+            [
+              85,
+              "85%"
+            ],
+            [
+              90,
+              "90%"
+            ],
+            [
+              95,
+              "95%"
+            ],
+            [
+              100,
+              "100%"
+            ]
+          ]
+        },
+        {
+          "key": "rx_light",
+          "label": "Lampu receiver",
+          "options": [
+            [
+              1,
+              "Status koneksi"
+            ],
+            [
+              2,
+              "Level baterai"
+            ],
+            [
+              3,
+              "Baterai lemah"
+            ]
+          ]
+        }
+      ],
+      "id": "razer-viper-v3",
+      "light_names": [],
+      "light_on_save": false,
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 0,
+      "macro_max_delay": 0,
+      "macro_max_events": 0,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 0,
+      "macro_whole_pool": false,
+      "macros": false,
+      "max_stages": 5,
+      "models": [
+        "Razer Viper V3 Pro"
+      ],
+      "name": "Razer",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rate_on_save": false,
+      "rates_hz": [
+        125,
+        500,
+        1000,
+        2000,
+        4000,
+        8000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": true,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_fix": 256,
+        "dynamic_sens": 0,
+        "landing": 1,
+        "lift_off": 2,
+        "lod": 1,
+        "low_power": 5,
+        "rx_light": 1,
+        "sleep": 60
+      },
+      "rate_idx": 3,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            192,
+            11,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik dua kali"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            192,
+            6,
+            7,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI (mundur)"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            192,
+            70,
+            1,
+            144
+          ],
+          "group": "DPI",
+          "label": "DPI 400 selama ditahan"
+        },
+        {
+          "code": [
+            192,
+            70,
+            3,
+            32
+          ],
+          "group": "DPI",
+          "label": "DPI 800 selama ditahan"
+        },
+        {
+          "code": [
+            192,
+            70,
+            6,
+            64
+          ],
+          "group": "DPI",
+          "label": "DPI 1600 selama ditahan"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "Tombol DPI",
+        "Scroll atas",
+        "Scroll bawah"
+      ],
+      "buttons": true,
       "buttons_on_pc": false,
       "buttons_on_save": false,
       "combo_max_keys": 0,
@@ -26645,7 +28309,9 @@
           ]
         }
       ],
-      "id": "razer-viper-v2-pro",
+      "id": "razer-viper-v3-hs",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -26665,7 +28331,7 @@
       "macros": false,
       "max_stages": 5,
       "models": [
-        "Razer Viper V2 Pro"
+        "Razer Viper V3 HyperSpeed"
       ],
       "name": "Razer",
       "no_key_combos": false,
@@ -26674,367 +28340,16 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
         1000
       ],
       "read_only": false,
-      "remappable": [],
-      "reset": false,
-      "save_permanent": false,
-      "scroll_reverse": false,
-      "settings": true,
-      "settings_volatile": false,
-      "stages_editable": false,
-      "stages_on_save": false,
-      "verified": false,
-      "wheel_limited": false,
-      "wheel_no_hold": false
-    },
-    "hidden": false,
-    "model": null,
-    "sample_settings": {
-      "active_stage": 3,
-      "debounce_ms": 0,
-      "dpi": [
-        400,
-        800,
-        1600,
-        3200,
-        6400,
-        0,
-        0,
-        0
-      ],
-      "dpi_count": 5,
-      "extras": {
-        "lod": 1,
-        "low_power": 5,
-        "sleep": 60
-      },
-      "rate_idx": 3,
-      "scroll_reversed": false
-    }
-  },
-  {
-    "caps": {
-      "battery": true,
-      "button_actions": [
-        {
-          "code": [
-            32,
-            1,
-            0,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Klik kiri"
-        },
-        {
-          "code": [
-            32,
-            2,
-            0,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Klik kanan"
-        },
-        {
-          "code": [
-            32,
-            8,
-            0,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Back"
-        },
-        {
-          "code": [
-            32,
-            16,
-            0,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Forward"
-        },
-        {
-          "code": [
-            33,
-            56,
-            1,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Scroll atas"
-        },
-        {
-          "code": [
-            33,
-            56,
-            255,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Scroll bawah"
-        },
-        {
-          "code": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "group": "Mouse",
-          "label": "Nonaktif"
-        },
-        {
-          "code": [
-            33,
-            85,
-            0,
-            0
-          ],
-          "group": "DPI",
-          "label": "Ganti stage DPI"
-        }
-      ],
-      "button_labels": [
-        "Kiri",
-        "Kanan",
-        "Tengah",
-        "Belakang",
-        "Depan",
-        "Tombol DPI",
-        "Scroll atas",
-        "Scroll bawah"
-      ],
-      "buttons": true,
-      "buttons_on_pc": false,
-      "buttons_on_save": false,
-      "combo_max_keys": 0,
-      "debounce_max": 0,
-      "debounce_opts": [],
-      "dpi_max": 35000,
-      "dpi_min": 100,
-      "dpi_ranges": [],
-      "dpi_readonly": false,
-      "dpi_step": 50,
-      "extras": [
-        {
-          "key": "lod",
-          "label": "Lift-off distance",
-          "options": [
-            [
-              1,
-              "Rendah"
-            ],
-            [
-              2,
-              "Sedang"
-            ],
-            [
-              3,
-              "Tinggi"
-            ]
-          ]
-        },
-        {
-          "key": "sleep",
-          "label": "Tidur setelah",
-          "options": [
-            [
-              60,
-              "1 menit"
-            ],
-            [
-              120,
-              "2 menit"
-            ],
-            [
-              180,
-              "3 menit"
-            ],
-            [
-              240,
-              "4 menit"
-            ],
-            [
-              300,
-              "5 menit"
-            ],
-            [
-              360,
-              "6 menit"
-            ],
-            [
-              420,
-              "7 menit"
-            ],
-            [
-              480,
-              "8 menit"
-            ],
-            [
-              540,
-              "9 menit"
-            ],
-            [
-              600,
-              "10 menit"
-            ],
-            [
-              660,
-              "11 menit"
-            ],
-            [
-              720,
-              "12 menit"
-            ],
-            [
-              780,
-              "13 menit"
-            ],
-            [
-              840,
-              "14 menit"
-            ],
-            [
-              900,
-              "15 menit"
-            ]
-          ]
-        },
-        {
-          "key": "low_power",
-          "label": "Hemat daya saat baterai di bawah",
-          "options": [
-            [
-              5,
-              "5%"
-            ],
-            [
-              10,
-              "10%"
-            ],
-            [
-              15,
-              "15%"
-            ],
-            [
-              20,
-              "20%"
-            ],
-            [
-              25,
-              "25%"
-            ],
-            [
-              30,
-              "30%"
-            ],
-            [
-              35,
-              "35%"
-            ],
-            [
-              40,
-              "40%"
-            ],
-            [
-              45,
-              "45%"
-            ],
-            [
-              50,
-              "50%"
-            ],
-            [
-              55,
-              "55%"
-            ],
-            [
-              60,
-              "60%"
-            ],
-            [
-              65,
-              "65%"
-            ],
-            [
-              70,
-              "70%"
-            ],
-            [
-              75,
-              "75%"
-            ],
-            [
-              80,
-              "80%"
-            ],
-            [
-              85,
-              "85%"
-            ],
-            [
-              90,
-              "90%"
-            ],
-            [
-              95,
-              "95%"
-            ],
-            [
-              100,
-              "100%"
-            ]
-          ]
-        }
-      ],
-      "id": "razer-viper-v3",
-      "lighting": null,
-      "macro_budget": null,
-      "macro_keys_only": false,
-      "macro_max_buttons": 0,
-      "macro_max_count": 0,
-      "macro_max_delay": 0,
-      "macro_max_events": 0,
-      "macro_max_held": 0,
-      "macro_min_events": 1,
-      "macro_modes": [],
-      "macro_needs_button": false,
-      "macro_one_mode": false,
-      "macro_readable": false,
-      "macro_slot_is_button": false,
-      "macro_slots": 0,
-      "macro_whole_pool": false,
-      "macros": false,
-      "max_stages": 5,
-      "models": [
-        "Razer Viper V3 Pro",
-        "Razer Viper V3 HyperSpeed"
-      ],
-      "name": "Razer",
-      "no_key_combos": true,
-      "official_app": null,
-      "onboard_autoclick": false,
-      "profile_may_overwrite": false,
-      "profiles": 0,
-      "profiles_buttons_only": false,
-      "rates_hz": [
-        125,
-        500,
-        1000,
-        2000,
-        4000
-      ],
-      "read_only": false,
       "remappable": [
         1,
+        2,
         3,
         4,
         5,
@@ -27046,7 +28361,7 @@
       "scroll_reverse": false,
       "settings": true,
       "settings_volatile": false,
-      "stages_editable": false,
+      "stages_editable": true,
       "stages_on_save": false,
       "verified": false,
       "wheel_limited": false,
@@ -27165,6 +28480,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "razer-viper-mini",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -27193,6 +28510,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -27451,6 +28769,8 @@
         }
       ],
       "id": "razer-basilisk-pro",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -27480,6 +28800,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -27612,6 +28933,8 @@
         }
       ],
       "id": "razer-basilisk-v3",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -27641,6 +28964,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -27730,6 +29054,8 @@
         }
       ],
       "id": "razer-diamondback",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -27758,6 +29084,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -27995,6 +29322,8 @@
         }
       ],
       "id": "steelseries-prime",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -28025,6 +29354,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -28370,6 +29700,8 @@
         }
       ],
       "id": "steelseries-prime-plus",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -28398,6 +29730,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29224,6 +30557,8 @@
         }
       ],
       "id": "steelseries-aerox3-gen2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29252,6 +30587,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29363,6 +30699,8 @@
         }
       ],
       "id": "redragon-holtek",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29395,6 +30733,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29476,6 +30815,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "utechsmart-venus",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29504,6 +30845,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29562,6 +30904,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "sinowealth-bank",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29592,6 +30936,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29650,6 +30995,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "sinowealth-520",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29680,6 +31027,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29738,6 +31086,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "redragon-jm03",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29769,6 +31119,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29827,6 +31178,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "dareu",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29856,6 +31209,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -29917,6 +31271,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "motospeed",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -29945,6 +31301,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -30004,6 +31361,8 @@
       "dpi_step": 400,
       "extras": [],
       "id": "redgear-x13",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -30032,6 +31391,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -30090,6 +31450,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "a4tech-bloody",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -30118,6 +31480,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         1000,
         2000
@@ -30174,6 +31537,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "aula-sc590",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -30202,6 +31567,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -30293,6 +31659,8 @@
         }
       ],
       "id": "corsair-legacy",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -30322,6 +31690,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -30433,6 +31802,8 @@
         }
       ],
       "id": "corsair-bragi",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -30463,6 +31834,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -30920,6 +32292,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "dell-ms900",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -30948,6 +32322,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [
@@ -31004,6 +32379,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "dell-receiver",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31032,6 +32409,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -31068,6 +32446,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "steelseries-wireless",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31097,6 +32477,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -31133,6 +32514,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "steelseries",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31161,6 +32544,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -31212,6 +32596,8 @@
         }
       ],
       "id": "ms-pro-intellimouse",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           0,
@@ -31251,6 +32637,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -31310,6 +32697,8 @@
       "dpi_step": 200,
       "extras": [],
       "id": "ms-classic-intellimouse",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31338,6 +32727,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -31406,6 +32796,8 @@
         }
       ],
       "id": "hyperx-haste",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31434,6 +32826,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -31544,6 +32937,8 @@
         }
       ],
       "id": "hyperx-haste2s",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31572,6 +32967,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -31676,6 +33072,8 @@
         }
       ],
       "id": "hyperx-haste2-wireless",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31704,6 +33102,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -31795,6 +33194,8 @@
         }
       ],
       "id": "roccat-kone-pro-air",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31823,6 +33224,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -31884,6 +33286,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "roccat-kone-xp",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -31912,6 +33316,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32006,6 +33411,8 @@
         }
       ],
       "id": "asus-gladius2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32034,6 +33441,7 @@
       "profile_may_overwrite": false,
       "profiles": 3,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32117,6 +33525,8 @@
         }
       ],
       "id": "asus-tuf-m5",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32145,6 +33555,7 @@
       "profile_may_overwrite": false,
       "profiles": 3,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32227,6 +33638,8 @@
         }
       ],
       "id": "asus-tuf-m3",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32255,6 +33668,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32330,6 +33744,8 @@
         }
       ],
       "id": "asus-strix-impact3",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32358,6 +33774,7 @@
       "profile_may_overwrite": false,
       "profiles": 3,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32519,6 +33936,8 @@
         }
       ],
       "id": "asus-harpe-ace-mini",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32547,6 +33966,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32647,6 +34067,8 @@
         }
       ],
       "id": "asus-harpe-ace",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32676,6 +34098,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32807,6 +34230,8 @@
         }
       ],
       "id": "coolermaster-mm712",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32835,6 +34260,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -32938,6 +34364,8 @@
         }
       ],
       "id": "coolermaster",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -32966,6 +34394,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33069,6 +34498,8 @@
         }
       ],
       "id": "thermaltake-iris",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33098,6 +34529,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33174,6 +34606,8 @@
         }
       ],
       "id": "moddo",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33202,6 +34636,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33277,6 +34712,8 @@
         }
       ],
       "id": "8bitdo",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33305,6 +34742,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33367,6 +34805,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "incott",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33400,6 +34840,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33536,6 +34977,8 @@
         }
       ],
       "id": "egg-8k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33566,6 +35009,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33751,6 +35195,8 @@
         }
       ],
       "id": "egg-8k-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33781,6 +35227,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -33931,6 +35378,8 @@
         }
       ],
       "id": "egg-el1",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -33959,6 +35408,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -34097,6 +35547,8 @@
         }
       ],
       "id": "egg-4k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -34126,6 +35578,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         1000,
         2000,
@@ -34307,6 +35760,8 @@
         }
       ],
       "id": "egg-4k-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -34336,6 +35791,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         1000,
@@ -34496,6 +35952,8 @@
         }
       ],
       "id": "egg-ot",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -34526,6 +35984,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -34659,6 +36118,8 @@
         }
       ],
       "id": "hitscan",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -34687,6 +36148,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -34827,6 +36289,8 @@
         }
       ],
       "id": "hitscan-xvi",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -34856,6 +36320,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         500,
         1000,
@@ -34948,6 +36413,8 @@
         }
       ],
       "id": "finalmouse-ulx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -34976,6 +36443,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         500,
         1000,
@@ -35070,6 +36538,8 @@
         }
       ],
       "id": "zaunkoenig-m3k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -35098,6 +36568,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         1000,
         2000,
@@ -35188,6 +36659,8 @@
         }
       ],
       "id": "zaunkoenig-m2k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -35216,6 +36689,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         1000,
         2000,
@@ -35302,6 +36776,8 @@
         }
       ],
       "id": "glorious-model-i",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -35362,6 +36838,7 @@
       "profile_may_overwrite": false,
       "profiles": 3,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -35430,6 +36907,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "glorious-sinowealth",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -35496,6 +36975,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -35554,6 +37034,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "razer-unknown",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -35582,6 +37064,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -35654,6 +37137,8 @@
         }
       ],
       "id": "egg-we",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -35683,6 +37168,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -35758,6 +37244,8 @@
         }
       ],
       "id": "hyperx-legacy",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -35786,6 +37274,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -35856,6 +37345,8 @@
         }
       ],
       "id": "hyperx-ngenuity",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -35884,6 +37375,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -36013,6 +37505,8 @@
         }
       ],
       "id": "vaxee",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -36053,6 +37547,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         500,
         1000,
@@ -36169,6 +37664,8 @@
         }
       ],
       "id": "hecate-g3m-pro",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -36197,6 +37694,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -36332,6 +37830,8 @@
         }
       ],
       "id": "gwolves-xvi",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -36382,6 +37882,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -36520,6 +38021,8 @@
         }
       ],
       "id": "wlmouse-beast-x-4k",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -36548,6 +38051,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -36705,6 +38209,8 @@
         }
       ],
       "id": "wlmouse-beast-x-v2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -36733,6 +38239,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -36818,6 +38325,8 @@
         }
       ],
       "id": "gwolves-hs",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -36854,6 +38363,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -37043,6 +38553,8 @@
         }
       ],
       "id": "ninjutso",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -37073,6 +38585,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         1000,
         2000,
@@ -37247,6 +38760,8 @@
         }
       ],
       "id": "wallhack-m001",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -37275,6 +38790,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -37443,6 +38959,8 @@
         }
       ],
       "id": "orbital",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -37472,6 +38990,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -37663,6 +39182,8 @@
         }
       ],
       "id": "redragon-m933",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -37691,6 +39212,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -38056,6 +39578,8 @@
         }
       ],
       "id": "attackshark-v2air",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38084,6 +39608,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -38228,6 +39753,8 @@
         }
       ],
       "id": "rawm",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38262,6 +39789,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -38401,6 +39929,8 @@
         }
       ],
       "id": "darmoshark",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38443,6 +39973,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -38508,6 +40039,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "huawei",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38536,6 +40069,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -38594,6 +40128,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "xiaomi",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38622,6 +40158,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -38761,6 +40298,8 @@
         }
       ],
       "id": "rapoo-vt2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38789,6 +40328,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -38854,6 +40394,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "mchose",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38890,6 +40432,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -38950,6 +40493,8 @@
       "dpi_step": 50,
       "extras": [],
       "id": "mchose-v3",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -38990,6 +40535,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         500,
@@ -39049,6 +40595,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "razer-other",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39077,6 +40625,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39113,6 +40662,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "vortex-other",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39144,6 +40695,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39180,6 +40732,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "noir-other",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39210,6 +40764,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39246,6 +40801,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "fater",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39274,6 +40831,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39310,6 +40868,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "xctech",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39340,6 +40900,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39376,6 +40937,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "bytech",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39404,6 +40967,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39440,6 +41004,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "amkette-flow",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39468,6 +41034,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39504,6 +41071,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "delux",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39533,6 +41102,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39569,6 +41139,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "finalmouse-slx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39597,6 +41169,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39633,6 +41206,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "glorious-classic",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39673,6 +41248,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39709,6 +41285,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "glorious-core2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39738,6 +41316,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -39774,6 +41353,8 @@
       "dpi_step": 1,
       "extras": [],
       "id": "glorious-o2",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -39808,6 +41389,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [],
       "read_only": false,
       "remappable": [],
@@ -40467,6 +42049,8 @@
         }
       ],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -40524,6 +42108,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -41221,6 +42806,8 @@
         }
       ],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -41278,6 +42865,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -41983,6 +43571,8 @@
         }
       ],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -42040,6 +43630,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -42729,6 +44320,8 @@
         }
       ],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -42786,6 +44379,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -43470,6 +45064,8 @@
         }
       ],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -43527,6 +45123,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -44211,6 +45808,8 @@
         }
       ],
       "id": "fantech-3395",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -44268,6 +45867,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -44899,6 +46499,8 @@
         }
       ],
       "id": "fantech-3311",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -44956,6 +46558,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -45679,6 +47282,8 @@
         }
       ],
       "id": "fantech-3311",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -45736,6 +47341,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -46447,6 +48053,8 @@
         }
       ],
       "id": "fantech-3311",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -46504,6 +48112,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -47067,6 +48676,8 @@
       "dpi_step": 100,
       "extras": [],
       "id": "fantech-3325",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           1,
@@ -47124,6 +48735,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -47745,6 +49357,8 @@
         }
       ],
       "id": "fantech-3325",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": {
         "brightness": [
           0,
@@ -47789,6 +49403,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -48310,6 +49925,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -48354,6 +49971,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -48878,6 +50496,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -48922,6 +50542,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -49400,6 +51021,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -49444,6 +51067,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -49921,6 +51545,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -49965,6 +51591,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -50476,6 +52103,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -50520,6 +52149,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -50998,6 +52628,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -51042,6 +52674,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -51519,6 +53152,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -51563,6 +53198,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -52068,6 +53704,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -52112,6 +53750,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -52591,6 +54230,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -52635,6 +54276,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -53140,6 +54782,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -53184,6 +54828,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -53663,6 +55308,8 @@
         }
       ],
       "id": "ajazz-yjx",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -53707,6 +55354,7 @@
       "profile_may_overwrite": false,
       "profiles": 0,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -54389,6 +56037,8 @@
         }
       ],
       "id": "logitech",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": true,
@@ -54489,6 +56139,7 @@
       "profile_may_overwrite": false,
       "profiles": 5,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,
@@ -54543,6 +56194,1007 @@
         "smartshift": 255,
         "wheel_force": 10,
         "wheel_mode": 2
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            240,
+            1,
+            3,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            192,
+            144,
+            7,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI Shift (tahan)"
+        },
+        {
+          "code": [
+            192,
+            144,
+            6,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI bawaan"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            11,
+            0
+          ],
+          "group": "Khusus",
+          "label": "G-Shift (lapis kedua)"
+        },
+        {
+          "code": [
+            192,
+            144,
+            8,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil berikutnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            9,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil sebelumnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            10,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Ganti profil"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "Tombol DPI",
+        "Belakang kanan",
+        "Depan kanan"
+      ],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": true,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 25600,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": true,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "profile_mode",
+          "label": "Mode profil",
+          "options": [
+            [
+              1,
+              "Onboard"
+            ],
+            [
+              2,
+              "Dari PC"
+            ]
+          ]
+        },
+        {
+          "key": "default_stage",
+          "label": "Stage DPI bawaan",
+          "options": [
+            [
+              1,
+              "Stage 1"
+            ],
+            [
+              2,
+              "Stage 2"
+            ],
+            [
+              3,
+              "Stage 3"
+            ],
+            [
+              4,
+              "Stage 4"
+            ],
+            [
+              5,
+              "Stage 5"
+            ]
+          ]
+        },
+        {
+          "key": "shift_stage",
+          "label": "Stage DPI shift",
+          "options": [
+            [
+              1,
+              "Stage 1"
+            ],
+            [
+              2,
+              "Stage 2"
+            ],
+            [
+              3,
+              "Stage 3"
+            ],
+            [
+              4,
+              "Stage 4"
+            ],
+            [
+              5,
+              "Stage 5"
+            ]
+          ]
+        }
+      ],
+      "id": "logitech",
+      "light_names": [
+        "Logo",
+        "Lampu DPI"
+      ],
+      "light_on_save": true,
+      "lighting": {
+        "brightness": [
+          1,
+          100
+        ],
+        "effects": [
+          [
+            0,
+            "Mati"
+          ],
+          [
+            1,
+            "Statis"
+          ],
+          [
+            10,
+            "Breathing"
+          ],
+          [
+            3,
+            "Spectrum"
+          ]
+        ],
+        "speed": [
+          1,
+          7
+        ],
+        "stage_colors": false
+      },
+      "macro_budget": null,
+      "macro_keys_only": true,
+      "macro_max_buttons": 0,
+      "macro_max_count": 1,
+      "macro_max_delay": 65535,
+      "macro_max_events": 40,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2
+      ],
+      "macro_needs_button": true,
+      "macro_one_mode": false,
+      "macro_readable": true,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": false,
+      "macros": true,
+      "max_stages": 5,
+      "models": [
+        "PRO X Superlight",
+        "PRO X Superlight 2",
+        "PRO X Superlight 2 DEX",
+        "PRO X Superlight 2c",
+        "PRO X 2 Superstrike",
+        "G PRO Wireless",
+        "G PRO 2 Lightspeed",
+        "G PRO",
+        "G102 / G203 Prodigy",
+        "G102 / G203 Lightsync",
+        "G302",
+        "G303",
+        "G303 Shroud Edition",
+        "G304 / G305 Lightspeed",
+        "G309 Lightspeed",
+        "G402",
+        "G403",
+        "G403 Hero",
+        "G403 Wireless",
+        "G502 Proteus Core",
+        "G502 Proteus Spectrum",
+        "G502 Hero",
+        "G502 Lightspeed",
+        "G502 X",
+        "G502 X Lightspeed",
+        "G502 X Plus",
+        "G602",
+        "G603",
+        "G604",
+        "G703",
+        "G703 Hero",
+        "G705",
+        "G900",
+        "G903",
+        "G903 Hero",
+        "MX518",
+        "MX Master",
+        "MX Master 2S",
+        "MX Master 3",
+        "MX Master 3 for Business",
+        "MX Master 3S",
+        "MX Master 3S for Business",
+        "MX Master 4",
+        "MX Master 4 for Business",
+        "MX Anywhere 2",
+        "MX Anywhere 2S",
+        "MX Anywhere 3",
+        "MX Anywhere 3 for Business",
+        "MX Anywhere 3S",
+        "MX Anywhere 3S for Business",
+        "MX Vertical",
+        "MX Ergo",
+        "MX Ergo S",
+        "ERGO M575",
+        "Lift",
+        "Lift for Business",
+        "Signature M550",
+        "Signature M650",
+        "Signature Plus M750",
+        "POP Mouse",
+        "Pebble M350",
+        "Pebble Mouse 2 M350s",
+        "M185 / M235 / M310",
+        "M240 Silent",
+        "M500s",
+        "M510",
+        "M585 / M590",
+        "M705 Marathon",
+        "M720 Triathlon",
+        "Mouse Logitech G / MX lain"
+      ],
+      "name": "Logitech",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 5,
+      "profiles_buttons_only": false,
+      "rate_on_save": true,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "reset": false,
+      "save_permanent": true,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": true,
+      "stages_editable": false,
+      "stages_on_save": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "G PRO Wireless",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "default_stage": 1,
+        "profile_mode": 1,
+        "shift_stage": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            240,
+            1,
+            3,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            192,
+            144,
+            7,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI Shift (tahan)"
+        },
+        {
+          "code": [
+            192,
+            144,
+            6,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI bawaan"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            11,
+            0
+          ],
+          "group": "Khusus",
+          "label": "G-Shift (lapis kedua)"
+        },
+        {
+          "code": [
+            192,
+            144,
+            8,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil berikutnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            9,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Profil sebelumnya"
+        },
+        {
+          "code": [
+            192,
+            144,
+            10,
+            0
+          ],
+          "group": "Khusus",
+          "label": "Ganti profil"
+        }
+      ],
+      "button_labels": [
+        "Kiri",
+        "Kanan",
+        "Tengah",
+        "Belakang",
+        "Depan",
+        "Tombol DPI",
+        "",
+        ""
+      ],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": true,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 25600,
+      "dpi_min": 100,
+      "dpi_ranges": [],
+      "dpi_readonly": true,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "profile_mode",
+          "label": "Mode profil",
+          "options": [
+            [
+              1,
+              "Onboard"
+            ],
+            [
+              2,
+              "Dari PC"
+            ]
+          ]
+        },
+        {
+          "key": "default_stage",
+          "label": "Stage DPI bawaan",
+          "options": [
+            [
+              1,
+              "Stage 1"
+            ],
+            [
+              2,
+              "Stage 2"
+            ],
+            [
+              3,
+              "Stage 3"
+            ],
+            [
+              4,
+              "Stage 4"
+            ],
+            [
+              5,
+              "Stage 5"
+            ]
+          ]
+        },
+        {
+          "key": "shift_stage",
+          "label": "Stage DPI shift",
+          "options": [
+            [
+              1,
+              "Stage 1"
+            ],
+            [
+              2,
+              "Stage 2"
+            ],
+            [
+              3,
+              "Stage 3"
+            ],
+            [
+              4,
+              "Stage 4"
+            ],
+            [
+              5,
+              "Stage 5"
+            ]
+          ]
+        }
+      ],
+      "id": "logitech",
+      "light_names": [
+        "Logo",
+        "Lampu DPI"
+      ],
+      "light_on_save": true,
+      "lighting": {
+        "brightness": [
+          1,
+          100
+        ],
+        "effects": [
+          [
+            0,
+            "Mati"
+          ],
+          [
+            1,
+            "Statis"
+          ],
+          [
+            10,
+            "Breathing"
+          ],
+          [
+            3,
+            "Spectrum"
+          ]
+        ],
+        "speed": [
+          1,
+          7
+        ],
+        "stage_colors": false
+      },
+      "macro_budget": null,
+      "macro_keys_only": true,
+      "macro_max_buttons": 0,
+      "macro_max_count": 1,
+      "macro_max_delay": 65535,
+      "macro_max_events": 40,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2
+      ],
+      "macro_needs_button": true,
+      "macro_one_mode": false,
+      "macro_readable": true,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": false,
+      "macros": true,
+      "max_stages": 5,
+      "models": [
+        "PRO X Superlight",
+        "PRO X Superlight 2",
+        "PRO X Superlight 2 DEX",
+        "PRO X Superlight 2c",
+        "PRO X 2 Superstrike",
+        "G PRO Wireless",
+        "G PRO 2 Lightspeed",
+        "G PRO",
+        "G102 / G203 Prodigy",
+        "G102 / G203 Lightsync",
+        "G302",
+        "G303",
+        "G303 Shroud Edition",
+        "G304 / G305 Lightspeed",
+        "G309 Lightspeed",
+        "G402",
+        "G403",
+        "G403 Hero",
+        "G403 Wireless",
+        "G502 Proteus Core",
+        "G502 Proteus Spectrum",
+        "G502 Hero",
+        "G502 Lightspeed",
+        "G502 X",
+        "G502 X Lightspeed",
+        "G502 X Plus",
+        "G602",
+        "G603",
+        "G604",
+        "G703",
+        "G703 Hero",
+        "G705",
+        "G900",
+        "G903",
+        "G903 Hero",
+        "MX518",
+        "MX Master",
+        "MX Master 2S",
+        "MX Master 3",
+        "MX Master 3 for Business",
+        "MX Master 3S",
+        "MX Master 3S for Business",
+        "MX Master 4",
+        "MX Master 4 for Business",
+        "MX Anywhere 2",
+        "MX Anywhere 2S",
+        "MX Anywhere 3",
+        "MX Anywhere 3 for Business",
+        "MX Anywhere 3S",
+        "MX Anywhere 3S for Business",
+        "MX Vertical",
+        "MX Ergo",
+        "MX Ergo S",
+        "ERGO M575",
+        "Lift",
+        "Lift for Business",
+        "Signature M550",
+        "Signature M650",
+        "Signature Plus M750",
+        "POP Mouse",
+        "Pebble M350",
+        "Pebble Mouse 2 M350s",
+        "M185 / M235 / M310",
+        "M240 Silent",
+        "M500s",
+        "M510",
+        "M585 / M590",
+        "M705 Marathon",
+        "M720 Triathlon",
+        "Mouse Logitech G / MX lain"
+      ],
+      "name": "Logitech",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 3,
+      "profiles_buttons_only": false,
+      "rate_on_save": true,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      "read_only": false,
+      "remappable": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": true,
+      "scroll_reverse": false,
+      "settings": true,
+      "settings_volatile": true,
+      "stages_editable": false,
+      "stages_on_save": true,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "G703",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        0,
+        0,
+        0
+      ],
+      "dpi_count": 5,
+      "extras": {
+        "angle_snap": 0,
+        "default_stage": 1,
+        "profile_mode": 1,
+        "shift_stage": 1
       },
       "rate_idx": 4,
       "scroll_reversed": false
@@ -55333,6 +57985,8 @@
         }
       ],
       "id": "atk-3955",
+      "light_names": [],
+      "light_on_save": false,
       "lighting": null,
       "macro_budget": null,
       "macro_keys_only": false,
@@ -55393,6 +58047,7 @@
       "profile_may_overwrite": false,
       "profiles": 4,
       "profiles_buttons_only": false,
+      "rate_on_save": false,
       "rates_hz": [
         125,
         250,

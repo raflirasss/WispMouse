@@ -279,6 +279,7 @@ impl Link {
         #[cfg(test)]
         if crate::replay::on() {
             let handle = std::ptr::null_mut();
+            hid::note_opened(path);
             return crate::replay::open(path).map(|col| Link { handle, feature_len: col.feature_len as usize, input_len: col.in_len as usize, path: path.into(), col });
         }
         let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
@@ -288,6 +289,7 @@ impl Link {
         for access in [GENERIC_READ | GENERIC_WRITE, 0] {
             let h = unsafe { CreateFileW(w.as_ptr(), access, share, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
             if h != INVALID_HANDLE_VALUE {
+                hid::note_opened(path);
                 return Ok(Link { handle: h, feature_len: col.feature_len as usize, input_len: col.in_len as usize, path: path.into(), col });
             }
         }

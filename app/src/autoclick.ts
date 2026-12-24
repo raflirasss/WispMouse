@@ -1,4 +1,5 @@
 // "Autoclicker" tab: software mode (hotkey + SendInput, Rust autoclick.rs) and onboard mode (macro slot 10 in the mouse).
+import { setLock } from "./aclock";
 import { numLocale } from "./i18n";
 import type { AutoClick, DevState, Onboard, Prefs } from "./types";
 import { ask } from "./dialog";
@@ -43,6 +44,10 @@ interface Deps {
 let hotkey = 0x75;
 let capturing = false;
 let onboardInstalled = false;
+/** the saved settings: what is running now (the form may hold unsaved ones) */
+let saved: AutoClick | null = null;
+/** running or not, as the last event said: newer than what came along with the prefs */
+let heard: boolean | null = null;
 let isLive = () => false;
 let autoSoft = () => {};
 
@@ -216,6 +221,7 @@ function setVal(id: string, v: string) {
 /** Fill the forms from saved prefs (and show whether the onboard clicker is on a button right now). */
 export function renderAutoclick(p: Prefs, dev: DevState | null, running: boolean) {
   const c = p.autoclick;
+  saved = c;
   if (!capturing) hotkey = c.hotkey;
   $<HTMLInputElement>("ac-enabled").checked = c.enabled;
   $("ac-hotkey").textContent = vkName(hotkey);
@@ -236,7 +242,7 @@ export function renderAutoclick(p: Prefs, dev: DevState | null, running: boolean
   setVal("ac-x", c.fixed ? String(c.fixed[0]) : "");
   setVal("ac-y", c.fixed ? String(c.fixed[1]) : "");
   syncSoft();
-  setRunning(running, c.enabled);
+  showRunning(heard ?? running);
 
   const o: Onboard = p.onboard ?? { button: 4, click: 1, period_ms: 20, hold: true };
   $<HTMLSelectElement>("ob-button").value = String(o.button);
@@ -266,7 +272,12 @@ export function renderOnboardState(p: Prefs, dev: DevState | null) {
   $("ob-save").title = $("ob-remove").title = live ? "" : "Mouse tidak terhubung";
 }
 
-export function setRunning(running: boolean, enabled: boolean) {
+/** The autoclicker started or stopped. */
+export const setRunning = (running: boolean) => showRunning((heard = running));
+
+function showRunning(running: boolean) {
+  const enabled = !!saved?.enabled;
+  setLock(running, saved && vkName(saved.hotkey), !!saved?.hold);
   const s = $("ac-state");
   s.textContent = running ? "BERJALAN" : enabled ? "SIAGA" : "OFF";
   s.classList.toggle("on", running);

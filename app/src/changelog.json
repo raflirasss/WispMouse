@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.0.11",
+    "date": "2026-12-24",
+    "added": [
+      {
+        "id": "Pilih mouse: kalau ada dua mouse atau lebih yang nyambung, klik nama mouse di kiri atas untuk memilih mana yang mau diatur. Pilihannya diingat, juga saat mouse itu tidur atau dicolok lagi",
+        "en": "Choose your mouse: with two or more mice connected, click the mouse name at the top left to choose which one to set up. Your choice is remembered, also while that mouse sleeps or when you plug it in again"
+      },
+      {
+        "id": "Fitur Razer Viper V3 Pro dilengkapi: polling 8000 Hz lewat dongle, lift-off Asimetris dengan tinggi angkat dan taruh sendiri, Koreksi sudut, Sensitivitas dinamis, Lampu receiver, dan jumlah stage DPI yang bisa diubah. Semua tombol kecuali klik kiri bisa diganti, juga ke tombol keyboard. Viper V3 HyperSpeed dapat tombol dan stage yang sama; Viper V2 Pro dapat stage dan lift-off Asimetris (ditulis dari sumber yang sudah terbukti, belum dicoba di mouse asli)",
+        "en": "More for the Razer Viper V3 Pro: 8000 Hz polling over the dongle, Asymmetric lift-off with its own lift and landing height, angle correction, dynamic sensitivity, the receiver light, and an adjustable number of DPI stages. Every button but the left one can be remapped, also to keyboard keys. The Viper V3 HyperSpeed gets the same buttons and stages; the Viper V2 Pro gets the stages and Asymmetric lift-off (written from proven sources, not tried on a real mouse yet)"
+      },
+      {
+        "id": "Fitur Logitech G PRO Wireless dan G703 dilengkapi lewat memori mouse-nya: stage DPI, polling, semua tombol (G PRO Wireless 8 tombol, G703 6 tombol) dengan lapis G-Shift, macro, nama dan pilihan profil, juga warna dan efek lampu logo dan lampu DPI. Perubahannya masuk ke mouse lewat Simpan permanen, lampu lewat tombol simpan di tab Lampu (ditulis dari sumber yang sudah terbukti, belum dicoba di mouse asli)",
+        "en": "More for the Logitech G PRO Wireless and G703, through the mouse's own memory: DPI stages, polling rate, every button (8 on the G PRO Wireless, 6 on the G703) with a G-Shift layer, macros, profile name and choice, and the colour and effect of the logo and DPI lights. Save permanently writes the changes to the mouse, the lights have their own save button in the Light tab (written from proven sources, not tried on a real mouse yet)"
+      },
+      {
+        "id": "Label hijau SUPPORTED di Perangkat didukung untuk mouse yang sudah dites dan lancar: Spirit 3315, Spirit Pro 3395 Tanjiro, Noir M1 Nex, PRO X Superlight, ATK A9 Air +, Rexus Daxa Air IV, Inno X1, dan Dell MS900",
+        "en": "A green SUPPORTED label in Supported devices for mice that are tested and running well: Spirit 3315, Spirit Pro 3395 Tanjiro, Noir M1 Nex, PRO X Superlight, ATK A9 Air +, Rexus Daxa Air IV, Inno X1 and Dell MS900"
+      },
+      {
+        "id": "Selama autoclicker software menyala, Wispmouse terkunci di semua tab: jendelanya blur, menampilkan hotkey untuk mematikannya, dan tidak ada setting yang bisa terpencet. Autoclicker juga tidak mengeklik jendela Wispmouse sendiri",
+        "en": "While the software autoclicker is on, Wispmouse is locked on every tab: the window is blurred, shows the hotkey that turns it off, and no setting can be clicked. The autoclicker doesn't click Wispmouse's own window either"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Halaman Perangkat didukung lebih rapi: daftar merek urut abjad di kiri, model mouse-nya di kanan",
+        "en": "Tidier Supported devices page: brands from A to Z on the left, their models on the right"
+      },
+      {
+        "id": "Di Windows 11, ikon Wispmouse langsung tampil di taskbar, tidak lagi di balik panah ikon tersembunyi. Kalau kamu sembunyikan, pilihanmu tetap dipakai",
+        "en": "On Windows 11 the Wispmouse icon shows on the taskbar right away instead of behind the hidden icons arrow. If you hide it, it stays hidden"
+      },
+      {
+        "id": "Saat PC baru nyala, Wispmouse mulai diam di background: tidak ada jendela yang muncul, juga saat memasang update",
+        "en": "When the PC starts, Wispmouse starts quietly in the background: no window shows up, not even while it installs an update"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Mouse sekarang terbaca lagi sendiri saat kembali ke dongle setelah dicas pakai kabel. Sebelumnya setting lama dan tulisan error bisa tertinggal sampai Wispmouse ditutup total. Berlaku untuk semua merk",
+        "en": "The mouse is now read again by itself when it goes back to its dongle after charging on the cable. Before, the old settings and an error could stay until Wispmouse was fully quit. This goes for every brand"
+      },
+      {
+        "id": "Mouse Razer yang tersambung tapi terus \"tidak menjawab\", seperti Viper V3 Pro lewat dongle: Wispmouse sekarang memberi waktu menjawab sesuai modelnya. Laporan mouse Razer juga mencatat jawaban mentahnya, supaya masalah lebih cepat ketemu",
+        "en": "Razer mice that connect but keep \"not answering\", such as the Viper V3 Pro over its dongle: Wispmouse now gives each model the time it needs to answer. The mouse report of a Razer also holds its raw answers, so problems are found sooner"
+      },
+      {
+        "id": "Baterai Logitech yang hampir habis sekarang tampil 1%, bukan tanda tanya, misalnya G703 yang baru dicolok ke kabel",
+        "en": "A nearly empty Logitech battery now shows 1% instead of a question mark, for example on a G703 just plugged into its cable"
+      },
+      {
+        "id": "Kalau pembacaan mouse berhenti karena error, Wispmouse memulainya lagi sendiri, dan laporan mouse mencatat letak error-nya",
+        "en": "If reading the mouse stops because of an error, Wispmouse starts it again by itself, and the mouse report notes where it went wrong"
+      }
+    ]
+  },
+  {
     "version": "1.0.10",
     "date": "2026-12-24",
     "added": [

@@ -26,7 +26,8 @@ use crate::hid::Collection;
 use crate::rec;
 
 thread_local! {
-    static NOW: RefCell<Option<Rc<RefCell<Mouse>>>> = const { RefCell::new(None) };
+    /// The mice plugged in now, in the order they came.
+    static NOW: RefCell<Vec<Rc<RefCell<Mouse>>>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Hid {
@@ -72,7 +73,7 @@ pub struct Replay(Rc<RefCell<Mouse>>);
 
 impl Drop for Replay {
     fn drop(&mut self) {
-        NOW.set(None);
+        NOW.with_borrow_mut(|all| all.retain(|m| !Rc::ptr_eq(m, &self.0)));
     }
 }
 
@@ -85,7 +86,7 @@ impl Replay {
     fn plug(hids: Vec<Hid>, source: Source) -> Replay {
         let m = Mouse { hids, source, gets: HashMap::new(), memory: HashMap::new(), unknown: Vec::new() };
         let m = Rc::new(RefCell::new(m));
-        NOW.set(Some(m.clone()));
+        NOW.with_borrow_mut(|all| all.push(m.clone()));
         Replay(m)
     }
 }
@@ -224,31 +225,41 @@ fn frame(text: &str) -> Option<Option<Vec<u8>>> {
 
 // ---------------------------------------------------------------- what hid.rs asks
 
-fn mouse<T>(f: impl FnOnce(&mut Mouse) -> T) -> Option<T> {
-    NOW.with_borrow(|m| m.as_ref().map(|m| f(&mut m.borrow_mut())))
+/// The mouse with this path; None = it is not plugged in.
+fn mouse<T>(path: &str, f: impl FnOnce(&mut Mouse) -> T) -> Option<T> {
+    let m = NOW.with_borrow(|all| all.iter().find(|m| m.borrow().at(path).is_some()).cloned())?;
+    let mut m = m.borrow_mut();
+    Some(f(&mut m))
 }
 
 /// A replayed mouse is plugged in on this thread.
 pub fn on() -> bool {
-    NOW.with_borrow(|m| m.is_some())
+    NOW.with_borrow(|all| !all.is_empty())
 }
 
 pub fn paths() -> Option<Vec<String>> {
-    mouse(|m| m.hids.iter().map(|h| h.path.clone()).collect())
+    NOW.with_borrow(|all| (!all.is_empty()).then(|| all.iter().flat_map(|m| m.borrow().hids.iter().map(|h| h.path.clone()).collect::<Vec<_>>()).collect()))
+}
+
+/// `hid::unit_of`: every collection of one replayed mouse.
+pub fn unit(path: &str) -> String {
+    let ids = path.split('#').nth(1).unwrap_or("").split("&mi_").next().unwrap_or("");
+    let n = path.split('#').nth(2).unwrap_or("").split('&').next().unwrap_or("");
+    format!("{ids}#{n}")
 }
 
 pub fn collection(path: &str) -> Option<Collection> {
-    mouse(|m| m.at(path).map(|k| m.hids[k].c))?
+    mouse(path, |m| m.at(path).map(|k| m.hids[k].c))?
 }
 
 pub fn product(path: &str) -> Option<String> {
-    mouse(|m| m.at(path).map(|k| m.hids[k].name.clone()))?
+    mouse(path, |m| m.at(path).map(|k| m.hids[k].name.clone()))?
 }
 
 const GONE: &str = "membuka device gagal (kode 2)";
 
 pub fn open(path: &str) -> Result<Collection, String> {
-    mouse(|m| {
+    mouse(path, |m| {
         let k = m.at(path).ok_or(GONE)?;
         if let Source::Recording { opens, .. } = &mut m.source {
             // the last result stays
@@ -272,7 +283,7 @@ pub fn set_feature(path: &str, b: &[u8]) -> Result<(), String> {
 }
 
 fn send(path: &str, call: &str, b: &[u8], room: fn(&Collection) -> u16, what: &str) -> Result<(), String> {
-    mouse(|m| {
+    mouse(path, |m| {
         let k = m.at(path).ok_or(format!("{what} gagal (kode 1167)"))?;
         // Windows' answer when the collection has no such report at all
         if room(&m.hids[k].c) == 0 {
@@ -284,7 +295,7 @@ fn send(path: &str, call: &str, b: &[u8], room: fn(&Collection) -> u16, what: &s
 }
 
 pub fn get(path: &str, call: &str, id: u8) -> Result<Vec<u8>, String> {
-    mouse(|m| {
+    mouse(path, |m| {
         let k = m.at(path)?;
         m.get(k, call, id)
     })
@@ -293,12 +304,12 @@ pub fn get(path: &str, call: &str, id: u8) -> Result<Vec<u8>, String> {
 }
 
 pub fn read(path: &str, buf: &mut [u8], ms: i32) -> Result<usize, String> {
-    let r = mouse(|m| m.at(path).and_then(|k| m.hids[k].queue.pop_front())).flatten();
+    let r = mouse(path, |m| m.at(path).and_then(|k| m.hids[k].queue.pop_front())).flatten();
     match r {
         Some(Ok(b)) => {
             let n = b.len().min(buf.len());
             buf[..n].copy_from_slice(&b[..n]);
-            mouse(|m| m.look(false, &b));
+            mouse(path, |m| m.look(false, &b));
             Ok(n)
         }
         Some(Err(e)) => Err(e),

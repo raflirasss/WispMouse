@@ -239,6 +239,13 @@ pub struct Onboard {
     /// edits them and only "Simpan permanen di mouse" writes them (`save_to_mouse` with a `Draft`). Apply, presets and
     /// app rules never do. Set together with `save_permanent`.
     pub buttons_on_save: bool,
+    /// The polling rate lives in the stored profile as well and follows the rule of `stages_on_save`, with which it is set.
+    pub rate_on_save: bool,
+    /// The lights live in the stored profile: only the save button of the light tab writes them (`save_to_mouse` with
+    /// `Draft::light`). Apply, presets, undo and app rules never do. Set together with `buttons_on_save`.
+    pub light_on_save: bool,
+    /// Name of each colour of a light without a colour per stage; empty = "Warna 1", "Warna 2".
+    pub light_names: &'static [&'static str],
     /// Every setting is shown but none is ever written: `Driver::apply_settings` always refuses. Set together with
     /// `dpi_readonly`.
     pub read_only: bool,
@@ -278,6 +285,9 @@ pub const NO_ONBOARD: Onboard = Onboard {
     dpi_readonly: false,
     stages_on_save: false,
     buttons_on_save: false,
+    rate_on_save: false,
+    light_on_save: false,
+    light_names: &[],
     read_only: false,
 };
 
@@ -481,6 +491,8 @@ pub const SLIDERS: &[(&str, Slider)] = &[
     ("angle_tune", Slider { min: -30, max: 30, step: 1, unit: "°" }),
     ("angle", Slider { min: -90, max: 90, step: 1, unit: "°" }),
     ("sensor_center", Slider { min: -100, max: 100, step: 1, unit: "" }),
+    ("lift_off", Slider { min: 2, max: 26, step: 1, unit: "" }),
+    ("landing", Slider { min: 1, max: 25, step: 1, unit: "" }),
 ];
 
 pub fn slider(key: &str) -> Option<Slider> {
@@ -543,6 +555,8 @@ pub struct Draft {
     pub buttons: Option<[Button; 8]>,
     pub gshift: Option<[Button; 8]>,
     pub name: Option<String>,
+    /// For `Onboard::light_on_save`: the light as the window shows it, changed or not.
+    pub light: Option<Light>,
     /// Profiles to have enabled, index 0 = profile 1.
     pub enabled: Option<Vec<bool>>,
     /// Filled by the app from its own store, never by the window.
@@ -553,6 +567,8 @@ pub struct Draft {
 thread_local! {
     /// While a driver's `connect` runs on this thread (`Ctx::opening`).
     static OPENING: std::cell::Cell<Option<Readings>> = const { std::cell::Cell::new(None) };
+    /// Nothing is told to the window now (`Ctx::quietly`).
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The readings in State that belong to one mouse: true = the driver that is connecting has set it.
@@ -632,7 +648,17 @@ impl Ctx {
             }
             s.clone()
         };
-        (self.on_event)(&snap, ev);
+        if !QUIET.get() {
+            (self.on_event)(&snap, ev);
+        }
+    }
+
+    /// What `f` puts in State is not shown until something is told after it.
+    pub fn quietly<T>(f: impl FnOnce() -> T) -> T {
+        let before = QUIET.replace(true);
+        let r = f();
+        QUIET.set(before);
+        r
     }
 
     /// The mouse answered, but without a level: the one shown is from earlier.
@@ -649,9 +675,18 @@ impl Ctx {
         (r, OPENING.take().unwrap_or_default())
     }
 
+    /// After a driver panicked: what it held is free again.
+    pub fn recover(&self) {
+        OPENING.set(None);
+        QUIET.set(false);
+        self.shared.clear_poison();
+    }
+
     pub fn emit(&self, ev: Event) {
         let snap = self.state();
-        (self.on_event)(&snap, ev);
+        if !QUIET.get() {
+            (self.on_event)(&snap, ev);
+        }
     }
 }
 
@@ -682,10 +717,13 @@ pub trait Driver: Send {
     /// Drop every wait and cached answer that keeps `connect` from asking a device again. Called when this mouse's kind of
     /// device was plugged in or pulled out, and before the quick retries after that: a mouse needs a few seconds to
     /// link to its receiver again, so an earlier silence says nothing. Never called on the open mouse.
+    /// Only for waits: a driver without one needs nothing here, the worker opens and reads the mouse again by itself.
     fn forget_waits(&mut self) {}
     /// Called every few seconds while open: true when an interface was plugged in or pulled out (reconnect).
     fn plug_changed(&mut self) -> bool;
-    /// Firmware, battery, settings, buttons into State.
+    /// Firmware, battery, settings, buttons into State. Settings only from an answer that was checked: a receiver gives an
+    /// empty block (all 00 or FF) while its mouse is not linked, and what is in State is not asked for again. Until they
+    /// are there the worker calls this again and again, and opens the mouse anew (`Worker::keep_up`).
     fn read_all(&mut self, cx: &Ctx);
     fn read_battery(&mut self, cx: &Ctx) -> Option<Battery>;
     /// Stores what the mouse runs now in its flash (`Onboard::save_permanent`). Only from the user's own button, never
@@ -700,7 +738,7 @@ pub trait Driver: Send {
         None
     }
     /// `save_to_mouse` with the window's edit, for what Apply cannot change because only the stored profile holds it
-    /// (`Onboard::stages_on_save`). Same rules: only from the user's own button.
+    /// (`Onboard::stages_on_save`, `buttons_on_save`, `light_on_save`). Same rules: only from the user's own button.
     fn save_draft(&mut self, cx: &Ctx, _draft: Draft) -> Result<(), String> {
         self.save_to_mouse(cx)
     }
@@ -864,6 +902,7 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(razer_om::RazerOm::new(&razer_om::WIRELESS_MICE)),
         Box::new(razer_om::RazerOm::new(&razer_om::VIPER_V2_PRO)),
         Box::new(razer_om::RazerOm::new(&razer_om::VIPER_V3)),
+        Box::new(razer_om::RazerOm::new(&razer_om::VIPER_V3_HS)),
         Box::new(razer_om::RazerOm::new(&razer_om::VIPER_MINI)),
         Box::new(razer_om::RazerOm::new(&razer_om::BASILISK_PRO)),
         Box::new(razer_om::RazerOm::new(&razer_om::BASILISK_V3_MICE)),
@@ -1167,7 +1206,12 @@ mod tests {
         if let Some(&d) = c.debounce_opts.iter().rev().find(|&&d| d <= s.debounce_ms).or(c.debounce_opts.first()) {
             s.debounce_ms = d;
         }
-        s.extras = c.extras.iter().map(|x| (x.key.to_string(), x.options.first().map_or(0, |(v, _)| *v))).collect();
+        let start = |x: &Extra| match x.options.first() {
+            Some((v, _)) => *v,
+            // a slider: 0, or as near as it goes
+            None => slider(x.key).map_or(0, |s| 0.clamp(s.min, s.max) as u16),
+        };
+        s.extras = c.extras.iter().map(|x| (x.key.to_string(), start(x))).collect();
         Some(s)
     }
 
@@ -1183,7 +1227,8 @@ mod tests {
             .map(|c| (c, None))
             .chain(variants)
             .chain(ajazz_yjx::model_caps().into_iter().map(|(name, c)| (c, Some(name))))
-            .chain([(logitech::superlight_caps(), Some("PRO X Superlight")), (compx_brands::a9_air_plus_caps(), Some("ATK A9 Air +"))])
+            .chain(logitech::stored_caps().into_iter().map(|(name, c)| (c, Some(name))))
+            .chain([(compx_brands::a9_air_plus_caps(), Some("ATK A9 Air +"))])
             .map(|(c, model): (&Caps, Option<&str>)| {
                 let s = sample_settings(c);
                 if let Some(s) = &s {
@@ -1209,6 +1254,11 @@ mod tests {
     fn what_is_stored_comes_with_the_permanent_save() {
         for c in caps_all() {
             assert!(c.onboard.save_permanent || !(c.onboard.stages_on_save || c.onboard.buttons_on_save), "{}", c.id);
+        }
+        for (name, c) in logitech::stored_caps() {
+            let o = &c.onboard;
+            assert!(o.save_permanent && o.stages_on_save && o.buttons_on_save && !c.verified, "{name}");
+            assert_eq!((o.light_on_save, o.light_names.len()), (o.lighting.is_some(), if o.light_on_save { 2 } else { 0 }), "{name}");
         }
     }
 

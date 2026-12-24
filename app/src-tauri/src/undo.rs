@@ -24,6 +24,9 @@ pub struct Snap {
     pub driver: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+    /// Model name ("" = stored before 1.0.11): one driver can have several mice connected.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model: String,
     /// Onboard profile it was read from (None = the mouse has none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<u8>,
@@ -62,9 +65,9 @@ impl Undo {
     }
 
     /// `rate_hz`: the polling of `settings` in Hz, from the mouse's own list.
-    pub fn push(&self, settings: Settings, rate_hz: Option<u16>, buttons: [Button; 8], light: Option<Light>, profile: Option<u8>, driver: &str) {
+    pub fn push(&self, settings: Settings, rate_hz: Option<u16>, buttons: [Button; 8], light: Option<Light>, profile: Option<u8>, driver: &str, model: &str) {
         let mut v = self.inner.lock().unwrap();
-        let s = Snap { t: crate::history::now(), settings, buttons, driver: driver.into(), light, profile, own_buttons: true, rate_hz, own_rate: true };
+        let s = Snap { t: crate::history::now(), settings, buttons, driver: driver.into(), model: model.into(), light, profile, own_buttons: true, rate_hz, own_rate: true };
         if push_into(&mut v, s, self.keep.load(Ordering::Relaxed)) {
             crate::prefs::save(&self.path, &*v);
         }
@@ -99,7 +102,7 @@ impl Undo {
 
 /// Newest first; skips an entry equal to the newest one. Returns whether it was added.
 fn push_into(v: &mut Vec<Snap>, s: Snap, keep: usize) -> bool {
-    if v.first().is_some_and(|f| f.settings == s.settings && f.buttons == s.buttons && f.driver == s.driver && f.light == s.light && f.profile == s.profile) {
+    if v.first().is_some_and(|f| f.settings == s.settings && f.buttons == s.buttons && f.driver == s.driver && f.model == s.model && f.light == s.light && f.profile == s.profile) {
         return false;
     }
     v.insert(0, s);
@@ -117,6 +120,7 @@ mod tests {
             settings: Settings { rate_idx: 4, dpi_count: 6, active_stage: stage, dpi: crate::protocol::stages([400, 800, 1600, 3200, 6400, 12000]), scroll_reversed: false, debounce_ms: 8, extras: Default::default() },
             buttons: [[0x20, 1, 0, 0]; 8],
             driver: "spirit".into(),
+            model: String::new(),
             light: None,
             profile: None,
             own_buttons: true,
@@ -157,7 +161,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let u = Undo::load(dir.join("h.json"));
         for i in 0..25u8 {
-            u.push(snap(0, i % 6 + 1).settings, None, [[0x20, i, 0, 0]; 8], None, None, "spirit");
+            u.push(snap(0, i % 6 + 1).settings, None, [[0x20, i, 0, 0]; 8], None, None, "spirit", "");
         }
         assert_eq!(u.list().len(), 25);
         u.set_keep(10);

@@ -49,6 +49,22 @@ export interface DevState {
   stored?: StoredProfile | null;
   /** Came in through its protocol family but the exact model is unknown: caps offer only the basic settings. */
   unknown_model?: boolean;
+  /** The mice to choose from; empty while only one is connected. */
+  mice?: ConnectedMouse[];
+  /** Counts up when another of them is taken into use. */
+  switches?: number;
+}
+
+export interface ConnectedMouse {
+  id: string;
+  /** caps id */
+  driver: string;
+  name: string;
+  mode: string | null;
+  battery: number | null;
+  /** it answered when it was looked at last */
+  answers: boolean;
+  active: boolean;
 }
 
 /** A null value = the driver could not read it: shown as "?" and sent back as it is. */
@@ -145,6 +161,12 @@ export interface Caps {
   /** buttons, their G-Shift layer, macros and the profile name live in the mouse's profile (DevState.stored); only
    * save_to_mouse writes them (apply_buttons refuses them) */
   buttons_on_save?: boolean;
+  /** the polling rate too: written with the stages by save_to_mouse, refused by apply_settings */
+  rate_on_save?: boolean;
+  /** the lights too: only the light tab's button writes them, with save_to_mouse (apply_light refuses them) */
+  light_on_save?: boolean;
+  /** what each colour of a light without stage_colors is for; empty/missing = "Warna 1", "Warna 2" */
+  light_names?: string[];
   /** button choices are kept on the PC and only work while Wispmouse runs */
   buttons_on_pc?: boolean;
   /** settings and buttons are, or may be, gone once the mouse is switched off or unplugged */

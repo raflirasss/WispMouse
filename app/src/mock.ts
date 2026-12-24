@@ -1,5 +1,5 @@
 // Dev-only stand-in for the Rust side, with data shaped like the user's mouse.
-// URL options: ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
+// URL options: ?mice=2..4 (that many connected, see devmode.ts), ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
 import { rebaseSettings } from "./rebase";
 import { initDev, isUnknown } from "./devmode";
 import { DEV_MOUSE, devMouse } from "./devmouse";
@@ -8,8 +8,6 @@ import allCaps from "./mock-caps.json";
 // one row per driver (model null); variant rows hold one model's own caps, shown with ?model=<name>
 const mockCaps = (allCaps as { model?: string | null }[]).filter((x) => !x.model) as typeof allCaps;
 const modelQ = new URLSearchParams(location.search).get("model");
-
-const q = new URLSearchParams(location.search).get("state");
 
 const buttons: Button[] = [
   [0x20, 1, 0, 0], [0x20, 2, 0, 0], [0x20, 4, 0, 0], [0x20, 8, 0, 0],
@@ -30,124 +28,23 @@ const wantId = mouseQ === "pro" ? "spirit-pro" : mouseQ;
 // a model without its own row uses its driver's row, under its own name
 // ?mouse=dev-mouse: made up, every feature at once (devmouse.ts); not in the supported-mice list
 const devRow = devMouse(allCaps as unknown as CapsRow[]);
-const pick = wantId === DEV_MOUSE ? devRow : (allCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId && !!modelQ && d.model === modelQ) ?? (mockCaps as unknown as CapsRow[]).find((d) => d.caps.id === wantId);
+const rowOf = (id: string | null, model: string | null) =>
+  id === DEV_MOUSE ? devRow : (allCaps as unknown as CapsRow[]).find((d) => d.caps.id === id && !!model && d.model === model) ?? (mockCaps as unknown as CapsRow[]).find((d) => d.caps.id === id);
 
-let dev: DevState = {
-  connected: q !== "off" && q !== "official" && q !== "new",
-  responding: q !== "sleep",
-  mode: q === "charging" ? "Kabel USB" : "2.4 GHz",
-  cable: q === "charging",
-  firmware: { name: "YJX.co.mouse", receiver: "273", mouse: "227", model: "Spirit 3315", max_dpi: 16000 },
-  battery: { percent: q === "charging" ? 84 : 62, charging: q === "charging" },
-  settings: structuredClone(settings),
-  buttons: structuredClone(buttons),
-  official_app: q === "official",
-  error: null,
-  caps: q === "new" ? null : spiritCaps,
-};
-if (pick && pick.caps.id !== "spirit" && q !== "new")
-  dev = {
-    ...dev,
-    firmware: { name: pick.caps.name, receiver: "", mouse: "", model: modelQ ?? pick.caps.models[0] ?? pick.caps.name, max_dpi: pick.caps.dpi_max },
-    battery: pick.caps.battery ? dev.battery : null,
-    settings: pick.sample_settings ? structuredClone(pick.sample_settings) : null,
-    buttons: structuredClone(buttons), // stand-in, like the worker does for mice without button remap
-    caps: pick.caps,
-  };
-
-// ?try=no-fw: a driver that does not know the model or the highest DPI (max_dpi 0, model "")
-if (new URLSearchParams(location.search).get("try") === "no-fw" && dev.firmware) dev.firmware = { ...dev.firmware, name: "", model: "", max_dpi: 0 };
-// ?try=new-caps: preview the caps fields the drivers are about to get (debounce_opts, dpi_ranges, slider extra)
-if (new URLSearchParams(location.search).get("try") === "new-caps" && dev.caps && dev.settings) {
-  dev.caps = {
-    ...dev.caps,
-    dpi_min: 50, dpi_max: 42000,
-    debounce_opts: [0, 1, 2, 4, 8, 15, 20],
-    dpi_ranges: [{ min: 50, max: 10000, step: 10 }, { min: 10100, max: 42000, step: 100 }],
-    extras: [...dev.caps.extras, { key: "lift_cal", label: "Kalibrasi lift-off", options: [], kind: { type: "slider", min: 0, max: 100, step: 5, unit: "%" } }],
-  };
-  dev.firmware = dev.firmware && { ...dev.firmware, max_dpi: 42000 };
-  dev.settings = { ...dev.settings, debounce_ms: 8, extras: { ...dev.settings.extras, lift_cal: 40 } };
-}
-
-// ?try=max / plain-light / no-read: made-up mice for what the next drivers may have (not real models)
-const tryQ = new URLSearchParams(location.search).get("try");
-if (dev.caps && dev.settings && ["max", "plain-light", "no-read", "one-key"].includes(tryQ ?? "")) {
-  const c = dev.caps;
-  const light = c.lighting ?? { stage_colors: true, effects: [[0, "Mati"], [1, "Menyala"], [2, "Bernapas"]] as [number, string][], brightness: [1, 10] as [number, number], speed: [1, 5] as [number, number] };
-  if (tryQ === "max") {
-    const rates_hz = [125, 250, 500, 1000, 2000, 4000];
-    dev.caps = { ...c, name: "Contoh Max", rates_hz, max_stages: 8, profiles: 8, remappable: [1, 2, 3, 4, 5, 6, 7], macro_slots: 10, macro_min_events: 1, macro_max_events: 12, macro_whole_pool: true, lighting: light };
-    dev.settings = { ...dev.settings, dpi_count: 8, dpi: [400, 800, 1600, 3200, 6400, 12000, 18000, 26000], active_stage: 7 };
-  } else if (tryQ === "one-key") {
-    dev.caps = { ...c, name: "Contoh", combo_max_keys: 1, macro_max_count: 1, lighting: { ...light, brightness: [1, 3], speed: [1, 3] } };
-  } else if (tryQ === "plain-light") {
-    const effects = ["Mati", "Menyala", "Bernapas", "Pelangi", "Gelombang", "Reaktif", "Neon", "Komet"].map((l, i): [number, string] => [i, l]);
-    dev.caps = { ...c, name: "Contoh", profiles: 5, lighting: { stage_colors: false, effects, brightness: [1, 4], speed: null } };
-  } else {
-    // a mouse that takes settings but does not tell them, with buttons named by its driver
-    dev.caps = { ...c, name: "Contoh", profiles: 5, button_labels: ["Kiri", "Kanan", "Tengah", "Samping bawah tambahan", "Samping depan", "", "", ""], remappable: [1, 2, 3, 4], macro_modes: [2, 3], combo_max_keys: 2, lighting: light };
-    dev.buttons = Array.from({ length: 8 }, () => [0xc0, 0xff, 0xff, 0xff]);
-    dev.settings = { ...dev.settings, extras: {} };
-  }
-}
-
-// ?try=save-perm: a mouse whose settings can be made permanent from its button
-if (tryQ === "save-perm" && dev.caps) dev = { ...dev, caps: { ...dev.caps, save_permanent: true } };
-
-// ?try=pc-buttons: button choices kept by the app (Dell MS900)
-if (tryQ === "pc-buttons" && dev.caps) dev = { ...dev, caps: { ...dev.caps, buttons_on_pc: true } };
-
-// ?try=limits: a connected mouse that allows fewer buttons than its model, and forgets its settings when switched off
-if (tryQ === "limits" && dev.caps) dev = { ...dev, caps: { ...dev.caps, settings_volatile: true }, limits: { rates_hz: null, dpi_ranges: null, debounce_opts: null, remappable: [1, 2, 3, 4] } };
-
-// Spirit Pro: sample light and one set of values per onboard profile (the caps come from mock-caps.json).
-const KEEP = new URLSearchParams(location.search).get("keep") === "1";
+// the mouse in use and what this file keeps for it, filled by openMouse()
+let dev!: DevState;
 let proProfiles: Pick<DevState, "settings" | "buttons" | "light" | "stored">[] = [];
-if (dev.caps?.lighting && dev.settings) {
-  const l = dev.caps.lighting!;
-  const light: Light = {
-    colors: ["#ff3b30", "#0a84ff", "#34c759", "#ffd60a", "#bf5af2", "#ffffff", "#ff9500", "#00c7be"].slice(0, l.stage_colors ? dev.settings.dpi_count : 1),
-    effect: l.effects[1]?.[0] ?? null, brightness: l.brightness?.[1] ?? null, speed: l.speed?.[0] ?? null,
-  };
-  const btns = structuredClone(dev.buttons!);
-  if (KEEP) {
-    light.colors[1] = null;
-    light.effect = light.speed = null;
-    btns[3] = [0xc0, 1, 2, 3]; // an action Wispmouse does not know
-  }
-  if (tryQ === "no-read") Object.assign(light, { colors: light.colors.map(() => null), effect: null, brightness: null, speed: null });
-  proProfiles = Array.from({ length: dev.caps.profiles! || 1 }, (_, i) => ({
-    settings: { ...dev.settings!, active_stage: i ? Math.min(i + 1, dev.settings!.dpi_count) : dev.settings!.active_stage },
-    buttons: structuredClone(btns),
-    light: { ...structuredClone(light), effect: i && tryQ !== "no-read" ? (l.effects[i % l.effects.length]?.[0] ?? null) : light.effect },
-  }));
-  dev = { ...dev, ...structuredClone(proProfiles[0]), profile: KEEP || tryQ === "no-read" ? null : 1 };
-}
+let onbSave = false;
+let onbTry = false;
+let onbMarks: Record<string, number> = {};
+let onbDpi = { dpi: [] as number[], dpi_count: 0 };
+let onbKept: Pick<DevState, "buttons" | "stored" | "profile" | "light"> | null = null;
+let onbOwn: Caps | null = null; // the caps of a row that has buttons_on_save itself
+const tryQ = new URLSearchParams(location.search).get("try");
 
-// Spirit: profiles that hold only the buttons
-if (dev.caps?.profiles && !dev.caps.lighting && dev.settings) {
-  proProfiles = Array.from({ length: dev.caps.profiles }, () => ({ settings: dev.settings, buttons: structuredClone(dev.buttons) }));
-  if (proProfiles[1]) proProfiles[1].buttons![2] = [0x20, 1, 0, 0];
-  dev = { ...dev, profile: 1 };
-}
-
-// ?cable=1: the per-connection limits a driver sets over the USB cable (polling stays at 1000 Hz)
-if (new URLSearchParams(location.search).get("cable") === "1" && dev.caps) dev = { ...dev, cable: true, mode: "Kabel USB", limits: { rates_hz: [1000], dpi_ranges: null, debounce_opts: null } };
-// ?stale=1: the mouse sends no new battery level, the last known one is shown
-if (new URLSearchParams(location.search).get("stale") === "1" && dev.battery) dev = { ...dev, battery: { ...dev.battery, stale: true } };
-// ?nobat=1: a mouse without any battery (battery_none)
-if (new URLSearchParams(location.search).get("nobat") === "1") dev = { ...dev, battery: null, battery_none: true };
-// ?unknown=1: a mouse of a known family whose model isn't in the list yet
-if (new URLSearchParams(location.search).get("unknown") === "1") dev = { ...dev, unknown_model: true };
-// ?try=atk-unknown: an ATK Compx mouse whose model is unknown (like device.rs: no DPI writes, basic settings only)
-if (new URLSearchParams(location.search).get("try") === "atk-unknown" && dev.caps)
-  dev = { ...dev, unknown_model: true, firmware: { ...dev.firmware!, model: "ATK (model belum dikenal)" }, caps: { ...dev.caps, id: "atk-unknown", name: "ATK (model belum dikenal)", dpi_readonly: true, buttons: false, macros: false, lighting: null, profiles: 0, extras: [] } as unknown as Caps };
 // ?try=onboard: a Logitech mouse on its onboard profile (stages shown, values locked) until Mode profil is "Dari PC"
 // ?try=onboard-save: the same, on a mouse whose stages can be saved into its memory (stages_on_save)
-// ?model=PRO X Superlight does the same by itself: its row in mock-caps.json has buttons_on_save
-const onbSave = tryQ === "onboard-save" || (!tryQ && !!dev.caps?.buttons_on_save);
-const onbTry = (!!tryQ?.startsWith("onboard") || onbSave) && !!dev.caps;
+// ?model=PRO X Superlight, G PRO Wireless and G703 do the same by themselves: their rows in mock-caps.json have buttons_on_save
 const stageOpts = [1, 2, 3, 4, 5].map((n): [number, string] => [n, `Stage ${n}`]);
 // as ONBOARD_ACTIONS in logitech.rs
 const ONB_ACTIONS: [string, string, Button][] = [
@@ -173,8 +70,8 @@ const ONB_ACTIONS: [string, string, Button][] = [
   ["Khusus", "Profil sebelumnya", [0xC0, 0x90, 9, 0]],
   ["Khusus", "Ganti profil", [0xC0, 0x90, 0x0A, 0]],
 ];
-const onbCaps = (host: boolean): Caps => ({
-  ...dev.caps!, dpi_readonly: !host, max_stages: host ? 1 : 5, save_permanent: onbSave && !host, stages_on_save: onbSave && !host,
+const onbCaps = (host: boolean): Caps => onbOwn && !host ? onbOwn : ({
+  ...dev.caps!, lighting: null, light_on_save: false, rate_on_save: false, dpi_readonly: !host, max_stages: host ? 1 : 5, save_permanent: onbSave && !host, stages_on_save: onbSave && !host,
   buttons_on_save: false, buttons: false, macros: false, profiles: 0,
   ...(onbSave && !host
     ? { buttons_on_save: true, buttons: true, macros: true, no_key_combos: false, profiles: 5, remappable: [0, 1, 2, 3, 4], button_labels: ["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "", "", ""],
@@ -185,44 +82,175 @@ const onbCaps = (host: boolean): Caps => ({
     ...(onbSave && !host ? [{ key: "default_stage", label: "Stage DPI bawaan", options: stageOpts }, { key: "shift_stage", label: "Stage DPI shift", options: stageOpts }] : []),
   ],
 }) as Caps;
-const onbMarks: Record<string, number> = onbSave ? { default_stage: 2, shift_stage: 1 } : {};
-let onbDpi = { dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0], dpi_count: 5 };
-if (onbTry) dev = { ...dev, caps: onbCaps(false), settings: { ...dev.settings!, ...structuredClone(onbDpi), active_stage: 3, extras: { profile_mode: 1, ...onbMarks } } };
 // the profiles in the memory of ?try=onboard-save: profile 1 in use, 2 enabled, 3..5 off
 const off8 = (): Button[] => Array.from({ length: 8 }, () => [0, 0, 0, 0]);
-const revOf = (d: DevState) => [...JSON.stringify([d.profile, d.settings?.dpi, d.settings?.dpi_count, d.settings?.extras, d.buttons, d.stored && { ...d.stored, rev: 0 }])].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+const revOf = (d: DevState) => [...JSON.stringify([d.profile, d.settings?.dpi, d.settings?.dpi_count, d.settings?.extras, d.settings?.rate_idx, d.light, d.buttons, d.stored && { ...d.stored, rev: 0 }])].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
 const onbRev = () => {
   if (dev.stored) dev = { ...dev, stored: { ...dev.stored, rev: revOf(dev) } };
 };
-if (onbSave && dev.caps) {
-  const btns: Button[] = [...structuredClone(buttons.slice(0, 5)), ...off8().slice(5)];
-  const gshift = off8();
-  gshift[1] = [0x30, 0xe9, 0, 0];
-  gshift[3] = [0xc0, 0xfd, 7, 0]; // a macro made by G HUB
-  const enabled = [true, true, false, false, false];
-  proProfiles = enabled.map((_, i) => structuredClone({ settings: dev.settings, buttons: btns, stored: { rev: 0, name: i ? "" : "Kerja", enabled, gshift } }));
-  dev = { ...dev, ...structuredClone(proProfiles[0]), profile: 1 };
-  onbRev();
-}
-const stagePart = (s: Settings) => JSON.stringify([s.dpi_count, s.dpi, s.extras?.default_stage, s.extras?.shift_stage]);
-let onbKept: Pick<DevState, "buttons" | "stored" | "profile"> | null = null;
+const stagePart = (s: Settings) => JSON.stringify([s.dpi_count, s.dpi, s.extras?.default_stage, s.extras?.shift_stage, !!dev.caps?.rate_on_save && s.rate_idx]);
 function onbSwitch() {
   const s = dev.settings!;
   const host = s.extras?.profile_mode === 2;
   if (!onbTry || host === !dev.caps!.dpi_readonly) return;
-  if (onbSave && host) (onbKept = { buttons: dev.buttons, stored: dev.stored, profile: dev.profile }), (dev = { ...dev, buttons: structuredClone(buttons), stored: null, profile: null });
+  if (onbSave && host) (onbKept = { buttons: dev.buttons, stored: dev.stored, profile: dev.profile, light: dev.light }), (dev = { ...dev, buttons: structuredClone(buttons), stored: null, profile: null, light: null });
   else if (onbSave) dev = { ...dev, ...onbKept };
   dev = { ...dev, caps: onbCaps(host), settings: host ? { ...s, dpi: [s.dpi[s.active_stage - 1], 0, 0, 0, 0, 0, 0, 0], dpi_count: 1, active_stage: 1, extras: { profile_mode: 2 } } : { ...s, ...structuredClone(onbDpi), active_stage: 3, extras: { profile_mode: 1, ...onbMarks } } };
 }
-// ?try=readonly: a mouse the driver only reads
-if (new URLSearchParams(location.search).get("try") === "readonly" && dev.caps) dev = { ...dev, caps: { ...dev.caps, read_only: true, dpi_readonly: true } };
-// ?charging=dock: charging on a dock (no cable, the mouse reports it)
-if (new URLSearchParams(location.search).get("charging") === "dock" && dev.battery) dev = { ...dev, battery: { ...dev.battery, charging: true } };
-// ?keep=1: values the driver could not read (0 = leave as is): the active stage's DPI, polling, active stage
-if (new URLSearchParams(location.search).get("keep") === "1" && dev.settings) {
-  const dpi = [...dev.settings.dpi];
-  dpi[Math.max(0, dev.settings.active_stage - 1)] = 0;
-  dev = { ...dev, settings: { ...dev.settings, dpi, rate_idx: 0 } };
+/** Makes mouse `id` (caps id) the one in use, fresh from its row in mock-caps.json. `url`: the options for it in the address. */
+function openMouse(id: string | null, modelQ: string | null, url: URLSearchParams) {
+  const [q, tryQ] = [url.get("state"), url.get("try")];
+  const pick = rowOf(id, modelQ);
+
+  dev = {
+    connected: q !== "off" && q !== "official" && q !== "new",
+    responding: q !== "sleep",
+    mode: q === "charging" ? "Kabel USB" : "2.4 GHz",
+    cable: q === "charging",
+    firmware: { name: "YJX.co.mouse", receiver: "273", mouse: "227", model: "Spirit 3315", max_dpi: 16000 },
+    battery: { percent: q === "charging" ? 84 : 62, charging: q === "charging" },
+    settings: structuredClone(settings),
+    buttons: structuredClone(buttons),
+    official_app: q === "official",
+    error: null,
+    caps: q === "new" ? null : spiritCaps,
+  };
+  if (pick && pick.caps.id !== "spirit" && q !== "new")
+    dev = {
+      ...dev,
+      firmware: { name: pick.caps.name, receiver: "", mouse: "", model: modelQ ?? pick.caps.models[0] ?? pick.caps.name, max_dpi: pick.caps.dpi_max },
+      battery: pick.caps.battery ? dev.battery : null,
+      settings: pick.sample_settings ? structuredClone(pick.sample_settings) : null,
+      buttons: structuredClone(buttons), // stand-in, like the worker does for mice without button remap
+      caps: pick.caps,
+    };
+
+  // ?try=no-fw: a driver that does not know the model or the highest DPI (max_dpi 0, model "")
+  if (url.get("try") === "no-fw" && dev.firmware) dev.firmware = { ...dev.firmware, name: "", model: "", max_dpi: 0 };
+  // ?try=new-caps: preview the caps fields the drivers are about to get (debounce_opts, dpi_ranges, slider extra)
+  if (url.get("try") === "new-caps" && dev.caps && dev.settings) {
+    dev.caps = {
+      ...dev.caps,
+      dpi_min: 50, dpi_max: 42000,
+      debounce_opts: [0, 1, 2, 4, 8, 15, 20],
+      dpi_ranges: [{ min: 50, max: 10000, step: 10 }, { min: 10100, max: 42000, step: 100 }],
+      extras: [...dev.caps.extras, { key: "lift_cal", label: "Kalibrasi lift-off", options: [], kind: { type: "slider", min: 0, max: 100, step: 5, unit: "%" } }],
+    };
+    dev.firmware = dev.firmware && { ...dev.firmware, max_dpi: 42000 };
+    dev.settings = { ...dev.settings, debounce_ms: 8, extras: { ...dev.settings.extras, lift_cal: 40 } };
+  }
+
+  // ?try=max / plain-light / no-read: made-up mice for what the next drivers may have (not real models)
+  if (dev.caps && dev.settings && ["max", "plain-light", "no-read", "one-key"].includes(tryQ ?? "")) {
+    const c = dev.caps;
+    const light = c.lighting ?? { stage_colors: true, effects: [[0, "Mati"], [1, "Menyala"], [2, "Bernapas"]] as [number, string][], brightness: [1, 10] as [number, number], speed: [1, 5] as [number, number] };
+    if (tryQ === "max") {
+      const rates_hz = [125, 250, 500, 1000, 2000, 4000];
+      dev.caps = { ...c, name: "Contoh Max", rates_hz, max_stages: 8, profiles: 8, remappable: [1, 2, 3, 4, 5, 6, 7], macro_slots: 10, macro_min_events: 1, macro_max_events: 12, macro_whole_pool: true, lighting: light };
+      dev.settings = { ...dev.settings, dpi_count: 8, dpi: [400, 800, 1600, 3200, 6400, 12000, 18000, 26000], active_stage: 7 };
+    } else if (tryQ === "one-key") {
+      dev.caps = { ...c, name: "Contoh", combo_max_keys: 1, macro_max_count: 1, lighting: { ...light, brightness: [1, 3], speed: [1, 3] } };
+    } else if (tryQ === "plain-light") {
+      const effects = ["Mati", "Menyala", "Bernapas", "Pelangi", "Gelombang", "Reaktif", "Neon", "Komet"].map((l, i): [number, string] => [i, l]);
+      dev.caps = { ...c, name: "Contoh", profiles: 5, lighting: { stage_colors: false, effects, brightness: [1, 4], speed: null } };
+    } else {
+      // a mouse that takes settings but does not tell them, with buttons named by its driver
+      dev.caps = { ...c, name: "Contoh", profiles: 5, button_labels: ["Kiri", "Kanan", "Tengah", "Samping bawah tambahan", "Samping depan", "", "", ""], remappable: [1, 2, 3, 4], macro_modes: [2, 3], combo_max_keys: 2, lighting: light };
+      dev.buttons = Array.from({ length: 8 }, () => [0xc0, 0xff, 0xff, 0xff]);
+      dev.settings = { ...dev.settings, extras: {} };
+    }
+  }
+
+  // ?try=save-perm: a mouse whose settings can be made permanent from its button
+  if (tryQ === "save-perm" && dev.caps) dev = { ...dev, caps: { ...dev.caps, save_permanent: true } };
+
+  // ?try=pc-buttons: button choices kept by the app (Dell MS900)
+  if (tryQ === "pc-buttons" && dev.caps) dev = { ...dev, caps: { ...dev.caps, buttons_on_pc: true } };
+
+  // ?try=limits: a connected mouse that allows fewer buttons than its model, and forgets its settings when switched off
+  if (tryQ === "limits" && dev.caps) dev = { ...dev, caps: { ...dev.caps, settings_volatile: true }, limits: { rates_hz: null, dpi_ranges: null, debounce_opts: null, remappable: [1, 2, 3, 4] } };
+
+  // Spirit Pro: sample light and one set of values per onboard profile (the caps come from mock-caps.json).
+  const KEEP = url.get("keep") === "1";
+  proProfiles = [];
+  if (dev.caps?.lighting && dev.settings) {
+    const l = dev.caps.lighting!;
+    const light: Light = {
+      colors: ["#ff3b30", "#0a84ff", "#34c759", "#ffd60a", "#bf5af2", "#ffffff", "#ff9500", "#00c7be"].slice(0, l.stage_colors ? dev.settings.dpi_count : dev.caps.light_names?.length || 1),
+      effect: l.effects[1]?.[0] ?? null, brightness: l.brightness?.[1] ?? null, speed: l.speed?.[0] ?? null,
+    };
+    const btns = structuredClone(dev.buttons!);
+    if (KEEP) {
+      light.colors[1] = null;
+      light.effect = light.speed = null;
+      btns[3] = [0xc0, 1, 2, 3]; // an action Wispmouse does not know
+    }
+    if (tryQ === "no-read") Object.assign(light, { colors: light.colors.map(() => null), effect: null, brightness: null, speed: null });
+    proProfiles = Array.from({ length: dev.caps.profiles! || 1 }, (_, i) => ({
+      settings: { ...dev.settings!, active_stage: i ? Math.min(i + 1, dev.settings!.dpi_count) : dev.settings!.active_stage },
+      buttons: structuredClone(btns),
+      light: { ...structuredClone(light), effect: i && tryQ !== "no-read" ? (l.effects[i % l.effects.length]?.[0] ?? null) : light.effect },
+    }));
+    dev = { ...dev, ...structuredClone(proProfiles[0]), profile: KEEP || tryQ === "no-read" ? null : 1 };
+  }
+
+  // Spirit: profiles that hold only the buttons
+  if (dev.caps?.profiles && !dev.caps.lighting && dev.settings) {
+    proProfiles = Array.from({ length: dev.caps.profiles }, () => ({ settings: dev.settings, buttons: structuredClone(dev.buttons) }));
+    if (proProfiles[1]) proProfiles[1].buttons![2] = [0x20, 1, 0, 0];
+    dev = { ...dev, profile: 1 };
+  }
+
+  // ?cable=1: the per-connection limits a driver sets over the USB cable (polling stays at 1000 Hz)
+  if (url.get("cable") === "1" && dev.caps) dev = { ...dev, cable: true, mode: "Kabel USB", limits: { rates_hz: [1000], dpi_ranges: null, debounce_opts: null } };
+  // ?stale=1: the mouse sends no new battery level, the last known one is shown
+  if (url.get("stale") === "1" && dev.battery) dev = { ...dev, battery: { ...dev.battery, stale: true } };
+  // ?nobat=1: a mouse without any battery (battery_none)
+  if (url.get("nobat") === "1") dev = { ...dev, battery: null, battery_none: true };
+  // ?unknown=1: a mouse of a known family whose model isn't in the list yet
+  if (url.get("unknown") === "1") dev = { ...dev, unknown_model: true };
+  // ?try=atk-unknown: an ATK Compx mouse whose model is unknown (like device.rs: no DPI writes, basic settings only)
+  if (url.get("try") === "atk-unknown" && dev.caps)
+    dev = { ...dev, unknown_model: true, firmware: { ...dev.firmware!, model: "ATK (model belum dikenal)" }, caps: { ...dev.caps, id: "atk-unknown", name: "ATK (model belum dikenal)", dpi_readonly: true, buttons: false, macros: false, lighting: null, profiles: 0, extras: [] } as unknown as Caps };
+  onbOwn = !tryQ && dev.caps?.buttons_on_save ? dev.caps : null;
+  onbSave = tryQ === "onboard-save" || (!tryQ && !!dev.caps?.buttons_on_save);
+  onbTry = (!!tryQ?.startsWith("onboard") || onbSave) && !!dev.caps;
+  onbMarks = onbSave ? { default_stage: 2, shift_stage: 1 } : {};
+  onbDpi = { dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0], dpi_count: 5 };
+  if (onbTry) dev = { ...dev, caps: onbCaps(false), settings: { ...dev.settings!, ...structuredClone(onbDpi), active_stage: 3, extras: { ...(onbOwn ? dev.settings!.extras : {}), profile_mode: 1, ...onbMarks } } };
+  if (onbSave && dev.caps) {
+    // left, right, middle, back, forward, the DPI button, then the two on the right side
+    const more: Button[] = [[0xf0, 1, 3, 0], [0x20, 8, 0, 0], [0x20, 16, 0, 0]];
+    const btns = off8().map((b, i) => (dev.caps!.remappable!.includes(i) ? [...structuredClone(buttons.slice(0, 5)), ...more][i] : b));
+    const gshift = off8();
+    gshift[1] = [0x30, 0xe9, 0, 0];
+    gshift[3] = [0xc0, 0xfd, 7, 0]; // a macro made by G HUB
+    const enabled = [true, true, false, false, false];
+    proProfiles = enabled.map((_, i) => structuredClone({ settings: dev.settings, buttons: btns, light: dev.light, stored: { rev: 0, name: i ? "" : "Kerja", enabled, gshift } }));
+    dev = { ...dev, ...structuredClone(proProfiles[0]), profile: 1 };
+    onbRev();
+  }
+  onbKept = null;
+  // the two Logitechs with a stored rate go up to 1000 Hz
+  if (onbOwn?.rate_on_save) dev = { ...dev, limits: { rates_hz: [125, 250, 500, 1000], dpi_ranges: null, debounce_opts: null } };
+  // ?try=readonly: a mouse the driver only reads
+  if (url.get("try") === "readonly" && dev.caps) dev = { ...dev, caps: { ...dev.caps, read_only: true, dpi_readonly: true } };
+  // ?charging=dock: charging on a dock (no cable, the mouse reports it)
+  if (url.get("charging") === "dock" && dev.battery) dev = { ...dev, battery: { ...dev.battery, charging: true } };
+  // ?keep=1: values the driver could not read (0 = leave as is): the active stage's DPI, polling, active stage
+  if (url.get("keep") === "1" && dev.settings) {
+    const dpi = [...dev.settings.dpi];
+    dpi[Math.max(0, dev.settings.active_stage - 1)] = 0;
+    dev = { ...dev, settings: { ...dev.settings, dpi, rate_idx: 0 } };
+  }
+  if (modelQ && isUnknown(modelQ)) dev = { ...dev, unknown_model: true, firmware: dev.firmware && { ...dev.firmware, model: "WISPMOUSE" } };
+}
+openMouse(wantId, modelQ, new URLSearchParams(location.search));
+/** Puts the mouse in use aside with all it has, and takes such a one back (several mice connected). */
+const bag = () => ({ dev, proProfiles, onbSave, onbTry, onbMarks, onbDpi, onbKept, onbOwn, macros: prefs.macros });
+function unbag(b: ReturnType<typeof bag>) {
+  ({ dev, proProfiles, onbSave, onbTry, onbMarks, onbDpi, onbKept, onbOwn } = b);
+  prefs = { ...prefs, macros: b.macros };
 }
 // ?reject=1: every apply fails, like a mouse that refuses the write
 /** ?try=consent: macros on the mouse can't be read, so writing over them needs a yes; window.mockAsked lists every try. */
@@ -504,12 +532,14 @@ const handlers: Record<string, (a: any) => unknown> = {
   cursor_size: async ({ size }) => (await wait(150), (cursors = { ...cursors, size: size as number })),
   supported_mice: () => supported,
   refresh: () => dev,
+  find_mice: () => devMode.look(),
+  use_mouse: async ({ id }) => (await wait(500), devMode.use(id as string), dev),
   apply_settings: async ({ settings, base, profile }) => {
     onProfile(profile);
     (window as unknown as { mockSent: unknown }).mockSent = { settings, base };
     await wait(400);
     if (reject) throw ((dev = { ...dev, error: "Mouse menolak setting (tes ?reject=1)." }), dev.error);
-    if (dev.caps?.stages_on_save && stagePart(settings as Settings) !== stagePart(dev.settings!)) throw 'Stage DPI disimpan di memori mouse: pakai tombol "Simpan permanen di mouse". Tidak ada yang ditulis.';
+    if (dev.caps?.stages_on_save && stagePart(settings as Settings) !== stagePart(dev.settings!)) throw dev.caps.rate_on_save && (settings as Settings).rate_idx !== dev.settings!.rate_idx ? 'Polling rate disimpan di memori mouse: pakai tombol "Simpan permanen di mouse". Tidak ada yang ditulis.' : 'Stage DPI disimpan di memori mouse: pakai tombol "Simpan permanen di mouse". Tidak ada yang ditulis.';
     return (dev = { ...dev, settings: base ? rebaseSettings(settings as Settings, base as Settings, dev.settings!) : settings, error: null }), onbSwitch(), dev;
   },
   apply_buttons: async ({ buttons, base, profile, confirmed }) => {
@@ -526,7 +556,7 @@ const handlers: Record<string, (a: any) => unknown> = {
     if (reject && !draft) throw "Hubungkan mouse dengan kabel untuk menyimpan permanen.";
     if (dev.caps?.buttons_on_save && draft) {
       (window as unknown as { mockSaved: unknown }).mockSaved = { settings, base, draft };
-      const d = draft as { rev?: number; buttons?: Button[]; gshift?: Button[]; name?: string; enabled?: boolean[] };
+      const d = draft as { rev?: number; buttons?: Button[]; gshift?: Button[]; name?: string; enabled?: boolean[]; light?: Light };
       onbRev();
       if (d.rev !== dev.stored!.rev) throw "Profil di mouse sudah berubah sejak dibaca. Periksa lagi nilainya, lalu simpan. Tidak ada yang ditulis.";
       if (d.buttons && !d.buttons.some((b) => b.join() === "32,1,0,0")) throw "Minimal satu tombol harus tetap Klik kiri. Tidak ada yang ditulis.";
@@ -535,7 +565,7 @@ const handlers: Record<string, (a: any) => unknown> = {
       const lost = [...(d.buttons ?? []), ...(d.gshift ?? [])].find((b) => b[0] === 0x70 && !prefs.macros?.[b[1]]);
       if (lost) throw `Macro slot ${lost[1] + 1} belum disimpan di aplikasi. Tidak ada yang ditulis.`;
       const st = dev.stored!;
-      const store = () => ((dev = { ...dev, buttons: d.buttons ?? dev.buttons, stored: { rev: 0, name: d.name?.trim() ?? st.name, enabled: d.enabled ?? st.enabled, gshift: d.gshift ?? st.gshift } }), proProfiles.forEach((p) => (p.stored!.enabled = dev.stored!.enabled)), onbRev());
+      const store = () => ((dev = { ...dev, buttons: d.buttons ?? dev.buttons, light: d.light ?? dev.light, stored: { rev: 0, name: d.name?.trim() ?? st.name, enabled: d.enabled ?? st.enabled, gshift: d.gshift ?? st.gshift } }), proProfiles.forEach((p) => (p.stored!.enabled = dev.stored!.enabled)), onbRev());
       if (!settings) return store(), emit("state", dev), dev;
       store();
     }
@@ -544,16 +574,17 @@ const handlers: Record<string, (a: any) => unknown> = {
     const [s, b, now] = [settings as Settings, base as Settings | undefined, dev.settings!];
     if (!b) throw "Stage DPI tidak bisa disimpan tanpa setting awalnya. Tidak ada yang ditulis.";
     if (stagePart(b) !== stagePart(now)) throw "Profil di mouse sudah berubah sejak dibaca. Periksa lagi nilainya, lalu simpan. Tidak ada yang ditulis.";
-    const rest = (x: Settings) => JSON.stringify([x.rate_idx, x.scroll_reversed, x.extras?.profile_mode]);
+    const rest = (x: Settings) => JSON.stringify([!dev.caps?.rate_on_save && x.rate_idx, x.scroll_reversed, x.extras?.profile_mode]);
     if (rest(s) !== rest(b)) throw "Terapkan dulu perubahan selain stage DPI, lalu Simpan permanen. Tidak ada yang ditulis.";
     onbDpi = { dpi: s.dpi.map((d, i) => (i < s.dpi_count ? d : 0)), dpi_count: s.dpi_count };
     Object.assign(onbMarks, { default_stage: s.extras!.default_stage, shift_stage: s.extras!.shift_stage });
-    return (dev = { ...dev, settings: { ...now, ...structuredClone(onbDpi), active_stage: s.active_stage, extras: { ...now.extras, ...onbMarks } } }), onbRev(), emit("state", dev), dev;
+    return (dev = { ...dev, settings: { ...now, ...(dev.caps.rate_on_save ? { rate_idx: s.rate_idx } : {}), ...structuredClone(onbDpi), active_stage: s.active_stage, extras: { ...now.extras, ...onbMarks } } }), onbRev(), emit("state", dev), dev;
   },
   apply_light: async ({ light, base, profile }) => {
     (window as unknown as { mockSentL: unknown }).mockSentL = { light, base };
     onProfile(profile);
     await wait(400);
+    if (dev.caps?.light_on_save) throw "Lampu mouse ini hanya bisa diubah lewat tombol simpan di tab Lampu. Tidak ada yang ditulis.";
     if (reject) throw "Mouse menolak lampu (tes ?reject=1).";
     return (dev = { ...dev, light }), dev;
   },
@@ -723,17 +754,29 @@ export async function listen<T>(event: string, cb: (e: { payload: T }) => void) 
 
 // the dev panel (devmode.ts): picks a mouse and plays what happens to it. Only reached from here, so never in a build.
 const emit = (event: string, payload: unknown) => subs[event]?.forEach((cb) => cb({ payload: structuredClone(payload) }));
-if (modelQ && isUnknown(modelQ)) dev = { ...dev, unknown_model: true, firmware: dev.firmware && { ...dev.firmware, model: "WISPMOUSE" } };
+/** The software autoclicker started / stopped, as Rust tells it. */
+const setClicker = (on: boolean) => ((prefs = { ...prefs, autoclick_running: on }), emit("autoclick", on), devMode.draw());
+for (const type of ["keydown", "keyup"] as const)
+  window.addEventListener(type, (e) => {
+    const c = prefs.autoclick;
+    if (!c.enabled || e.repeat || e.keyCode !== c.hotkey) return;
+    if (c.hold) setClicker(type === "keydown");
+    else if (type === "keydown") setClicker(!prefs.autoclick_running);
+  }, true);
 const devMode = initDev({
   rows: [devRow, ...(allCaps as unknown as CapsRow[])],
-  current: { id: pick?.caps.id ?? "spirit", model: modelQ },
+  current: { id: rowOf(wantId, modelQ)?.caps.id ?? "spirit", model: modelQ },
   get: () => dev,
   set: (d) => ((dev = d), onbRev(), emit("state", dev)),
+  bag,
+  unbag,
+  open: (id, model) => (openMouse(id, model, new URLSearchParams()), (prefs = { ...prefs, macros: [] })),
   emit,
   prefs: () => prefs,
   profiles: () => proProfiles.length,
   setProfile: (n) => (window as unknown as { mockProfile: (n: number) => void }).mockProfile(n),
   setReject: (on) => (reject = on),
+  setClicker,
   setUpdate: (kind) => {
     offline = kind === "offline";
     const t = Date.now();

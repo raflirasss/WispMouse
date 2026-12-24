@@ -86,7 +86,7 @@ never from guesses.
 | **ATK / VXE** | More than 130 models: ATK A9 (incl. A9 Air +), F1, X1, U2, Z1, Y9, Dragonfly F1, Duckbill, Ghost, PHANTOM and ZERO series, VXE R1, V3 and MAD R series |
 | **Fantech** | Helios II, Helios II Pro, Helios II Pro S, Aria II, Aria II Pro, Aria E, Blake S, Blake Wireless, Kanata S, Crypto Wireless |
 | **Razer** | Viper V4 Pro, Viper V4 HyperSpeed, Viper V3 Pro, Viper V3 HyperSpeed, Viper Mini, DeathAdder V4 Pro, DeathAdder V4 HyperSpeed, Basilisk V4 Pro |
-| **Logitech** | PRO X Superlight, with its onboard memory |
+| **Logitech** | PRO X Superlight, G PRO Wireless and G703, with their onboard memory |
 | **SteelSeries** | Prime, Prime+, Prime Neo Noir, Prime Rainbow Six, Aerox 3 Wireless Gen 2 |
 | **VortexSeries / Inno** | Ignix F1 V2, F3 V2, F5 V2, F7 V2, F7 PRO V2, R1 V2, Ignix Xtreme, Inno X1, Inno X3 Pro |
 | **Rexus** | Daxa Air II, Air III, Air IV, Air IV Gen 2, Air Mini (wireless) |
@@ -98,7 +98,7 @@ never from guesses.
 
 **Basic settings:** DPI, polling rate and similar, depending on the mouse.
 
-- **Logitech** (68 more): G PRO, G PRO Wireless, PRO X Superlight 2, G102 / G203, G304 / G305, G502, G703, G903,
+- **Logitech** (66 more): G PRO, PRO X Superlight 2, G102 / G203, G304 / G305, G502, G703 Hero, G903,
   MX Master, MX Anywhere, Lift and others.
 - **Razer** (77 more): older Viper, DeathAdder, Basilisk, Naga, Cobra, Orochi, Mamba and others.
 - **More brands:** 8BitDo, A4Tech Bloody, AJAZZ (other models), Angry Miao, AQIRYS, ASUS, Attack Shark, AULA, Cooler Master, Corsair,
@@ -110,8 +110,9 @@ never from guesses.
 On about 60 models Wispmouse can only recognise the mouse for now, or show its battery level or current settings.
 The full list marks them.
 
-**Status:** the Press Play Spirit V2 Wireless is fully tested on the real mouse. Most other drivers are marked
-**beta** in the app until someone tests them on their own mouse. They only send proven commands, read changes back,
+**Status:** tested on the real mouse and running well: Press Play Spirit V2 Wireless (Spirit 3315) and Spirit Pro 3395
+Tanjiro, Noir M1 Nex, Logitech PRO X Superlight, ATK A9 Air +, Rexus Daxa Air IV Wireless, Inno X1 and Dell MS900. The
+app marks them **SUPPORTED**. Most other drivers have not been tried on a real mouse yet. They only send proven commands, read changes back,
 and roll back when they don't match. If you own one of these mice, your test report helps a lot.
 
 Your mouse isn't listed? See [Add your own mouse](#add-your-own-mouse-everyone-is-welcome).
@@ -128,6 +129,7 @@ What a mouse can do depends on the mouse; the window only shows what yours suppo
 - **Lighting** effects, colours and brightness.
 - **Onboard profiles**, and **save permanently** on mice that keep settings only until switched off.
 - **Presets and per-app profiles**: settings that switch by themselves when a game or app is in front.
+- **Several mice at once**: with two or more connected, click the mouse name at the top left to choose which one to set up.
 - **Battery**: estimate of hours left, charge reminders, battery saver, charging and full-battery popups.
 - **History and Undo**: your last settings changes, ready to restore.
 - **Stats and tests**: clicks and distance per day, a double-click tester for worn switches.

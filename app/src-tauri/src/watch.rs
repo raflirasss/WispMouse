@@ -44,6 +44,14 @@ pub fn full_msg(level: u8) -> Msg {
 }
 
 impl Observer {
+    /// Another mouse is in use from `st` on: what it shows now is not news, also not a level that was low before.
+    pub fn switched(&mut self, st: &State) {
+        self.prev = None;
+        let pct = st.battery.as_ref().and_then(|b| b.percent);
+        self.warned = pct.filter(|_| !st.charging()).and_then(|p| self.low.into_iter().filter(|&th| th > 0 && p <= th).min()).unwrap_or(0);
+        self.full_shown = st.charging() && pct.is_some_and(|p| p >= self.full_at.min(100));
+    }
+
     /// The settings in `st` are known already: `on_state` says nothing about them.
     pub fn skip_settings(&mut self, st: &State) {
         if let Some(p) = &mut self.prev {
@@ -139,7 +147,7 @@ pub fn saver_step(st: &State, enabled: bool, rule_active: bool, restore: &mut Op
     }
     // drops 1000 Hz to 500 Hz; a mouse without both rates, or a connection that does not take both now
     // (`limits`), is left alone, its restore kept for later (indices come from its rate list)
-    if !(st.rate_ok(1000) && st.rate_ok(500)) {
+    if !(st.rate_live() && st.rate_ok(1000) && st.rate_ok(500)) {
         return None;
     }
     let (Some(rate_1000), Some(rate_500)) = (st.rate_idx_of(1000), st.rate_idx_of(500)) else { return None };
@@ -158,18 +166,31 @@ pub fn saver_step(st: &State, enabled: bool, rule_active: bool, restore: &mut Op
     }
 }
 
+/// Where this mouse's restore is kept: under its name, or without one when it had not told it yet.
+fn saver_key(kept: &std::collections::BTreeMap<String, u8>, st: &State) -> String {
+    let nameless = format!("{}/{}", driver_id(st), st.caps.as_ref().map_or("", |c| c.name));
+    let key = mouse_key(st);
+    if !kept.contains_key(&key) && kept.contains_key(&nameless) { nameless } else { key }
+}
+
 /// Runs the battery saver on each state change. Sends without waiting (called from the HID thread).
 pub fn saver(app: &AppHandle, st: &State) {
     let store = app.state::<Store>();
     let p = store.get();
-    let mut restore = p.saver_restore;
-    let Some(idx) = saver_step(st, p.saver, RULE_ACTIVE.load(Ordering::Relaxed), &mut restore) else {
-        if restore != p.saver_restore {
-            store.update(|p| p.saver_restore = restore);
-        }
-        return;
-    };
-    store.update(|p| p.saver_restore = restore);
+    let key = saver_key(&p.saver_restores, st);
+    let before = p.saver_restores.get(&key).copied().or(p.saver_restore);
+    let mut restore = before;
+    let write = saver_step(st, p.saver, RULE_ACTIVE.load(Ordering::Relaxed), &mut restore);
+    if restore != before {
+        store.update(|p| {
+            p.saver_restore = None;
+            match restore {
+                Some(idx) => p.saver_restores.insert(key, idx),
+                None => p.saver_restores.remove(&key),
+            };
+        });
+    }
+    let Some(idx) = write else { return };
     if let Some(dev) = app.try_state::<Handle>() {
         // the popup comes from the Observer when the new polling shows up, labelled "Hemat baterai"
         SAVER_CHANGED.store(true, Ordering::Relaxed);
@@ -333,6 +354,16 @@ pub fn driver_id(st: &State) -> String {
     st.caps.as_ref().map_or("", |c| c.id).to_string()
 }
 
+/// Driver and model: what belongs to one mouse while two are connected.
+pub fn mouse_key(st: &State) -> String {
+    format!("{}/{}", driver_id(st), st.model_name())
+}
+
+/// The mouse this was read from is connected, but another one is in use.
+fn waits_elsewhere(driver: &str, st: &State) -> bool {
+    !same_mouse(driver, st) && st.mice.iter().any(|m| !m.active && m.driver == driver)
+}
+
 /// A setup stored on another mouse model (preset, history, per-app restore): extras keys and button tables
 /// mean different things per driver, so this mouse keeps its own, and the values the other mouse could not read
 /// (0 = KEEP there) become what this mouse has. "" = saved by the old Spirit-only app. Then the same fit check as the
@@ -423,7 +454,15 @@ pub fn fit_to_mouse(driver: &str, hz: Option<crate::driver::StoredHz>, own: bool
             true
         });
     }
-    // buttons stored in the mouse's profile are never taken from a preset
+    // buttons, polling and lights stored in the mouse's profile are never taken from a preset
+    if let (Some(cur), Some(c)) = (&st.settings, &st.caps) {
+        if c.onboard.rate_on_save && !pc {
+            s.rate_idx = cur.rate_idx;
+        }
+        if c.onboard.light_on_save {
+            *light = None;
+        }
+    }
     if let (Some(cur_b), true) = (st.buttons, st.caps.as_ref().is_some_and(|c| c.onboard.buttons_on_save)) {
         *b = cur_b;
     }
@@ -670,6 +709,9 @@ pub fn start_app_rules(app: AppHandle) {
                         let saved = app.state::<Store>().get();
                         let hz = saved.rule_restore_hz.map(|hz| crate::driver::StoredHz { hz, exact: saved.rule_restore_own_rate });
                         let drv = saved.rule_restore_driver;
+                        if waits_elsewhere(&drv, &st) {
+                            continue; // never onto the other mouse: put back once its own is in use again
+                        }
                         let mut light = saved.rule_restore_light;
                         if fit_to_mouse(&drv, hz, saved.rule_restore_own, &st, &mut s, &mut b, &mut light).is_err() {
                             continue; // no readings from this mouse yet: try again
@@ -1118,6 +1160,26 @@ mod tests {
         fit_to_mouse("atk-unknown", None, true, &cur, &mut p.settings, &mut p.buttons, &mut None).unwrap();
         assert_eq!((p.settings.dpi, p.settings.dpi_count), (have.dpi, have.dpi_count));
         assert!(crate::driver::compx_brands::ATK_BASIC.onboard.dpi_readonly && !crate::driver::NO_ONBOARD.dpi_readonly);
+    }
+
+    /// A mouse that keeps polling, stages, buttons and lights in its profile (G PRO Wireless, G703): presets, undo and app
+    /// rules leave them as they are, and the battery saver has nothing to switch.
+    #[test]
+    fn what_a_profile_stores_is_not_taken_from_a_preset() {
+        let caps = crate::driver::logitech::stored_caps().into_iter().find(|(n, _)| *n == "G703").unwrap().1;
+        let mut cur = st(1, 4, Some(10), false);
+        cur.caps = Some(caps.clone());
+        cur.buttons = Some(crate::protocol::DEFAULT_BUTTONS);
+        let have = cur.settings.clone().unwrap();
+        let mut p = preset("logitech", Settings { rate_idx: 2, dpi: crate::protocol::stages([12000]), dpi_count: 1, ..have.clone() });
+        let mut light = Some(Light::default());
+        fit_to_mouse("logitech", None, true, &cur, &mut p.settings, &mut p.buttons, &mut light).unwrap();
+        assert_eq!((p.settings.rate_idx, p.settings.dpi, p.settings.dpi_count), (have.rate_idx, have.dpi, have.dpi_count));
+        assert_eq!((p.buttons, light), (crate::protocol::DEFAULT_BUTTONS, None));
+        assert_eq!(saver_step(&cur, true, false, &mut None), None);
+        // the same mouse without the rule does take the 500 Hz
+        cur.caps.as_mut().unwrap().onboard.rate_on_save = false;
+        assert!(saver_step(&cur, true, false, &mut None).is_some());
     }
 
     /// A setup from one PAW3955 Master on another: extras it has not (receiver light, angle on CID 2), did not read (long

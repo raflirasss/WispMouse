@@ -327,7 +327,7 @@ Sumber: OpenMouse mouse-protocol (AGPL-3.0) `@f9aa90b`: `src/logitech/index.ts`,
 
 ## Putaran 7 (2026-12-22): laporan Logitech (hanya baca)
 
-Command Tauri `logitech_report` (`Cmd::Report`, `Driver::diagnose`), hanya dari klik user. Isi: versi, koneksi, PID,
+Command Tauri `mouse_report` (dulu `logitech_report`; `Cmd::Report`, `Driver::diagnose`), hanya dari klik user. Isi: versi, koneksi, PID,
 model (0x0005), index + versi fitur, baterai mentah + hasil, DPI sensor, mode, getInfo, profil & slot DPI aktif,
 directory, sektor profil aktif (hex) + CRC.
 
@@ -477,3 +477,60 @@ lama, dst.) tidak didukung driver ini.
 Sumber (fakta id dan nama saja): laporan perangkat Solaar (`docs/devices` dan laporan di issue-nya), libratbag
 `data/devices`, tabel Linux `hid-logitech-hidpp`, usb.ids, OpenMouse @f9aa90b (`src/logitech/index.ts`, `hidpp.ts`
 readIdentity). G HUB tidak perlu dibongkar untuk ini.
+
+## Putaran 11 (2026-12-24): G PRO Wireless dan G703 (format 3)
+
+Dari dua laporan Wispmouse 1.0.10 milik teman (keduanya lewat kabel, mode onboard):
+
+| | G PRO Wireless (C088, nirkabel 4079) | G703 (C087, nirkabel 4070) |
+|---|---|---|
+| Nama sendiri | `G Pro Wireless Gaming Mouse` | `G703 Wired/Wireless Gaming Mouse` |
+| getInfo 0x8100 | `01 03 01 05 01 08 10 00 FF`: 5 profil, 8 tombol, 16 sektor x 255 byte | `01 03 01 03 01 06 10 01 00`: 3 profil, 6 tombol, 16 sektor x 256 byte |
+| Angle snapping 0x2230 | tidak ada | ada |
+| 0x1B04, 0x8061, 0x8071, 0x1004 | tidak ada | tidak ada |
+
+Mouse yang boleh ditulis memorinya ada di satu tabel, `BOARDS` (logitech.rs): PID kabelnya, atau di belakang receiver
+Lightspeed nama sendiri DAN id produk 0x0003 yang memuat PID itu; format dan jumlah tombol juga harus cocok. G703 Hero (C090)
+tidak ikut: id dan formatnya lain.
+
+### Sektor profil format 3
+
+Sama dengan format 4 untuk bagian yang dipakai: byte 0 polling dalam ms, 1 stage bawaan, 2 stage shift, 3..12 lima DPI
+(u16 LE, 0 = kosong), 0x20 tombol, 0x60 G-Shift, 0xA0 nama, CRC-16 di dua byte terakhir (juga saat sektornya 256 byte).
+Byte 0x11 (angle snapping bawaan) dan 0xE6 ke atas tidak disentuh. Macro format 1, sama dengan Superlight.
+
+Urutan record: kiri, kanan, tengah, belakang, depan, tombol DPI, lalu (G PRO Wireless saja) belakang kanan dan depan kanan.
+Byte ke-4 record DPI tidak berarti: tombol DPI G703 aslinya `90 05 00 08`. Record yang tidak diubah tetap byte aslinya.
+
+### Polling ikut profil
+
+Selama mode onboard, 0x8060 SetReportRate ditolak (error 0x02), jadi polling diubah di byte 0 profil lewat "Simpan permanen"
+(`Onboard::rate_on_save`). Terapkan, tray, preset, dan hemat baterai tidak menyentuhnya. Di "Dari PC" polling diatur langsung.
+
+### Lampu di profil
+
+Dua record 11 byte: 0xD0 logo, 0xDB lampu DPI.
+
+| Efek | Record |
+|---|---|
+| Mati | `00` x 11 |
+| Statis | `01 R G B 00..` |
+| Spectrum | `03 00 00 00 00 00 periodeHi periodeLo kecerahan 00 00` |
+| Breathing | `0A R G B periodeHi periodeLo bentuk kecerahan 00 00 00` |
+
+Kecerahan 0 = 100 %. Periode dalam ms; kecepatan 1..7 = 20000, 12000, 8000 (bawaan), 5000, 3000, 2000, 1000. Efek dipakai
+bersama, warna sendiri-sendiri; kalau kedua record berbeda, nilainya tampil "?" dan byte-nya dibiarkan sampai diubah. Efek yang
+tidak dikenal tidak disentuh. Hanya ditulis dari tombol simpan di tab Lampu (`Draft::light`, `Onboard::light_on_save`).
+0x8070 (lampu langsung) tidak dipakai.
+
+Sesudah menulis polling atau lampu, profil yang sama dipilih ulang (0x8100 fn 3, tidak menulis memori) supaya langsung berlaku,
+lalu stage yang tadi aktif dipilih lagi. Kalau ditolak, simpanannya tetap sah dan berlaku saat mouse dinyalakan lagi.
+
+### Baterai 0x1001
+
+Tegangan yang terbaca tapi di bawah kurva (G703: 3497 mV sambil dicas) sekarang tampil 1 %, bukan "?". Di bawah 2500 mV =
+bukan bacaan. Saat dicas, status 1 atau 2 = penuh.
+
+Belum dicoba di mouse asli oleh aplikasi ini. OpenMouse sudah menulis dan mengembalikan DPI, nama, dan polling di satu G703 asli.
+
+Sumber: OpenMouse @da38edb (record lampu, letaknya, byte polling, uji tulis G703). Fakta saja: libratbag, Solaar, Piper.

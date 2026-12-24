@@ -3,8 +3,8 @@
 //! the download's signature against the `pubkey` in tauri.conf.json, on download and again on install.
 //!
 //! - `auto_update` on: a newer version is downloaded in the background and kept on disk; it is installed by itself
-//!   the next time Wispmouse starts (passive installer, then the new version runs), or right away on "Restart &
-//!   update" (tray or window).
+//!   the next time Wispmouse starts (then the new version runs), or right away on "Restart & update" (tray or
+//!   window). The installer shows a small progress window, except when Windows started Wispmouse: then nothing.
 //! - `auto_update` off: the check only says a new version exists; nothing downloads until the user clicks.
 //! - `update_popup`: one popup per version when it is ready (auto on) or found (auto off).
 //!
@@ -153,7 +153,11 @@ fn load_pending(app: &AppHandle) -> Option<(String, Vec<u8>)> {
 async fn install_pending(app: &AppHandle) {
     let Some((version, bytes)) = load_pending(app) else { return };
     let current = app.package_info().version.to_string();
-    let Ok(updater) = app.updater() else { return };
+    let mut builder = app.updater_builder();
+    if crate::in_background() {
+        builder = builder.installer_arg("/S"); // silent: no window while the PC starts
+    }
+    let Ok(updater) = builder.build() else { return };
     match updater.check().await {
         Ok(Some(u)) if u.version == version => {
             drop_pending(app); // the installer ends this process: don't leave it to run again

@@ -24,7 +24,10 @@ pub fn gather(dev: &Handle, version: &str) -> String {
     // after diagnose: what it found out about the mouse (asleep, gone) is in State by now
     let st = if diagnose.is_some() { dev.snapshot() } else { st };
     let (date, min) = crate::winutil::local_now();
-    let head = format!("Laporan Wispmouse {version}\nWindows: {}\nTanggal: {date} {:02}:{:02}\n", windows_version(), min / 60, min % 60);
+    let mut head = format!("Laporan Wispmouse {version}\nWindows: {}\nTanggal: {date} {:02}:{:02}\n", windows_version(), min / 60, min % 60);
+    if let Some(at) = crate::device::last_crash() {
+        head += &format!("Pembaca mouse pernah berhenti karena error di {at}, lalu mulai lagi sendiri.\n");
+    }
     let text = build(&head, &st, &driver::seen(crate::hid::present_ids()), &dev.round(), diagnose);
     clean(&text)
 }
@@ -60,6 +63,10 @@ fn mouse_part(st: &State, devices: &[SeenDevice]) -> String {
     out += &format!("Terhubung: {}, menjawab: {}, aplikasi resmi terbuka: {}\n", yes(st.connected), yes(st.responding), yes(st.official_app));
     if let Some(e) = &st.error {
         out += &format!("Error: {}\n", clip(e, MAX_TEXT));
+    }
+    if !st.mice.is_empty() {
+        let list = st.mice.iter().map(|m| format!("{} ({}{}{})", m.name, m.driver, if m.active { ", dipakai" } else { "" }, if m.answers { "" } else { ", tidak menjawab" }));
+        out += &format!("Mouse yang nyambung: {}\n", list.collect::<Vec<_>>().join("; "));
     }
     let Some(c) = &st.caps else {
         return out + "Belum ada mouse yang dikenali.\n";

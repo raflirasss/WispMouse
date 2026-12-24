@@ -34,6 +34,17 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    if !cfg!(debug_assertions) {
+        std::thread::spawn(|| {
+            // Windows lists the icon a moment after it shows up, later while the PC is still starting
+            for _ in 0..60 {
+                if crate::winutil::show_on_taskbar() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        });
+    }
     Ok(())
 }
 
@@ -240,7 +251,7 @@ fn menu(app: &AppHandle, st: &State) -> tauri::Result<Menu<tauri::Wry>> {
         for (i, hz) in st.rates().iter().enumerate() {
             let idx = i as u8 + 1;
             // a rate this connection does not take (cable at a fixed rate, model limits) is shown but not offered
-            rate_items.push(CheckMenuItem::with_id(app, format!("rate:{idx}"), format!("{hz} Hz"), live && st.rate_ok(*hz), s.rate_idx == idx, None::<&str>)?);
+            rate_items.push(CheckMenuItem::with_id(app, format!("rate:{idx}"), format!("{hz} Hz"), live && st.rate_live() && st.rate_ok(*hz), s.rate_idx == idx, None::<&str>)?);
         }
     }
     let prefs = app.state::<Store>().get();

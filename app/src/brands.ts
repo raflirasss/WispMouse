@@ -63,4 +63,15 @@ const BRANDS: [RegExp, string][] = [
   [/^vgn/, "VGN"],
   [/^zaopin/, "Zaopin"],
 ];
+/** Tried on a real mouse and running well (list from the user, 2026-12-24): these get the green SUPPORTED label. */
+export const STABLE = new Set([
+  "Spirit 3315",
+  "Spirit Pro 3395 Tanjiro",
+  "Noir M1 Nex",
+  "PRO X Superlight",
+  "ATK A9 Air +",
+  "Rexus Daxa Air IV Wireless",
+  "Inno X1",
+  "Dell Pro Premium Mouse MS900 (receiver USB)",
+]);
 export const brandOf = (driver: string) => BRANDS.find(([re]) => re.test(driver))?.[1] ?? "Lainnya";

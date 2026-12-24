@@ -23,7 +23,7 @@
         <button id="wc-close" title="Tutup (app tetap jalan di tray)" aria-label="Tutup"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button>
       </div>
       <div class="ident">
-        <span class="model" id="model">SPIRIT</span>
+        <div class="model-row" id="mice-btn"><span class="model" id="model">SPIRIT</span><i class="mice-n" id="mice-n" hidden></i></div>
         <span class="link" id="link"></span>
         <span class="unk-badge" id="unk-badge" hidden title="Wispmouse mengenali jenis mouse ini, tapi model persisnya belum ada di daftar. Hanya pengaturan dasar yang tampil.">model belum dikenal</span>
       </div>
@@ -109,6 +109,7 @@
           <div class="field" data-cap="rates">
             <h2>Polling rate<small>seberapa sering mouse melapor ke PC; makin tinggi makin responsif tapi lebih boros baterai</small></h2>
             <div class="seg" id="rate"></div>
+            <p class="hint" id="rate-memory" hidden>Polling rate disimpan di memori mouse. Pilih angkanya, lalu tekan Simpan permanen.</p>
             <p class="hint" id="rate-volatile" hidden>Di mouse ini polling rate mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           </div>
           <div class="field" data-cap="debounce">
@@ -605,13 +606,16 @@
         </div>
       </div>
       <div class="page" data-page="devices" hidden>
-        <section class="panel">
+        <aside class="sd-side">
           <button data-tab="settings" class="sd-back"><i>←</i> Pengaturan</button>
-          <h2>Perangkat didukung <small id="sd-count"></small></h2>
+          <h2>Perangkat didukung</h2>
           <label class="sd-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg><input type="search" id="sd-search" placeholder="Cari mouse atau merek…" autocomplete="off" spellcheck="false" /></label>
-          <div class="sd-filter" id="sd-filter"></div>
+          <div class="sd-brands" id="sd-brands"></div>
+        </aside>
+        <section class="sd-main" id="sd-main">
+          <p class="sd-legend"><i class="sd-ok">SUPPORTED</i> <span>sudah dites dan lancar. Model lain belum kami tes di mouse asli.</span></p>
           <div id="sd-list"></div>
-          <p class="sd-note">Beta = dibuat dari software resmi, belum dites di mouse asli. Mouse lain belum didukung. Driver baru bisa ditambahkan (open source).</p>
+          <p class="sd-note">Mouse lain belum didukung. Driver baru bisa ditambahkan (open source).</p>
         </section>
       </div>
     </main>

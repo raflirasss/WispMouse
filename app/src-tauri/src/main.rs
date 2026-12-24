@@ -37,6 +37,11 @@ use protocol::{Button, Light, Settings};
 /// Passed by the autostart entry: start silently in the tray.
 const BACKGROUND_ARG: &str = "--background";
 
+/// Started by Windows, not by the user: no window may show up by itself.
+pub fn in_background() -> bool {
+    std::env::args().any(|a| a == BACKGROUND_ARG)
+}
+
 /// The settings window is created on demand and destroyed on close, so WebView2 only uses
 /// memory while it is open.
 pub fn open_settings(app: &AppHandle) {
@@ -75,9 +80,47 @@ async fn refresh(dev: Dev<'_>) -> Result<device::State, String> {
     blocking(move || h.call(Cmd::Refresh)).await
 }
 
+/// Work with another of the connected mice (`State.mice`), and remember it.
+#[tauri::command]
+async fn use_mouse(app: AppHandle, id: String) -> Result<device::State, String> {
+    blocking(move || {
+        let dev = app.state::<Handle>().inner().clone();
+        // a per-app preset is on the mouse in use: its own setup goes back first. The game is not in front any more, so
+        // watch.rs does that by itself in a few seconds; a mouse that does not answer cannot take it and is not waited for.
+        let started = std::time::Instant::now();
+        loop {
+            let (p, st) = (app.state::<Store>().get(), dev.snapshot());
+            if p.rule_restore.is_none() {
+                break;
+            }
+            if !(st.connected && st.responding) || started.elapsed().as_secs() >= 10 {
+                // with one driver for both mice it could end up on the other one
+                let to = st.mice.iter().find(|m| m.id == id);
+                if to.is_some_and(|m| m.driver == p.rule_restore_driver) {
+                    return Err("Preset aplikasi masih terpasang di mouse ini. Nyalakan mouse-nya sebentar, lalu coba lagi.".into());
+                }
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let st = dev.call(move |r| Cmd::UseMouse(id, r))?;
+        if let Some(c) = st.choice() {
+            app.state::<Store>().update(|p| p.mouse = Some(c));
+        }
+        Ok(st)
+    })
+    .await
+}
+
+/// The window came to the front, or its mouse list was opened: look again which mice are connected (`State.mice` follows).
+#[tauri::command]
+fn find_mice(dev: Dev, opened: bool) {
+    dev.send(Cmd::FindMice(opened));
+}
+
 /// "Simpan permanen di mouse" (caps `save_permanent`): only from that button.
 /// `settings` (with `base`, what the edit started from): the window's edit, for caps `stages_on_save`. `draft`: buttons,
-/// G-Shift, profile name and enabled profiles, for caps `buttons_on_save`; the macros come from the app's own store.
+/// G-Shift, profile name, lights and enabled profiles, for caps `buttons_on_save`; the macros come from the app's own store.
 #[tauri::command]
 async fn save_to_mouse(app: AppHandle, settings: Option<Settings>, base: Option<Settings>, draft: Option<driver::Draft>) -> Result<device::State, String> {
     let h = app.state::<Handle>().inner().clone();
@@ -625,6 +668,8 @@ fn reset_app(app: AppHandle) -> PrefsView {
             macro_slots_ok: keep.macro_slots_ok,
             onboard: keep.onboard,
             saver_restore: keep.saver_restore,
+            saver_restores: keep.saver_restores,
+            mouse: keep.mouse,
             rule_restore: keep.rule_restore,
             rule_restore_driver: keep.rule_restore_driver,
             rule_restore_light: keep.rule_restore_light,
@@ -657,12 +702,14 @@ fn apply_prefs_runtime(app: &AppHandle) {
 }
 
 /// Prefs that describe this PC / this mouse, not the user's taste: never exported or imported.
-const LOCAL_PREFS: [&str; 14] = [
+const LOCAL_PREFS: [&str; 16] = [
     "macros",
     "macros_by",
     "macro_slots_ok",
     "onboard",
     "saver_restore",
+    "saver_restores",
+    "mouse",
     "rule_restore",
     "rule_restore_driver",
     "rule_restore_light",
@@ -1271,13 +1318,20 @@ fn main() {
     }
     let had_old_autostart = migrate_from_spirit_tray();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_settings(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // started again while it runs: the user wants the window, Windows' own start does not
+            if !args.iter().any(|a| a == BACKGROUND_ARG) {
+                open_settings(app);
+            }
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_ARG])))
         .invoke_handler(tauri::generate_handler![
             get_state,
             supported_mice,
             refresh,
+            use_mouse,
+            find_mice,
             save_to_mouse,
             apply_settings,
             apply_buttons,
@@ -1396,7 +1450,8 @@ fn main() {
             // diagnostics: SPIRIT_TRAY_LOG=<file> appends every state change as one JSON line
             let log = std::env::var_os("SPIRIT_TRAY_LOG");
             let shown = Mutex::new(String::new());
-            let dev = device::spawn(move |st, ev| {
+            let picked = app.state::<Store>().get().mouse;
+            let dev = device::spawn(picked, move |st, ev| {
                 if let Some(path) = &log {
                     use std::io::Write;
                     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
@@ -1407,16 +1462,19 @@ fn main() {
                     h.state::<History>().record(b.percent, st.charging(), &watch::driver_id(st));
                 }
                 if let device::Event::Wrote(s, b, l, p) = &ev {
-                    h.state::<undo::Undo>().push(s.clone(), st.hz_of(s.rate_idx), driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), *b), l.clone(), *p, &watch::driver_id(st));
+                    h.state::<undo::Undo>().push(s.clone(), st.hz_of(s.rate_idx), driver::stored_buttons(st.caps.as_ref().is_some_and(|c| c.buttons), *b), l.clone(), *p, &watch::driver_id(st), st.model_name());
                 }
                 if let Some(dpi) = st.settings.as_ref().and_then(stats::known_dpi) {
                     stats::DPI.store(dpi, std::sync::atomic::Ordering::Relaxed);
                 }
-                let mut o = observer.lock().unwrap();
+                // the worker goes on after a panic in here (device.rs `guarded`), and so do these two
+                let mut o = observer.lock().unwrap_or_else(|e| e.into_inner());
                 let p = h.state::<Store>().get();
                 (o.low, o.full_at) = (p.low_at, p.full_at);
-                if matches!(ev, device::Event::Reread) {
-                    o.skip_settings(st);
+                match ev {
+                    device::Event::Reread => o.skip_settings(st),
+                    device::Event::Switched => o.switched(st),
+                    _ => {}
                 }
                 if let Some(msg) = o.on_state(st) {
                     watch::popup(&h, msg);
@@ -1426,7 +1484,7 @@ fn main() {
                 let _ = h.emit("state", st);
                 // another mouse: the window's macro list is that mouse's own
                 let id = watch::driver_id(st);
-                if std::mem::replace(&mut *shown.lock().unwrap(), id.clone()) != id {
+                if std::mem::replace(&mut *shown.lock().unwrap_or_else(|e| e.into_inner()), id.clone()) != id {
                     let _ = h.emit("prefs", prefs_view(&h));
                 }
                 if let device::Event::DpiButton(stage) = ev {
@@ -1438,7 +1496,7 @@ fn main() {
             watch::start_app_rules(app.handle().clone());
             watch::start_reminder(app.handle().clone());
 
-            if !std::env::args().any(|a| a == BACKGROUND_ARG) {
+            if !in_background() {
                 open_settings(app.handle());
             }
             Ok(())

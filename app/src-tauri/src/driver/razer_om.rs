@@ -1,18 +1,21 @@
 // Ported from OpenMouse (AGPL-3.0) @f9aa90b: src/razer/devices.ts, src/razer/codec.ts, src/drivers/razer/hid.ts,
 // src/drivers/razer/viper-hid.ts, src/drivers/razer/viper-mini-hid.ts, src/drivers/razer/cobra-hid.ts
+// Two lift-off heights, rotation, sensitivity curve and 8000 Hz: OpenMouse-Project/mouse-protocol (AGPL-3.0) @da38edb:
+// src/razer/codec.ts, src/razer/devices.ts, src/drivers/razer/hid.ts
 //! The Razer mice OpenMouse drives and razer.rs does not, and Razer mice no list has yet. Same 90-byte feature report
 //! as razer.rs (frames and replies are its `frame` / `parse_reply`), but OpenMouse's commands and argument bytes, with
 //! one fixed transaction id per product. See docs/razer-protocol.md.
 //!
-//! Read: firmware, DPI, DPI stages, polling (both commands), battery, sleep, low power limit, lift-off, scroll wheel,
-//! light brightness, buttons. Written, only the field the user changed, read back and undone on a mismatch: those except
-//! firmware and battery. Never firmware/DFU, pairing, serial, device mode or 8000 Hz.
+//! Read: firmware, DPI, DPI stages, polling (both commands), battery, sleep, low power limit, lift-off, rotation,
+//! sensitivity curve, receiver light, scroll wheel, light brightness, buttons. Written, only the field the user changed,
+//! read back and undone on a mismatch: those except firmware and battery. Never firmware/DFU, pairing, serial or device
+//! mode; 8000 Hz only on the receiver of the Viper V3 Pro.
 
 use std::collections::BTreeMap;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use super::razer::{self, crc, frame, parse_battery, parse_reply, parse_stages, with_cable, Cmd, Reply, Stages, LEN};
+use super::razer::{self, crc, err_text, frame, parse_battery, parse_stages, talk, with_cable, Cmd, Pace, Stages, XErr, ANGLE, ANGLE_OFF, LEN};
 use super::razer_keys::{self as keys, Record};
 use super::{ButtonAction, Caps, Connect, Ctx, DpiRange, Driver, Extra, Limits, Onboard, CONFIG_DIR, NO_ONBOARD, TOGGLE, UNKNOWN_BUTTON};
 use crate::device::Event;
@@ -40,7 +43,18 @@ const GET_RATE: Cmd = (1, 0x00, 0x85);
 const SET_RATE: Cmd = (1, 0x00, 0x05);
 const GET_LOW: Cmd = (2, 0x07, 0x81);
 const SET_LOW: Cmd = (2, 0x07, 0x01);
+/// `[_, _, level, lift-off - 1, landing - 1]`: the level of the simple mode and the two heights of the other one.
 const GET_LIFT: Cmd = (5, 0x0B, 0x85);
+/// `[0, 4, lift-off - 1, landing - 1, 0..]`; refused (status 3) until that mode is switched on (`ARM`).
+const SET_PAIR: Cmd = (10, 0x0B, 0x05);
+/// Dynamic Sensitivity: `[1, on]`, and its curve `[1, 0 classic / 1 natural / 2 jump / 3 custom]`.
+const GET_SENS: Cmd = (2, 0x0B, 0x90);
+const SET_SENS: Cmd = (2, 0x0B, 0x10);
+const GET_CURVE: Cmd = (2, 0x0B, 0x91);
+const SET_CURVE: Cmd = (2, 0x0B, 0x11);
+/// What the light of the receiver shows (openrazer, under `T_FF`).
+const GET_DONGLE: Cmd = (1, 0x07, 0x90);
+const SET_DONGLE: Cmd = (1, 0x07, 0x10);
 const GET_WHEEL: Cmd = (2, 0x02, 0x94);
 const SET_WHEEL: Cmd = (2, 0x02, 0x14);
 const GET_REEL: Cmd = (2, 0x02, 0x97);
@@ -55,6 +69,7 @@ const SET_GLOW_STD: Cmd = (3, 0x03, 0x03);
 const ZONES: [u8; 2] = [1, 4];
 const BACKLIGHT: u8 = 5;
 
+const RATES_8K: [u16; 6] = [125, 500, 1000, 2000, 4000, 8000];
 const RATES: [u16; 5] = [125, 500, 1000, 2000, 4000];
 const RATES_1K: [u16; 3] = [125, 500, 1000];
 const DPI_MIN: u16 = 100;
@@ -72,6 +87,8 @@ pub struct Spec {
     max_dpi: u16,
     /// Takes 2000 and 4000 Hz.
     fast: bool,
+    /// And 8000 Hz.
+    top: bool,
     /// Ask the extended polling command first (the other one is the fallback).
     ext: bool,
     /// The extended polling write is repeated (selector 1) under this transaction id.
@@ -84,7 +101,7 @@ pub struct Spec {
 }
 
 const fn s(pid: u16, tid: u8, max_dpi: u16) -> Spec {
-    Spec { pid, tid, max_dpi, fast: false, ext: false, commit: None, get_store: 1, set_store: 1, table: true }
+    Spec { pid, tid, max_dpi, fast: false, top: false, ext: false, commit: None, get_store: 1, set_store: 1, table: true }
 }
 
 impl Spec {
@@ -95,6 +112,10 @@ impl Spec {
     const fn fast(mut self) -> Spec {
         self.fast = true;
         self.ext = true;
+        self
+    }
+    const fn top(mut self) -> Spec {
+        self.top = true;
         self
     }
     const fn commit(mut self) -> Spec {
@@ -144,7 +165,8 @@ static WIRELESS: [Spec; 52] = [
 ];
 
 static LIFT: [Spec; 2] = [s(0x00A5, T_1F, 30000), s(0x00A6, T_1F, 30000).ext()];
-static V3: [Spec; 3] = [s(0x00C0, T_1F, 35000), s(0x00C1, T_1F, 35000).fast().commit(), s(0x00B8, T_1F, 30000)];
+static V3: [Spec; 2] = [s(0x00C0, T_1F, 35000), s(0x00C1, T_1F, 35000).fast().top().commit()];
+static V3_HS: [Spec; 1] = [s(0x00B8, T_1F, 30000)];
 static MINI: [Spec; 1] = [s(0x008A, T_FF, 8500).store(0, 1).no_table()];
 static WHEEL_PRO: [Spec; 6] = [
     s(0x00AA, T_1F, 30000), s(0x00AB, T_1F, 30000), s(0x00CC, T_1F, 35000), s(0x00CD, T_1F, 35000), s(0x00D6, T_1F, 35000),
@@ -156,7 +178,7 @@ static DIAMONDBACK: [Spec; 1] = [s(0x004C, T_FF, 16000)];
 /// The cable of the mouse called `name`, when one is plugged in and not marked as failed. It may belong to another group
 /// than its receiver (some older mice are listed as two products, the cable one without a battery).
 fn cable_of(name: &str, plugged: &[u16], failed: &[(u16, Option<Instant>)]) -> Option<u16> {
-    let groups: [&[Spec]; 8] = [&WIRED, &WIRELESS, &LIFT, &V3, &MINI, &WHEEL_PRO, &BASILISK_V3, &DIAMONDBACK];
+    let groups: [&[Spec]; 9] = [&WIRED, &WIRELESS, &LIFT, &V3, &V3_HS, &MINI, &WHEEL_PRO, &BASILISK_V3, &DIAMONDBACK];
     let mut specs = groups.iter().flat_map(|g| g.iter());
     specs
         .find(|c| info(c.pid) == (name, false) && plugged.contains(&c.pid) && !failed.iter().any(|f| f.0 == c.pid))
@@ -178,6 +200,14 @@ fn info(pid: u16) -> (&'static str, bool) {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Feat {
     Lift,
+    /// Lift, or a lift-off and a landing height of their own.
+    Lift2,
+    /// The sensor turned by some degrees.
+    Turn,
+    /// Dynamic Sensitivity.
+    Curve,
+    /// The light of the receiver.
+    Dongle,
     Wheel,
     Accel,
     Reel,
@@ -198,23 +228,81 @@ fn from_percent(p: u16) -> u8 {
     ((p.min(100) * 255 + 50) / 100) as u8
 }
 
-impl Feat {
-    fn key(self) -> &'static str {
-        match self {
-            Feat::Lift => "lod",
-            Feat::Wheel => "wheel_mode",
-            Feat::Accel => "wheel_accel",
-            Feat::Reel => "smart_reel",
-            Feat::Sleep => "sleep",
-            Feat::LowPower => "low_power",
-            Feat::Glow | Feat::GlowStd => "glow",
+/// "lod" value of the mode with two heights.
+const TWO: u16 = 4;
+/// Makes the mouse take `SET_PAIR`.
+const ARM: [u8; 4] = [0, 4, 4, 1];
+
+/// The two heights (lift-off, landing) in Synapse's numbers. Landing is always the lower one: the mouse stores another
+/// pair without a word, but Synapse cannot even show it.
+fn pair_of(a: &[u8]) -> Option<(u16, u16)> {
+    let (up, down) = (*a.get(3)? as u16 + 1, *a.get(4)? as u16 + 1);
+    ((2..=26).contains(&up) && down < up).then_some((up, down))
+}
+
+/// What a request for the lift-off settings `[lod, lift_off, landing]` comes to. The heights count only in their mode, and
+/// landing gives way, as Synapse's slider does.
+fn settle_lift(want: &mut [Option<u16>], cur: &[Option<u16>]) {
+    if want[0] != Some(TWO) {
+        want[1..].copy_from_slice(&cur[1..]);
+        return;
+    }
+    let up = want[1].unwrap_or(2);
+    want[1] = Some(up);
+    want[2] = Some(want[2].unwrap_or(1).min(up - 1));
+}
+
+/// Writes for `[lod, lift_off, landing]` and those that undo them. Writing a level is what leaves the mode with two heights.
+fn lift_change(want: &[Option<u16>], raw: &Raw, two: bool) -> (Vec<(Cmd, Vec<u8>)>, Vec<(Cmd, Vec<u8>)>) {
+    let a = &raw[0].1;
+    let level = |v: u8| (razer::SET_LIFT, vec![0, 4, 1, v]);
+    let pair = |(up, down): (u16, u16)| {
+        vec![(razer::SET_LIFT, ARM.to_vec()), (SET_PAIR, vec![0, 4, up as u8 - 1, down as u8 - 1, 0, 0, 0, 0, 0, 0])]
+    };
+    let old_pair = pair_of(a).map(pair).unwrap_or_default();
+    match want {
+        [Some(TWO), Some(up), Some(down)] => {
+            let mut undo = old_pair;
+            if !two {
+                undo.push(level(a[2]));
+            }
+            (pair((*up, *down)), undo)
         }
+        [Some(v), ..] => (vec![level(v.saturating_sub(1) as u8)], if two { old_pair } else { vec![level(a[2])] }),
+        _ => (vec![], vec![]),
+    }
+}
+
+impl Feat {
+    /// The settings it holds, in the order of `parse`.
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            Feat::Lift => &["lod"],
+            Feat::Lift2 => &["lod", "lift_off", "landing"],
+            Feat::Turn => &["angle_fix"],
+            Feat::Curve => &["dynamic_sens"],
+            Feat::Dongle => &["rx_light"],
+            Feat::Wheel => &["wheel_mode"],
+            Feat::Accel => &["wheel_accel"],
+            Feat::Reel => &["smart_reel"],
+            Feat::Sleep => &["sleep"],
+            Feat::LowPower => &["low_power"],
+            Feat::Glow | Feat::GlowStd => &["glow"],
+        }
+    }
+
+    fn tid(self, spec: &Spec) -> u8 {
+        if self == Feat::Dongle { T_FF } else { spec.tid }
     }
 
     /// (command, args, shortest reply)
     fn reads(self) -> Vec<(Cmd, Vec<u8>, usize)> {
         match self {
             Feat::Lift => vec![(GET_LIFT, vec![], 3)],
+            Feat::Lift2 => vec![(GET_LIFT, vec![], 5)],
+            Feat::Turn => vec![(razer::GET_ANGLE, vec![1], 3)],
+            Feat::Curve => vec![(GET_SENS, vec![1], 2), (GET_CURVE, vec![1], 2)],
+            Feat::Dongle => vec![(GET_DONGLE, vec![], 1)],
             Feat::Wheel => vec![(GET_WHEEL, vec![1], 2)],
             Feat::Accel => vec![(razer::GET_WHEEL_ACCEL, vec![1], 2)],
             Feat::Reel => vec![(GET_REEL, vec![1], 2)],
@@ -225,11 +313,30 @@ impl Feat {
         }
     }
 
-    /// The value the answers hold; None = a state with no name here (two zones at different brightness).
-    fn parse(self, r: &Raw) -> Option<u16> {
+    /// The value of each key; None = a state with no name here (two zones at different brightness). `two`: `Held::two`.
+    fn parse(self, r: &Raw, two: bool) -> Vec<Option<u16>> {
+        if self != Feat::Lift2 {
+            return vec![self.parse_one(r)];
+        }
+        let pair = pair_of(&r[0].1);
+        vec![if two { Some(TWO) } else { Feat::Lift.parse_one(r) }, pair.map(|p| p.0), pair.map(|p| p.1)]
+    }
+
+    fn parse_one(self, r: &Raw) -> Option<u16> {
         let a = &r.first()?.1;
         match self {
-            Feat::Lift => (a[2] <= 2).then(|| a[2] as u16 + 1),
+            Feat::Lift | Feat::Lift2 => (a[2] <= 2).then(|| a[2] as u16 + 1),
+            Feat::Turn => match a[1] {
+                0 => Some(ANGLE_OFF),
+                1 => Some(a[2] as u16),
+                _ => None,
+            },
+            Feat::Curve => match (a[1], r.get(1)?.1[1]) {
+                (0, _) => Some(0),
+                (1, c @ 0..=2) => Some(c as u16 + 1),
+                _ => None,
+            },
+            Feat::Dongle => Some(a[0] as u16),
             Feat::Wheel => Some(a[1] as u16),
             Feat::Accel | Feat::Reel => Some((a[1] != 0) as u16),
             Feat::Sleep => Some(u16::from_be_bytes([a[0], a[1]])),
@@ -238,10 +345,17 @@ impl Feat {
         }
     }
 
-    /// The commands that set `v`, one per answer read.
+    /// The commands that set `v` (`Lift2`: `lift_change`).
     fn writes(self, v: u16, r: &Raw) -> Vec<(Cmd, Vec<u8>)> {
         match self {
-            Feat::Lift => vec![(razer::SET_LIFT, vec![0, 4, 1, v.saturating_sub(1) as u8])],
+            Feat::Lift | Feat::Lift2 => vec![(razer::SET_LIFT, vec![0, 4, 1, v.saturating_sub(1) as u8])],
+            // off keeps the stored angle
+            Feat::Turn if v == ANGLE_OFF => vec![(razer::SET_ANGLE, vec![1, 0, r[0].1[2]])],
+            Feat::Turn => vec![(razer::SET_ANGLE, vec![1, 1, v as u8])],
+            // off keeps the stored curve; on: the curve first
+            Feat::Curve if v == 0 => vec![(SET_SENS, vec![1, 0])],
+            Feat::Curve => vec![(SET_CURVE, vec![1, v as u8 - 1]), (SET_SENS, vec![1, 1])],
+            Feat::Dongle => vec![(SET_DONGLE, vec![v as u8])],
             Feat::Wheel => vec![(SET_WHEEL, vec![1, v as u8])],
             Feat::Accel => vec![(razer::SET_WHEEL_ACCEL, vec![1, v as u8])],
             Feat::Reel => vec![(SET_REEL, vec![1, v as u8])],
@@ -256,7 +370,13 @@ impl Feat {
     fn restore(self, r: &Raw) -> Vec<(Cmd, Vec<u8>)> {
         let a = &r[0].1;
         match self {
-            Feat::Lift => vec![(razer::SET_LIFT, vec![0, 4, 1, a[2]])],
+            Feat::Lift | Feat::Lift2 => vec![(razer::SET_LIFT, vec![0, 4, 1, a[2]])],
+            Feat::Turn => vec![(razer::SET_ANGLE, vec![1, a[1], a[2]])],
+            Feat::Curve => {
+                let curve = r.get(1).map(|(_, c)| (SET_CURVE, vec![1, c[1]]));
+                curve.into_iter().chain([(SET_SENS, vec![1, a[1]])]).collect()
+            }
+            Feat::Dongle => vec![(SET_DONGLE, vec![a[0]])],
             Feat::Wheel => vec![(SET_WHEEL, vec![1, a[1]])],
             Feat::Accel => vec![(razer::SET_WHEEL_ACCEL, vec![1, a[1]])],
             Feat::Reel => vec![(SET_REEL, vec![1, a[1]])],
@@ -284,17 +404,6 @@ const fn a(group: &'static str, label: &'static str, code: Button) -> ButtonActi
     ButtonAction { group, label, code }
 }
 
-/// Viper V3: what OpenMouse wrote and confirmed on it.
-static ACTIONS_V3: [ButtonAction; 8] = [
-    a("Mouse", "Klik kiri", LEFT),
-    a("Mouse", "Klik kanan", RIGHT),
-    a("Mouse", "Back", BACK),
-    a("Mouse", "Forward", FORWARD),
-    a("Mouse", "Scroll atas", WHEEL_UP),
-    a("Mouse", "Scroll bawah", WHEEL_DOWN),
-    a("Mouse", "Nonaktif", OFF),
-    a("DPI", "Ganti stage DPI", DPI_CYCLE),
-];
 static ACTIONS_MINI: [ButtonAction; 6] = [
     a("Mouse", "Klik kiri", LEFT),
     a("Mouse", "Klik kanan", RIGHT),
@@ -312,37 +421,28 @@ pub struct Buttons {
     read_tid: Option<u8>,
     write_tid: u8,
     actions: &'static [ButtonAction],
-    /// Takes keyboard keys.
-    keys: bool,
+    /// Every button takes every action.
+    free: bool,
 }
 
-/// Viper V3 Pro / HyperSpeed: the middle button's write was never confirmed by pressing it, so it is left alone.
+/// Viper V3 Pro / HyperSpeed: Razer calls all eight controls programmable. The records are the ones Synapse Web writes to
+/// the V4 mice with the same buttons; pressed and confirmed on a V3 Pro so far: mouse buttons, wheel, DPI button and off.
 static BUTTONS_V3: Buttons =
-    Buttons { ids: [1, 2, 0, 4, 5, 0x60, 9, 10], read_tid: None, write_tid: T_BUTTON, actions: &ACTIONS_V3, keys: false };
+    Buttons { ids: [1, 2, 3, 4, 5, 0x60, 9, 10], read_tid: None, write_tid: T_BUTTON, actions: keys::ACTIONS, free: true };
 static BUTTONS_MINI: Buttons =
-    Buttons { ids: [1, 2, 3, 4, 5, 0x60, 0, 0], read_tid: Some(T_1F), write_tid: T_1F, actions: &ACTIONS_MINI, keys: true };
+    Buttons { ids: [1, 2, 3, 4, 5, 0x60, 0, 0], read_tid: Some(T_1F), write_tid: T_1F, actions: &ACTIONS_MINI, free: false };
 
 impl Buttons {
-    /// The record for `b` on control `id`, when that control takes it.
-    fn record(&self, id: u8, b: &Button) -> Result<Record, String> {
+    /// The record for `b`, when these mice take it.
+    fn record(&self, b: &Button) -> Result<Record, String> {
+        if self.free {
+            return keys::encode(b, self.actions, false);
+        }
         if b[0] == 0x10 {
-            if !self.keys {
-                return Err("aksi tombol tidak dikenal".into());
-            }
             if b[1] == 0 && b[2] >= 224 {
                 return Err("kombinasi yang isinya hanya Ctrl/Shift/Alt/Win tidak didukung mouse ini".into());
             }
             return keys::encode(b, self.actions, false);
-        }
-        // the wheel and the DPI button of the V3 only switch between their own job and off
-        let fits = match (id, self.keys) {
-            (9, _) => [WHEEL_UP, OFF].contains(b),
-            (10, _) => [WHEEL_DOWN, OFF].contains(b),
-            (0x60, false) => [DPI_CYCLE, OFF].contains(b),
-            _ => ![WHEEL_UP, WHEEL_DOWN, DPI_CYCLE].contains(b),
-        };
-        if !fits {
-            return Err("aksi ini tidak bisa dipasang di tombol itu".into());
         }
         keys::encode(b, self.actions, false)
     }
@@ -369,6 +469,13 @@ const WHEEL: &[(u16, &str)] = &[(0, "Bergerigi"), (1, "Bebas")];
 const GLOW: &[(u16, &str)] = &[(0, "Mati"), (25, "25%"), (50, "50%"), (75, "75%"), (100, "100%")];
 
 const X_LOD: Extra = extra("lod", "Lift-off distance", LOD);
+/// `X_LOD` with the mode of two heights, which are the two sliders after it (the window shows them only in that mode).
+const X_LOD2: Extra = extra("lod", "Lift-off distance", &[(1, "Rendah"), (2, "Sedang"), (3, "Tinggi"), (TWO, "Asimetris")]);
+const X_UP: Extra = extra("lift_off", "Tinggi saat diangkat", &[]);
+const X_DOWN: Extra = extra("landing", "Tinggi saat ditaruh", &[]);
+const X_TURN: Extra = extra("angle_fix", "Koreksi sudut", ANGLE);
+const X_CURVE: Extra = extra("dynamic_sens", "Sensitivitas dinamis", &[(0, "Mati"), (1, "Klasik"), (2, "Natural"), (3, "Lompat")]);
+const X_DONGLE: Extra = extra("rx_light", "Lampu receiver", &[(1, "Status koneksi"), (2, "Level baterai"), (3, "Baterai lemah")]);
 const X_SLEEP: Extra = extra("sleep", "Tidur setelah", SLEEP);
 const X_LOW: Extra = extra("low_power", "Hemat daya saat baterai di bawah", LOW_POWER);
 const X_WHEEL: Extra = extra("wheel_mode", "Mode roda scroll", WHEEL);
@@ -378,17 +485,20 @@ const X_GLOW: Extra = extra("glow", "Kecerahan lampu", GLOW);
 
 static EX_POWER: [Extra; 2] = [X_SLEEP, X_LOW];
 static EX_LIFT: [Extra; 3] = [X_LOD, X_SLEEP, X_LOW];
+static EX_LIFT2: [Extra; 5] = [X_LOD2, X_UP, X_DOWN, X_SLEEP, X_LOW];
+static EX_V3: [Extra; 8] = [X_LOD2, X_UP, X_DOWN, X_TURN, X_CURVE, X_SLEEP, X_LOW, X_DONGLE];
 static EX_WHEEL: [Extra; 5] = [X_WHEEL, X_ACCEL, X_REEL, X_SLEEP, X_LOW];
 static EX_BASILISK_V3: [Extra; 4] = [X_WHEEL, X_ACCEL, X_REEL, X_GLOW];
 static EX_GLOW: [Extra; 1] = [X_GLOW];
 
 const ONBOARD_V3: Onboard = Onboard {
-    remappable: &[1, 3, 4, 5, 6, 7],
-    button_actions: &ACTIONS_V3,
+    remappable: &[1, 2, 3, 4, 5, 6, 7],
+    button_actions: keys::ACTIONS,
     button_labels: &["Kiri", "Kanan", "Tengah", "Belakang", "Depan", "Tombol DPI", "Scroll atas", "Scroll bawah"],
-    no_key_combos: true,
+    stages_editable: true,
     ..NO_ONBOARD
 };
+const ONBOARD_STAGES: Onboard = Onboard { stages_editable: true, ..NO_ONBOARD };
 const ONBOARD_MINI: Onboard = Onboard {
     remappable: &[1, 2, 3, 4, 5],
     button_actions: &ACTIONS_MINI,
@@ -409,7 +519,8 @@ const fn ids<const N: usize>(list: &[Spec; N]) -> [(u16, u16); N] {
 static WIRED_IDS: [(u16, u16); 48] = ids(&WIRED);
 static WIRELESS_IDS: [(u16, u16); 52] = ids(&WIRELESS);
 static LIFT_IDS: [(u16, u16); 2] = ids(&LIFT);
-static V3_IDS: [(u16, u16); 3] = ids(&V3);
+static V3_IDS: [(u16, u16); 2] = ids(&V3);
+static V3_HS_IDS: [(u16, u16); 1] = ids(&V3_HS);
 static MINI_IDS: [(u16, u16); 1] = ids(&MINI);
 static WHEEL_IDS: [(u16, u16); 6] = ids(&WHEEL_PRO);
 static BASILISK_V3_IDS: [(u16, u16); 2] = ids(&BASILISK_V3);
@@ -494,17 +605,11 @@ pub static CAPS_WIRELESS: Caps = caps(
     &WIRELESS_IDS,
 );
 pub static CAPS_LIFT: Caps =
-    caps("razer-viper-v2-pro", &["Razer Viper V2 Pro"], 30000, &RATES_1K, true, &EX_LIFT, NO_ONBOARD, &LIFT_IDS);
-pub static CAPS_V3: Caps = caps(
-    "razer-viper-v3",
-    &["Razer Viper V3 Pro", "Razer Viper V3 HyperSpeed"],
-    35000,
-    &RATES,
-    true,
-    &EX_LIFT,
-    ONBOARD_V3,
-    &V3_IDS,
-);
+    caps("razer-viper-v2-pro", &["Razer Viper V2 Pro"], 30000, &RATES_1K, true, &EX_LIFT2, ONBOARD_STAGES, &LIFT_IDS);
+pub static CAPS_V3: Caps =
+    caps("razer-viper-v3", &["Razer Viper V3 Pro"], 35000, &RATES_8K, true, &EX_V3, ONBOARD_V3, &V3_IDS);
+pub static CAPS_V3_HS: Caps =
+    caps("razer-viper-v3-hs", &["Razer Viper V3 HyperSpeed"], 30000, &RATES_1K, true, &EX_LIFT, ONBOARD_V3, &V3_HS_IDS);
 pub static CAPS_MINI: Caps = {
     let mut c = caps("razer-viper-mini", &["Razer Viper Mini"], 8500, &RATES_1K, false, &[], ONBOARD_MINI, &MINI_IDS);
     // no stage table
@@ -565,9 +670,13 @@ const fn model(caps: &'static Caps, specs: &'static [Spec], feats: &'static [Fea
 
 pub static WIRED_MICE: Model = model(&CAPS_WIRED, &WIRED, &[]);
 pub static WIRELESS_MICE: Model = model(&CAPS_WIRELESS, &WIRELESS, &[Feat::Sleep, Feat::LowPower]);
-pub static VIPER_V2_PRO: Model = model(&CAPS_LIFT, &LIFT, &[Feat::Lift, Feat::Sleep, Feat::LowPower]);
-pub static VIPER_V3: Model =
-    Model { buttons: Some(&BUTTONS_V3), ..model(&CAPS_V3, &V3, &[Feat::Lift, Feat::Sleep, Feat::LowPower]) };
+pub static VIPER_V2_PRO: Model = model(&CAPS_LIFT, &LIFT, &[Feat::Lift2, Feat::Sleep, Feat::LowPower]);
+pub static VIPER_V3: Model = Model {
+    buttons: Some(&BUTTONS_V3),
+    ..model(&CAPS_V3, &V3, &[Feat::Lift2, Feat::Turn, Feat::Curve, Feat::Sleep, Feat::LowPower, Feat::Dongle])
+};
+pub static VIPER_V3_HS: Model =
+    Model { buttons: Some(&BUTTONS_V3), ..model(&CAPS_V3_HS, &V3_HS, &[Feat::Lift, Feat::Sleep, Feat::LowPower]) };
 pub static VIPER_MINI: Model = Model { buttons: Some(&BUTTONS_MINI), ..model(&CAPS_MINI, &MINI, &[]) };
 pub static BASILISK_PRO: Model =
     model(&CAPS_WHEEL, &WHEEL_PRO, &[Feat::Wheel, Feat::Accel, Feat::Reel, Feat::Sleep, Feat::LowPower]);
@@ -586,6 +695,8 @@ struct Held {
     /// (extended command, wire code)
     rate: Option<(bool, u8)>,
     feats: Vec<(Feat, Raw)>,
+    /// The mouse uses the two heights, not the level (`Feat::Lift2`).
+    two: bool,
 }
 
 fn hz_of(ext: bool, code: u8) -> u16 {
@@ -613,9 +724,10 @@ fn settings_of(c: &Caps, h: &Held) -> Settings {
     };
     let mut extras = BTreeMap::new();
     for (f, raw) in &h.feats {
-        let listed = |v: &u16| c.extras.iter().any(|x| x.key == f.key() && x.accepts(*v));
-        if let Some(v) = f.parse(raw).filter(listed) {
-            extras.insert(f.key().to_string(), v);
+        for (&key, v) in f.keys().iter().zip(f.parse(raw, h.two)) {
+            if let Some(v) = v.filter(|v| c.extras.iter().any(|x| x.key == key && x.accepts(*v))) {
+                extras.insert(key.to_string(), v);
+            }
         }
     }
     let hz = h.rate.map_or(0, |(ext, code)| hz_of(ext, code));
@@ -664,17 +776,22 @@ fn rate_write(spec: &Spec, ext: bool, code: u8) -> Vec<Write> {
     w
 }
 
-/// Rates this product may be set to. The legacy polling command (`ext` false) stops at 1000 Hz, which is how the dock
-/// says its mouse does too.
+/// Rates this product may be set to (the start of its caps' list). The legacy polling command (`ext` false) stops at
+/// 1000 Hz, which is how the dock says its mouse does too.
 fn rates_of(c: &Caps, spec: &Spec, ext: Option<bool>) -> &'static [u16] {
-    let fast = spec.fast && ext != Some(false);
-    if fast { c.rates_hz } else { &c.rates_hz[..3] }
+    let n = match ext {
+        Some(false) => 3,
+        _ if spec.top => 6,
+        _ if spec.fast => 5,
+        _ => 3,
+    };
+    &c.rates_hz[..n]
 }
 
 /// Decides what to write: only what `new` changes from `h`, the answers read just before.
 fn plan(c: &Caps, spec: &Spec, max_dpi: u16, new: &Settings, h: &Held) -> Result<Vec<Step>, String> {
     let cur = settings_of(c, h);
-    if new.dpi_count != cur.dpi_count {
+    if new.dpi_count != cur.dpi_count && !(h.table.is_some() && c.takes_stages(new.dpi_count)) {
         return Err("jumlah stage DPI tidak boleh diubah".into());
     }
     if new.active_stage < 1 || new.active_stage > new.dpi_count {
@@ -697,8 +814,13 @@ fn plan(c: &Caps, spec: &Spec, max_dpi: u16, new: &Settings, h: &Held) -> Result
         Some(table) => {
             let mut want = table.clone();
             want.active = new.active_stage;
+            // more or fewer stages: the ids go on counting from the first one
+            let (had, first) = (table.list.len(), table.list[0].0);
+            want.list = (0..new.dpi_count as usize)
+                .map(|i| table.list.get(i).copied().unwrap_or((first.wrapping_add(i as u8), 0, 0)))
+                .collect();
             for (i, st) in want.list.iter_mut().enumerate() {
-                if new.dpi[i] != cur.dpi[i] {
+                if new.dpi[i] != cur.dpi[i] || i >= had {
                     check(i, new.dpi[i])?;
                     (st.1, st.2) = (new.dpi[i], new.dpi[i]);
                 }
@@ -707,7 +829,7 @@ fn plan(c: &Caps, spec: &Spec, max_dpi: u16, new: &Settings, h: &Held) -> Result
                 let at = want.active as usize - 1;
                 let (mut write, mut undo) = (Vec::new(), Vec::new());
                 // the DPI in use changes only when the active stage or its value does
-                if want.active != table.active || want.list[at] != table.list[at] {
+                if want.active != table.active || table.list.get(at) != Some(&want.list[at]) {
                     write.push(dpi_write(spec, want.list[at].1, want.list[at].2));
                     undo.push(dpi_write(spec, h.dpi.0, h.dpi.1));
                 }
@@ -732,7 +854,7 @@ fn plan(c: &Caps, spec: &Spec, max_dpi: u16, new: &Settings, h: &Held) -> Result
             return Err("polling rate itu tidak didukung mouse ini".into());
         }
         let code = ((if ext { 8000 } else { 1000 }) / target) as u8;
-        // an old rate we do not write (8000 Hz) is not put back
+        // an old rate we do not write is not put back
         let undo = if rates_of(c, spec, Some(ext)).contains(&hz_of(ext, old)) { rate_write(spec, ext, old) } else { vec![] };
         steps.push(Step { write: rate_write(spec, ext, code), undo });
         hz = target;
@@ -743,20 +865,27 @@ fn plan(c: &Caps, spec: &Spec, max_dpi: u16, new: &Settings, h: &Held) -> Result
         if !x.accepts(*v) {
             return Err(format!("nilai {v} tidak valid untuk {}", x.label));
         }
-        if !h.feats.iter().any(|(f, _)| f.key() == k) {
+        if !h.feats.iter().any(|(f, _)| f.keys().contains(&k.as_str())) {
+            // over the cable there is no receiver to ask: a preset keeps its value for later
+            if Feat::Dongle.keys().contains(&k.as_str()) {
+                continue;
+            }
             return Err(format!("{} tidak terbaca dari mouse ini", x.label));
         }
     }
     for (f, raw) in &h.feats {
-        let Some(&v) = new.extras.get(f.key()) else { continue };
-        if cur.extras.get(f.key()) == Some(&v) {
-            continue;
+        let now = f.parse(raw, h.two);
+        let mut want: Vec<_> = f.keys().iter().zip(&now).map(|(k, v)| new.extras.get(*k).copied().or(*v)).collect();
+        if *f == Feat::Lift2 && want != now {
+            settle_lift(&mut want, &now);
         }
+        let Some(v) = want[0].filter(|_| want != now) else { continue };
         if *f == Feat::LowPower && hz > 1000 {
             return Err("hemat daya hanya bisa diatur di polling rate 1000 Hz ke bawah".into());
         }
-        let tid = |w: Vec<(Cmd, Vec<u8>)>| w.into_iter().map(|(c, a)| (c, a, spec.tid)).collect::<Vec<Write>>();
-        steps.push(Step { write: tid(f.writes(v, raw)), undo: tid(f.restore(raw)) });
+        let (write, undo) = if *f == Feat::Lift2 { lift_change(&want, raw, h.two) } else { (f.writes(v, raw), f.restore(raw)) };
+        let tid = |w: Vec<(Cmd, Vec<u8>)>| w.into_iter().map(|(c, a)| (c, a, f.tid(spec))).collect::<Vec<Write>>();
+        steps.push(Step { write: tid(write), undo: tid(undo) });
     }
     Ok(steps)
 }
@@ -765,9 +894,9 @@ fn plan(c: &Caps, spec: &Spec, max_dpi: u16, new: &Settings, h: &Held) -> Result
 
 /// Commands that may put back a value the app itself would not write. Not polling: an old rate is only put back when it
 /// is one the app writes, so those undo frames go through the normal rules below.
-const UNDO: [Cmd; 11] = [
+const UNDO: [Cmd; 15] = [
     razer::SET_DPI, SET_STAGES, razer::SET_SLEEP, SET_LOW, razer::SET_LIFT, SET_WHEEL, razer::SET_WHEEL_ACCEL, SET_REEL,
-    SET_GLOW, SET_GLOW_STD, razer::SET_BUTTON,
+    SET_GLOW, SET_GLOW_STD, razer::SET_BUTTON, razer::SET_ANGLE, SET_SENS, SET_CURVE, SET_DONGLE,
 ];
 
 /// Every frame this driver may send. `max_dpi`: the product's limit, or a higher DPI the mouse already holds.
@@ -786,13 +915,23 @@ pub fn allowed(f: &[u8; LEN], m: &Model, spec: &Spec, max_dpi: u16, undo: Option
     let be = |i: usize| u16::from_be_bytes([a[i], a[i + 1]]);
     let has = |x: Feat| m.feats.contains(&x);
     let own = tid == spec.tid;
+    let lift = has(Feat::Lift) || has(Feat::Lift2);
+    let receiver = tid == T_FF && has(Feat::Dongle) && info(spec.pid).1;
     if undo.as_ref() == Some(f) && UNDO.contains(&cmd) {
-        return own || m.buttons.is_some_and(|b| cmd == razer::SET_BUTTON && tid == b.write_tid);
+        return match cmd {
+            razer::SET_BUTTON => m.buttons.is_some_and(|b| tid == b.write_tid),
+            SET_DONGLE => receiver,
+            _ => own,
+        };
     }
     let dpi = |v: u16| (DPI_MIN..=max_dpi).contains(&v);
     let code_ok = |ext: bool, code: u8| {
         let hz = hz_of(ext, code);
-        let list: &[u16] = if spec.fast && ext { &RATES } else { &RATES_1K };
+        let list: &[u16] = match ext {
+            true if spec.top => &RATES_8K,
+            true if spec.fast => &RATES,
+            _ => &RATES_1K,
+        };
         list.contains(&hz) && code as u16 * hz == if ext { 8000 } else { 1000 }
     };
     if let Some(b) = m.buttons {
@@ -804,7 +943,7 @@ pub fn allowed(f: &[u8; LEN], m: &Model, spec: &Spec, max_dpi: u16, undo: Option
             // never the left button; the record must be one this control takes
             let rec: Record = std::array::from_fn(|i| a[3 + i]);
             let code = keys::decode(&rec, b.actions);
-            return tid == b.write_tid && a[0] == 1 && a[1] != 1 && control(a[1]) && a[2] == 0 && b.record(a[1], &code) == Ok(rec);
+            return tid == b.write_tid && a[0] == 1 && a[1] != 1 && control(a[1]) && a[2] == 0 && b.record(&code) == Ok(rec);
         }
     }
     match cmd {
@@ -829,8 +968,24 @@ pub fn allowed(f: &[u8; LEN], m: &Model, spec: &Spec, max_dpi: u16, undo: Option
             1 => spec.commit == Some(tid) && code_ok(true, a[1]),
             _ => false,
         },
-        GET_LIFT => own && has(Feat::Lift) && zero(0),
-        razer::SET_LIFT => own && has(Feat::Lift) && a[..3] == [0, 4, 1] && a[3] <= 2,
+        GET_LIFT => own && lift && zero(0),
+        razer::GET_LIFT => own && has(Feat::Lift2) && a[..4] == [0, 4, 0, 0],
+        razer::SET_LIFT => {
+            own && match a[..3] {
+                [0, 4, 1] => lift && a[3] <= 2,
+                [0, 4, 4] => has(Feat::Lift2) && a[3] <= 1,
+                _ => false,
+            }
+        }
+        SET_PAIR => own && has(Feat::Lift2) && a[..2] == [0, 4] && (1..=25).contains(&a[2]) && a[3] < a[2] && zero(4),
+        razer::SET_TRACKING => own && has(Feat::Lift2) && a[..3] == [0, 4, 1],
+        razer::GET_ANGLE => own && has(Feat::Turn) && a[..3] == [1, 0, 0],
+        razer::SET_ANGLE => own && has(Feat::Turn) && a[0] == 1 && a[1] <= 1 && X_TURN.accepts(a[2] as u16),
+        GET_SENS | GET_CURVE => own && has(Feat::Curve) && a[..2] == [1, 0],
+        SET_SENS => own && has(Feat::Curve) && a[0] == 1 && a[1] <= 1,
+        SET_CURVE => own && has(Feat::Curve) && a[0] == 1 && a[1] <= 2,
+        GET_DONGLE => receiver && a[0] == 0,
+        SET_DONGLE => receiver && X_DONGLE.accepts(a[0] as u16),
         GET_WHEEL | razer::GET_WHEEL_ACCEL | GET_REEL => own && has(Feat::Wheel) && a[..2] == [1, 0],
         SET_WHEEL | razer::SET_WHEEL_ACCEL | SET_REEL => own && has(Feat::Wheel) && a[0] == 1 && a[1] <= 1,
         razer::GET_SLEEP => own && has(Feat::Sleep) && zero(0),
@@ -847,10 +1002,31 @@ pub fn allowed(f: &[u8; LEN], m: &Model, spec: &Spec, max_dpi: u16, undo: Option
 
 // ---------------------------------------------------------------- I/O
 
-const OUT_IN: Duration = Duration::from_millis(20);
-const BETWEEN_IN: Duration = Duration::from_millis(20);
-const RETRY_IN: usize = 10;
-const RETRY_OUT: usize = 3;
+/// How long openrazer waits for an answer of each product; its receivers pass a request on by radio first. The other
+/// listed ones have a cable and answer at once (0.6 ms there).
+const MS_32: [u16; 44] = [
+    0x006F, 0x0070, 0x0072, 0x0073, 0x0077, 0x0080, 0x0083, 0x0086, 0x0088, 0x0090, 0x009A, 0x009C, 0x00A5, 0x00A6, 0x00A7,
+    0x00A8, 0x00AA, 0x00AB, 0x00AF, 0x00B0, 0x00B4, 0x00B6, 0x00B7, 0x00B9, 0x00BE, 0x00BF, 0x00C0, 0x00C2, 0x00C3, 0x00C4,
+    0x00C5, 0x00C7, 0x00C8, 0x00CC, 0x00CD, 0x00D0, 0x00D1, 0x00D3, 0x00D4, 0x00D6, 0x00D7, 0x00DA, 0x00DB, 0x00DE,
+];
+/// With the ones openrazer does not have: the dock, 00E7 and 00E8.
+const MS_60: [u16; 14] =
+    [0x007A, 0x007B, 0x007C, 0x007D, 0x009E, 0x009F, DOCK, 0x00B8, 0x00C1, 0x00DF, 0x00E5, 0x00E6, 0x00E7, 0x00E8];
+const MS_400: [u16; 4] = [0x0062, 0x0094, 0x0095, 0x00E0];
+/// A receiver that changes its polling rate drops the radio link for a moment.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// `listed` false: a product no list has may be a receiver, so it gets the longer wait.
+fn pace_of(pid: u16, listed: bool) -> Pace {
+    let (first, sends) = match pid {
+        _ if !listed || MS_60.contains(&pid) => (60, 3),
+        _ if MS_32.contains(&pid) => (32, 3),
+        _ if MS_400.contains(&pid) => (400, 2),
+        _ => (20, 3),
+    };
+    Pace { first: Duration::from_millis(first), again: Duration::from_millis(20), reads: 10, sends }
+}
+
 const DPI_CHECK_EVERY: Duration = Duration::from_secs(25);
 const NO_PATH_RETRY: Duration = Duration::from_secs(45);
 /// An id that did not answer like a mouse is asked again after this long.
@@ -863,25 +1039,6 @@ const ASLEEP_MSG: &str = "mouse tidak menjawab (tidur?)";
 const NO_PATH_MSG: &str = "mouse Razer terdeteksi, tapi interface 91 byte tidak ditemukan";
 const NO_BUTTONS: &str = "Mouse ini belum mendukung atur tombol.";
 const MISMATCH: &str = "read-back tidak cocok dengan yang ditulis";
-const ST_BUSY: u8 = 1;
-const ST_NOT_SUPPORTED: u8 = 5;
-
-#[derive(Debug)]
-enum XErr {
-    Io(String),
-    NoReply,
-    NotSupported,
-    Refused,
-}
-
-fn err_text(e: XErr, what: &str) -> String {
-    match e {
-        XErr::NoReply => format!("{what}: mouse tidak merespon (sleep / jauh dari dongle?)"),
-        XErr::NotSupported => format!("{what}: tidak didukung mouse ini"),
-        XErr::Refused => format!("{what}: perintah tidak ada di whitelist"),
-        XErr::Io(m) => format!("{what}: {m}"),
-    }
-}
 
 /// Collections of `pid` with the 91-byte feature report: the mouse collection first, then vendor ones (where older
 /// mice keep it). Lists and queries only.
@@ -915,6 +1072,10 @@ pub struct RazerOm {
     seen_max: u16,
     /// The polling command that answered (true = extended).
     ext: Option<bool>,
+    /// The mode with two heights, as this driver last wrote it (None = not yet).
+    two: Option<bool>,
+    /// Settings that gave no answer when everything was read: a write does not fail on them.
+    absent: Vec<Feat>,
     no_battery: bool,
     /// Cables that could not be opened: they do not count as "the cable came in". None = until pulled out.
     failed: Vec<(u16, Option<Instant>)>,
@@ -941,6 +1102,8 @@ impl RazerOm {
             dongle: false,
             seen_max: 0,
             ext: None,
+            two: None,
+            absent: Vec::new(),
             no_battery: false,
             failed: Vec::new(),
             skipped: Vec::new(),
@@ -978,35 +1141,28 @@ impl RazerOm {
         }
         #[cfg(test)]
         if let Some(s) = self.sim.as_mut() {
-            return match parse_reply(q, &s.answer(q)) {
-                Reply::Ok(d) => Ok(d),
-                Reply::Status(ST_NOT_SUPPORTED) => Err(XErr::NotSupported),
-                _ => Err(XErr::NoReply),
-            };
+            return Ok(talk(s, q, Pace { sends: 1, reads: 1, ..pace_of(spec.pid, true) })?);
         }
-        let tries = if self.probing { 1 } else { RETRY_OUT };
+        let mut pace = pace_of(spec.pid, !self.model.unknown);
+        if self.probing {
+            pace.sends = 1;
+        }
         let dev = self.dev.as_mut().ok_or_else(|| XErr::Io("tidak terhubung".into()))?;
-        for _ in 0..tries {
-            dev.set_feature(0, q).map_err(XErr::Io)?;
-            sleep(OUT_IN);
-            for i in 0..RETRY_IN {
-                if i > 0 {
-                    sleep(BETWEEN_IN);
-                }
-                match parse_reply(q, &dev.get_feature(0).map_err(XErr::Io)?) {
-                    Reply::Ok(d) => return Ok(d),
-                    Reply::Status(ST_BUSY) => continue,
-                    Reply::Status(ST_NOT_SUPPORTED) => return Err(XErr::NotSupported),
-                    Reply::Status(_) | Reply::Other => break,
-                }
-            }
+        let d = talk(dev, q, pace)?;
+        if self.dongle && [razer::SET_RATE_HS, SET_RATE].iter().any(|c| (q[6], q[7]) == (c.1, c.2)) {
+            sleep(SETTLE);
         }
-        Err(XErr::NoReply)
+        Ok(d)
     }
 
     /// One request/answer under `tid`. An I/O error drops the device (the worker reconnects).
     fn call_as(&mut self, cx: &Ctx, cmd: Cmd, args: &[u8], tid: u8) -> Result<Vec<u8>, XErr> {
         let res = self.exchange(&frame(tid, cmd, args));
+        match cmd {
+            SET_PAIR if res.is_ok() => self.two = Some(true),
+            razer::SET_LIFT if res.is_ok() && args[2] == 1 => self.two = Some(false),
+            _ => {}
+        }
         if let Err(XErr::Io(e)) = &res {
             self.release();
             // identifying an unlisted id: nothing was connected yet
@@ -1081,8 +1237,8 @@ impl RazerOm {
         if silent { Err(XErr::NoReply) } else { Ok(None) }
     }
 
-    /// Everything, read again before each change. `strict`: a setting that gives no answer fails the read (apply);
-    /// else it is left out (display).
+    /// Everything, read again before each change. `strict`: a setting that gives no answer fails the read (apply),
+    /// unless it never did (`absent`); else it is left out (display).
     fn read_held(&mut self, cx: &Ctx, strict: bool) -> Result<Held, XErr> {
         let dpi = self.read_dpi(cx)?;
         let table = match self.read_table(cx) {
@@ -1098,22 +1254,40 @@ impl RazerOm {
             Err(_) => None,
         };
         let mut feats = Vec::new();
+        let mut absent = Vec::new();
         for &f in self.model.feats {
+            if f == Feat::Dongle && !self.dongle {
+                continue;
+            }
+            let must = strict && !self.absent.contains(&f);
+            let tid = self.spec.map_or(T_1F, |s| f.tid(&s));
             let mut got: Raw = Vec::new();
             for (cmd, args, min) in f.reads() {
-                match self.read(cx, cmd, &args, min) {
-                    Ok(d) => got.push((args, d)),
+                match self.call_as(cx, cmd, &args, tid) {
+                    Ok(d) if d.len() >= min => got.push((args, d)),
                     Err(XErr::NotSupported) => {}
                     Err(e @ XErr::Io(_)) => return Err(e),
-                    Err(e) if strict => return Err(e),
-                    Err(_) => {}
+                    _ if must => return Err(XErr::NoReply),
+                    _ => {}
                 }
             }
-            if !got.is_empty() {
+            if got.is_empty() {
+                absent.push(f);
+            } else {
                 feats.push((f, got));
             }
         }
-        Ok(Held { dpi, table, rate, feats })
+        if !strict {
+            self.absent = absent;
+        }
+        let two = feats.iter().any(|(f, _)| *f == Feat::Lift2) && self.reads_two(cx);
+        Ok(Held { dpi, table, rate, feats, two })
+    }
+
+    /// Is the lift-off in the mode with two heights? What this driver wrote counts; before that the sensor setting the V4
+    /// mice tell the mode with (`[0, 4, mode, level]`), where nothing but that mode is believed.
+    fn reads_two(&mut self, cx: &Ctx) -> bool {
+        self.two.unwrap_or_else(|| self.read(cx, razer::GET_LIFT, &[0, 4], 4).is_ok_and(|d| d[2] == TWO as u8))
     }
 
     fn battery(&mut self, cx: &Ctx) -> Option<Battery> {
@@ -1182,7 +1356,22 @@ impl RazerOm {
 
     fn send(&mut self, cx: &Ctx, w: &[Write]) -> Result<(), String> {
         for (cmd, args, tid) in w {
-            self.call_as(cx, *cmd, args, *tid).map_err(|e| err_text(e, "tulis ke mouse"))?;
+            let mut r = self.call_as(cx, *cmd, args, *tid);
+            if *cmd == SET_PAIR {
+                // one unit of the V3 Pro did not take the pair after `ARM`: OpenMouse's two other ways to switch it on
+                let other: [&[(Cmd, &[u8])]; 2] =
+                    [&[(razer::SET_LIFT, &[0, 4, 4, 0])], &[(razer::SET_TRACKING, &[0, 4, 1]), (razer::SET_LIFT, &ARM)]];
+                for arm in other {
+                    if !matches!(r, Err(XErr::Failed)) {
+                        break;
+                    }
+                    for (c, a) in arm {
+                        let _ = self.call_as(cx, *c, a, *tid);
+                    }
+                    r = self.call_as(cx, *cmd, args, *tid);
+                }
+            }
+            r.map_err(|e| err_text(e, "tulis ke mouse"))?;
         }
         Ok(())
     }
@@ -1434,6 +1623,52 @@ impl Driver for RazerOm {
         self.spec.is_some()
     }
 
+    /// Every read this mouse is asked, answered or not; a silent mouse is also asked for its firmware under the other ids.
+    fn diagnose(&mut self, cx: &Ctx) -> Option<String> {
+        let spec = self.spec?;
+        let first = pace_of(spec.pid, !self.model.unknown).first.as_millis();
+        let mut out = format!(
+            "Razer {} ({:04X}), {}, id {:02X}, tunggu {first} ms, interface kontrol: {}\n",
+            self.name, spec.pid, if self.dongle { MODE_DONGLE } else { MODE_CABLE }, spec.tid, control_paths(spec.pid).len()
+        );
+        out += &razer::apps_line();
+        let own = |(cmd, args): (Cmd, Vec<u8>)| frame(spec.tid, cmd, &args);
+        let mut rest: Vec<[u8; LEN]> = [
+            (razer::GET_MODE, vec![]),
+            (GET_DPI, vec![spec.get_store]),
+            (GET_STAGES, vec![spec.get_store]),
+            (razer::GET_RATE_HS, vec![0]),
+            (GET_RATE, vec![]),
+            (razer::GET_BATTERY, vec![]),
+            (razer::GET_CHARGING, vec![]),
+            (razer::GET_LIFT, vec![0, 4]),
+        ]
+        .into_iter()
+        .map(own)
+        .collect();
+        rest.extend(self.model.feats.iter().flat_map(|f| f.reads().into_iter().map(|(cmd, args, _)| frame(f.tid(&spec), cmd, &args))));
+        if let Some(b) = self.model.buttons {
+            let tid = b.read_tid.unwrap_or(spec.tid);
+            rest.extend(b.ids.iter().filter(|id| **id != 0).map(|id| frame(tid, razer::GET_BUTTON, &[1, *id, 0])));
+        }
+        let max = self.max_dpi().max(self.seen_max);
+        rest.retain(|q| allowed(q, self.model, &spec, max, None));
+        let firmware = |tid| frame(tid, razer::GET_FIRMWARE, &[]);
+        let other: Vec<_> = [T_1F, T_FF, T_3F].into_iter().filter(|t| *t != spec.tid).map(firmware).collect();
+        #[cfg(test)]
+        if let Some(s) = self.sim.as_mut() {
+            return Some(out + &razer::probe_all(s, firmware(spec.tid), &rest, &other).0);
+        }
+        let dev = self.dev.as_mut()?;
+        let (text, gone) = razer::probe_all(dev, firmware(spec.tid), &rest, &other);
+        out += &text;
+        if gone {
+            self.release();
+            cx.update(|s| (s.connected, s.responding) = (false, false));
+        }
+        Some(out)
+    }
+
     fn release(&mut self) {
         self.dev = None;
         self.listeners.clear();
@@ -1636,7 +1871,7 @@ impl Driver for RazerOm {
             if !remappable.contains(&slot) {
                 return Err("tombol kiri tidak boleh diubah".into());
             }
-            let rec = b.record(id, code).map_err(|e| format!("tombol {}: {e}", slot + 1))?;
+            let rec = b.record(code).map_err(|e| format!("tombol {}: {e}", slot + 1))?;
             let args = |r: &Record| [&[1, id, 0], &r[..]].concat();
             write.push((razer::SET_BUTTON, args(&rec), b.write_tid));
             undo.push((razer::SET_BUTTON, args(&old), b.write_tid));
@@ -1701,6 +1936,20 @@ pub mod tests {
         sleep: Option<u16>,
         low: Option<u8>,
         lift: Option<u8>,
+        /// The two heights as sent, whether `SET_PAIR` is taken now, and the `SET_LIFT` value that switches it on.
+        pair: (u8, u8),
+        armed: bool,
+        arm: u8,
+        /// What `razer::GET_LIFT` tells.
+        sensor: Option<[u8; 2]>,
+        /// rotation, curve and receiver light as stored
+        turn: Option<[u8; 2]>,
+        curve: Option<[u8; 2]>,
+        led: Option<u8>,
+        /// Commands that get no answer.
+        mute: Vec<(u8, u8)>,
+        /// The answer to the last request.
+        reply: Vec<u8>,
         /// wheel mode, acceleration, smart reel
         wheel: Option<[u8; 3]>,
         glow: HashMap<u8, u8>,
@@ -1714,9 +1963,10 @@ pub mod tests {
         pub fn answer(&mut self, q: &[u8; LEN]) -> Vec<u8> {
             self.log.push(*q);
             let (tid, size, class, id) = (q[1], q[5] as usize, q[6], q[7]);
-            if !self.tids.contains(&tid) {
+            if !self.tids.contains(&tid) || self.mute.contains(&(class, id)) {
                 return vec![0; LEN];
             }
+            let mut failed = false;
             let a = q[8..88].to_vec();
             let mut d = a[..size].to_vec();
             let keep = !self.ignore.contains(&(class, id));
@@ -1785,13 +2035,33 @@ pub mod tests {
                     }
                     true
                 }
-                (0x0B, 0x85) => self.lift.map(|l| d[2] = l).is_some(),
+                (0x0B, 0x85) => self.lift.map(|l| d[2..].copy_from_slice(&[l, self.pair.0, self.pair.1])).is_some(),
+                (0x0B, 0x8B) => self.sensor.map(|s| d[2..4].copy_from_slice(&s)).is_some(),
+                (0x0B, 0x03) => true,
                 (0x0B, 0x0B) => {
-                    if keep {
-                        self.lift = Some(a[3]);
+                    if a[2] == 4 {
+                        self.armed = a[3] == self.arm;
+                    } else if keep {
+                        (self.lift, self.armed) = (Some(a[3]), false);
                     }
                     true
                 }
+                (0x0B, 0x05) => {
+                    failed = !self.armed;
+                    if keep && self.armed {
+                        self.pair = (a[2], a[3]);
+                    }
+                    true
+                }
+                (0x0B, 0x94) => self.turn.map(|t| d[1..3].copy_from_slice(&t)).is_some(),
+                (0x0B, 0x14) => {
+                    self.turn = Some([a[1], a[2]]);
+                    true
+                }
+                (0x0B, 0x90 | 0x91) => self.curve.map(|c| d[1] = c[(id - 0x90) as usize]).is_some(),
+                (0x0B, 0x10 | 0x11) => self.curve.as_mut().map(|c| c[(id - 0x10) as usize] = a[1]).is_some(),
+                (7, 0x90) => self.led.map(|l| d[0] = l).is_some(),
+                (7, 0x10) => self.led.as_mut().map(|l| *l = a[0]).is_some(),
                 (2, 0x94 | 0x96 | 0x97) => {
                     let k = [0x94, 0x96, 0x97].iter().position(|&x| x == id).unwrap();
                     self.wheel.map(|w| d[1] = w[k]).is_some()
@@ -1820,7 +2090,11 @@ pub mod tests {
                 _ => false,
             };
             let mut r = [0u8; LEN];
-            r[0] = if ok { 2 } else { ST_NOT_SUPPORTED };
+            r[0] = match ok {
+                _ if failed => 3,
+                true => 2,
+                false => 5,
+            };
             (r[1], r[5], r[6], r[7]) = (tid, d.len() as u8, class, id);
             r[8..8 + d.len()].copy_from_slice(&d);
             r[88] = crc(&r);
@@ -1828,13 +2102,26 @@ pub mod tests {
         }
     }
 
+    impl razer::Port for Sim {
+        fn send(&mut self, q: &[u8; LEN]) -> Result<(), String> {
+            self.reply = self.answer(q);
+            Ok(())
+        }
+        fn answer(&mut self) -> Result<Vec<u8>, String> {
+            Ok(self.reply.clone())
+        }
+        fn wait(&mut self, _: Duration) {}
+    }
+
     fn cx() -> Ctx {
         Ctx { shared: Arc::new(Mutex::new(Default::default())), on_event: Box::new(|_: &crate::device::State, _: Event| {}) }
     }
 
     /// Every group with listed ids (not `UNKNOWN`).
-    static MODELS: [&Model; 8] =
-        [&WIRED_MICE, &WIRELESS_MICE, &VIPER_V2_PRO, &VIPER_V3, &VIPER_MINI, &BASILISK_PRO, &BASILISK_V3_MICE, &DIAMONDBACK_MICE];
+    static MODELS: [&Model; 9] = [
+        &WIRED_MICE, &WIRELESS_MICE, &VIPER_V2_PRO, &VIPER_V3, &VIPER_V3_HS, &VIPER_MINI, &BASILISK_PRO, &BASILISK_V3_MICE,
+        &DIAMONDBACK_MICE,
+    ];
 
     /// A wireless mouse with three stages, 1000 Hz (legacy command) and a battery.
     fn mouse(tid: u8) -> Sim {
@@ -1887,7 +2174,9 @@ pub mod tests {
                 assert_ne!(info(s.pid).0, "Razer", "{:04X} has no name", s.pid);
                 assert!(!NEVER.contains(&s.pid));
             }
-            assert!(!m.caps.verified && m.caps.rates_hz.iter().all(|&r| r <= 4000));
+            // 8000 Hz: the receiver of the Viper V3 Pro only
+            assert!(!m.caps.verified && (m.caps.rates_hz.contains(&8000)) == m.specs.iter().any(|s| s.top));
+            assert!(m.specs.iter().all(|s| !s.top || s.pid == 0x00C1));
         }
         // openrazer's list minus the three that predate the 90-byte report
         for m in razer::OTHER_MICE {
@@ -1947,16 +2236,27 @@ pub mod tests {
 
     #[test]
     fn polling_by_product() {
-        // Viper V3 Pro dongle: extended command, repeated as commit; up to 4000 Hz
+        // Viper V3 Pro dongle: extended command, repeated as commit; up to 8000 Hz
         let mut s = mouse(T_1F);
         (s.legacy, s.ext) = (None, Some(8));
         let (mut d, cx) = open(&VIPER_V3, 0x00C1, s);
-        assert_eq!(cx.state().limits.unwrap().rates_hz.unwrap(), RATES);
+        assert_eq!(cx.state().limits.unwrap().rates_hz.unwrap(), RATES_8K);
         let mut new = settings(&cx);
-        new.rate_idx = 5;
-        d.apply_settings(&cx, new).unwrap();
-        assert_eq!(writes(&mut d), [(T_1F, 0, 0x40, vec![0, 2]), (T_1F, 0, 0x40, vec![1, 2])]);
-        assert_eq!(settings(&cx).rate_idx, 5);
+        for (idx, code) in [(5, 2), (6, 1)] {
+            sim(&mut d).log.clear();
+            new.rate_idx = idx;
+            d.apply_settings(&cx, new.clone()).unwrap();
+            assert_eq!(writes(&mut d), [(T_1F, 0, 0x40, vec![0, code]), (T_1F, 0, 0x40, vec![1, code])]);
+            assert_eq!(settings(&cx).rate_idx, idx);
+        }
+
+        // its cable stops at 1000 Hz, the others with the extended command at 4000
+        let (_, cx) = open(&VIPER_V3, 0x00C0, mouse(T_1F));
+        assert_eq!(cx.state().limits.unwrap().rates_hz.unwrap(), RATES_1K);
+        let mut s = mouse(T_1F);
+        (s.legacy, s.ext) = (None, Some(8));
+        let (_, cx) = open(&WIRELESS_MICE, 0x009F, s);
+        assert_eq!(cx.state().limits.unwrap().rates_hz.unwrap(), RATES);
 
         // a 1000 Hz mouse with the legacy command
         let (mut d, cx) = open(&WIRELESS_MICE, 0x00C4, mouse(T_1F));
@@ -2043,11 +2343,29 @@ pub mod tests {
     }
 
     #[test]
-    fn eight_thousand_hz_and_other_commands_are_refused() {
+    fn other_commands_are_refused() {
         let spec = V3[1];
         let ok = |cmd: Cmd, args: &[u8]| allowed(&frame(spec.tid, cmd, args), &VIPER_V3, &spec, spec.max_dpi, None);
-        assert!(ok(razer::SET_RATE_HS, &[0, 2]));
-        assert!(!ok(razer::SET_RATE_HS, &[0, 1]));
+        assert!(ok(razer::SET_RATE_HS, &[0, 2]) && ok(razer::SET_RATE_HS, &[1, 1]));
+        // 8000 Hz on its cable and on another receiver
+        for (m, s) in [(&VIPER_V3, V3[0]), (&WIRELESS_MICE, *WIRELESS.iter().find(|s| s.pid == 0x009F).unwrap())] {
+            let f = frame(s.tid, razer::SET_RATE_HS, &[0, 1]);
+            assert!(!allowed(&f, m, &s, s.max_dpi, None) && !allowed(&f, m, &s, s.max_dpi, Some(f)));
+        }
+        // the receiver light under its own id only, and never pairing (07 0x)
+        let led = |s: &Spec, tid, cmd, v| allowed(&frame(tid, cmd, &[v]), &VIPER_V3, s, s.max_dpi, None);
+        assert!(led(&spec, T_FF, SET_DONGLE, 3) && !led(&spec, T_1F, SET_DONGLE, 3) && !led(&spec, T_FF, SET_DONGLE, 4));
+        assert!(!led(&V3[0], T_FF, SET_DONGLE, 1) && !led(&spec, T_FF, SET_LOW, 77));
+        // the sensor settings: nothing but the forms Razer's own software sends
+        for bad in [[0, 4, 1, 3], [0, 4, 4, 2], [0, 4, 6, 0], [1, 4, 1, 0]] {
+            assert!(!ok(razer::SET_LIFT, &bad), "{bad:?}");
+        }
+        for bad in [[0, 4, 5, 5], [0, 4, 26, 1], [0, 4, 0, 0], [0, 3, 5, 1]] {
+            assert!(!ok(SET_PAIR, &[&bad[..], &[0; 6]].concat()), "{bad:?}");
+        }
+        assert!(ok(SET_PAIR, &[0, 4, 25, 24, 0, 0, 0, 0, 0, 0]));
+        assert!(ok(razer::SET_ANGLE, &[1, 1, 212]) && !ok(razer::SET_ANGLE, &[1, 1, 45]) && !ok(razer::SET_ANGLE, &[1, 2, 0]));
+        assert!(!ok(SET_CURVE, &[1, 3]) && !ok(SET_SENS, &[0, 1]));
         assert!(!ok(SET_RATE, &[0]));
         assert!(!ok((2, 0x00, 0x04), &[3, 0])); // device mode
         assert!(!ok((0x16, 0x00, 0x82), &[])); // serial
@@ -2055,8 +2373,9 @@ pub mod tests {
         assert!(!ok(razer::SET_DPI, &[1, 0x9C, 0x40, 0x9C, 0x40, 0, 0])); // 40000 on a 35000 sensor
         // an undo never writes a rate the app itself would not, nor a command no one here sends
         let undo = |f: [u8; LEN]| allowed(&f, &VIPER_V3, &spec, spec.max_dpi, Some(f));
-        assert!(!undo(frame(spec.tid, razer::SET_RATE_HS, &[0, 1])));
+        assert!(!undo(frame(spec.tid, razer::SET_RATE_HS, &[0, 3])));
         assert!(undo(frame(spec.tid, razer::SET_RATE_HS, &[0, 8])));
+        assert!(undo(frame(T_FF, SET_DONGLE, &[0])) && !undo(frame(T_1F, SET_DONGLE, &[0])));
         assert!(!undo(frame(spec.tid, (2, 0x00, 0x04), &[3, 0])));
         // lift-off and buttons stay with the mice that have them
         let wired = WIRED[0];
@@ -2087,6 +2406,153 @@ pub mod tests {
         assert!(writes(&mut d).is_empty());
         new.rate_idx = 3;
         d.apply_settings(&cx, new).unwrap();
+    }
+
+    /// A Viper V3 Pro on its receiver: everything it can hold, in the simple lift-off mode with an old pair (26/25).
+    fn v3_pro() -> Sim {
+        let mut s = mouse(T_1F);
+        s.tids.extend([T_BUTTON, T_FF]);
+        (s.legacy, s.ext, s.lift, s.pair, s.arm) = (None, Some(8), Some(0), (25, 24), 1);
+        (s.sensor, s.turn, s.curve, s.led) = (Some([1, 0]), Some([0, 5]), Some([0, 1]), Some(1));
+        s
+    }
+
+    fn change(d: &mut RazerOm, cx: &Ctx, list: &[(&str, u16)]) -> Result<Vec<(u8, u8, u8, Vec<u8>)>, String> {
+        sim(d).log.clear();
+        let mut new = settings(cx);
+        new.extras.extend(list.iter().map(|(k, v)| (k.to_string(), *v)));
+        d.apply_settings(cx, new)?;
+        Ok(writes(d))
+    }
+
+    #[test]
+    fn two_lift_off_heights() {
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, v3_pro());
+        let x = settings(&cx).extras;
+        assert_eq!((x["lod"], x["lift_off"], x["landing"]), (1, 26, 25));
+        let arm = |v| (T_1F, 0x0B, 0x0B, vec![0, 4, 4, v]);
+        let pair = |up, down| (T_1F, 0x0B, 5, vec![0, 4, up, down, 0, 0, 0, 0, 0, 0]);
+        // in the simple mode the heights mean nothing (a preset brings its own along)
+        assert_eq!(change(&mut d, &cx, &[("lift_off", 5), ("landing", 2)]).unwrap(), []);
+        // on: what the user set, landing below lift-off
+        assert_eq!(change(&mut d, &cx, &[("lod", 4), ("lift_off", 10), ("landing", 25)]).unwrap(), [arm(1), pair(9, 8)]);
+        let x = settings(&cx).extras;
+        assert_eq!((x["lod"], x["lift_off"], x["landing"]), (4, 10, 9));
+        assert_eq!(change(&mut d, &cx, &[("landing", 3)]).unwrap(), [arm(1), pair(9, 2)]);
+        assert_eq!(change(&mut d, &cx, &[("sleep", 600)]).unwrap().len(), 1, "the pair is left alone");
+        // back: a level
+        assert_eq!(change(&mut d, &cx, &[("lod", 2)]).unwrap(), [(T_1F, 0x0B, 0x0B, vec![0, 4, 1, 1])]);
+        assert_eq!(settings(&cx).extras["lod"], 2);
+
+        // the unit that wants the other form first
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, Sim { arm: 0, ..v3_pro() });
+        assert_eq!(change(&mut d, &cx, &[("lod", 4), ("lift_off", 3), ("landing", 1)]).unwrap(), [arm(1), pair(2, 0), arm(0), pair(2, 0)]);
+        assert_eq!(settings(&cx).extras["lod"], 4);
+
+        // one that takes neither: back to the level it was on
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, Sim { arm: 9, ..v3_pro() });
+        assert!(change(&mut d, &cx, &[("lod", 4), ("lift_off", 3)]).is_err());
+        assert_eq!((settings(&cx).extras["lod"], sim(&mut d).lift, sim(&mut d).pair), (1, Some(0), (25, 24)));
+
+        // the mode the mouse was found in; a pair Synapse cannot show is not shown nor written along with something else
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, Sim { sensor: Some([4, 1]), pair: (1, 25), ..v3_pro() });
+        let x = settings(&cx).extras;
+        assert_eq!((x["lod"], x.get("lift_off"), x.get("landing")), (4, None, None));
+        assert_eq!(change(&mut d, &cx, &[("sleep", 600)]).unwrap().len(), 1);
+        assert_eq!(change(&mut d, &cx, &[("lift_off", 6)]).unwrap(), [arm(1), pair(5, 0)]);
+    }
+
+    #[test]
+    fn rotation_curve_and_receiver_light() {
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, v3_pro());
+        let x = settings(&cx).extras;
+        assert_eq!((x["angle_fix"], x["dynamic_sens"], x["rx_light"]), (ANGLE_OFF, 0, 1));
+        let turn = |a: &[u8]| (T_1F, 0x0B, 0x14, a.to_vec());
+        assert_eq!(change(&mut d, &cx, &[("angle_fix", 246)]).unwrap(), [turn(&[1, 1, 246])]);
+        assert_eq!(change(&mut d, &cx, &[("angle_fix", ANGLE_OFF)]).unwrap(), [turn(&[1, 0, 246])], "off keeps the angle");
+        let w = change(&mut d, &cx, &[("dynamic_sens", 3)]).unwrap();
+        assert_eq!(w, [(T_1F, 0x0B, 0x11, vec![1, 2]), (T_1F, 0x0B, 0x10, vec![1, 1])]);
+        assert_eq!(change(&mut d, &cx, &[("dynamic_sens", 0)]).unwrap(), [(T_1F, 0x0B, 0x10, vec![1, 0])]);
+        assert_eq!(change(&mut d, &cx, &[("rx_light", 3)]).unwrap(), [(T_FF, 7, 0x10, vec![3])]);
+
+        // a curve the user drew in Synapse has no name here, and stays when something else changes
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, Sim { curve: Some([1, 3]), ..v3_pro() });
+        assert!(!settings(&cx).extras.contains_key("dynamic_sens"));
+        assert_eq!(change(&mut d, &cx, &[("sleep", 600)]).unwrap().len(), 1);
+
+        // over the cable there is no receiver: not asked, and a preset with its light still applies
+        let (mut d, cx) = open(&VIPER_V3, 0x00C0, Sim { ext: None, legacy: Some(1), ..v3_pro() });
+        assert!(!settings(&cx).extras.contains_key("rx_light"));
+        assert_eq!(change(&mut d, &cx, &[("rx_light", 3), ("sleep", 600)]).unwrap(), [(T_1F, 7, 3, vec![2, 88])]);
+        assert!(sim(&mut d).log.iter().all(|f| (f[6], f[7]) != (7, 0x90)));
+    }
+
+    /// Older firmware has no rotation nor curve. No answer to those must not stop the rest from being changed.
+    #[test]
+    fn a_setting_without_an_answer_does_not_block_the_others() {
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, Sim { mute: vec![(0x0B, 0x94), (0x0B, 0x90), (0x0B, 0x91)], ..v3_pro() });
+        let x = settings(&cx).extras;
+        assert!(!x.contains_key("angle_fix") && !x.contains_key("dynamic_sens") && x["sleep"] == 300);
+        assert_eq!(change(&mut d, &cx, &[("sleep", 600)]).unwrap().len(), 1);
+        assert!(change(&mut d, &cx, &[("angle_fix", 5)]).unwrap_err().contains("tidak terbaca"));
+        // but one that did answer has to answer again
+        sim(&mut d).mute.push((7, 0x83));
+        assert!(change(&mut d, &cx, &[("low_power", 50)]).is_err() && writes(&mut d).is_empty());
+    }
+
+    #[test]
+    fn stages_are_added_and_removed() {
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, v3_pro());
+        let mut new = settings(&cx);
+        (new.dpi_count, new.dpi[3], new.dpi[4]) = (5, 3200, 6400);
+        d.apply_settings(&cx, new.clone()).unwrap();
+        let w = writes(&mut d);
+        assert_eq!((w.len(), w[0].2, &w[0].3[..3]), (1, 6, &[1, 2, 5][..]), "the DPI in use stays");
+        assert_eq!(w[0].3[24..38], [3, 0x0C, 0x80, 0x0C, 0x80, 0, 0, 4, 0x19, 0x00, 0x19, 0x00, 0, 0]);
+        assert_eq!(settings(&cx).dpi[..5], [400, 800, 1600, 3200, 6400]);
+        (new.dpi_count, new.active_stage, new.dpi) = (1, 1, crate::protocol::stages([400]));
+        d.apply_settings(&cx, new.clone()).unwrap();
+        assert_eq!((settings(&cx).dpi_count, sim(&mut d).dpi), (1, Some((400, 400))));
+        for (n, dpi) in [(0, [400, 400]), (6, [400, 400]), (2, [400, 425])] {
+            let bad = Settings { dpi_count: n, dpi: crate::protocol::stages(dpi), ..new.clone() };
+            assert!(d.apply_settings(&cx, bad).is_err(), "{n}");
+        }
+        // not kept: the old table goes back
+        sim(&mut d).ignore = vec![(4, 6)];
+        (new.dpi_count, new.dpi[1]) = (2, 900);
+        assert!(d.apply_settings(&cx, new).is_err());
+        assert_eq!(settings(&cx).dpi_count, 1);
+    }
+
+    #[test]
+    fn the_report_only_reads() {
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, v3_pro());
+        let text = d.diagnose(&cx).unwrap();
+        assert!(text.starts_with("Razer Viper V3 Pro (00C1), 2.4 GHz, id 1F, tunggu 60 ms"), "{text}");
+        for line in ["00/81 id 1F: 01 07", "0B/8B id 1F: 00 04 01 00", "0B/94 id 1F: 01 00 05", "07/90 id FF: 01", "02/8C id 1F: status 5"] {
+            assert!(text.contains(line), "{line}\n{text}");
+        }
+        assert!(writes(&mut d).is_empty() && text.len() < 4000);
+        // a silent mouse: its firmware under every id, nothing else
+        let (mut d, cx) = open(&VIPER_V3, 0x00C1, v3_pro());
+        sim(&mut d).tids = vec![T_FF];
+        let text = d.diagnose(&cx).unwrap();
+        assert!(text.contains("00/81 id 1F: bukan jawaban ini") && text.contains("00/81 id FF: 01 07"), "{text}");
+        assert_eq!(sim(&mut d).log.len(), 4);
+    }
+
+    /// The waits of openrazer; every product has one, and only the receivers are slow.
+    #[test]
+    fn waits_per_product() {
+        let first = |pid, listed| pace_of(pid, listed).first.as_millis();
+        assert_eq!((first(0x00C1, true), first(0x00C0, true), first(0x0084, true), first(0x0123, false)), (60, 32, 20, 60));
+        for m in MODELS {
+            for s in m.specs.iter().filter(|s| info(s.pid).1 && s.tid == T_1F) {
+                assert!(first(s.pid, true) >= 32, "{:04X}", s.pid);
+            }
+        }
+        let lists = [&MS_32[..], &MS_60, &MS_400].concat();
+        assert_eq!(lists.iter().collect::<std::collections::BTreeSet<_>>().len(), lists.len(), "listed twice");
     }
 
     #[test]
@@ -2124,7 +2590,7 @@ pub mod tests {
         config_dir();
         let mut s = mouse(T_1F);
         s.tids.push(T_BUTTON);
-        for (id, rec) in [(1, [1, 1, 1]), (2, [1, 1, 2]), (4, [1, 1, 4]), (5, [1, 1, 5]), (0x60, [6, 1, 6]), (9, [1, 1, 9]), (10, [1, 1, 10])] {
+        for (id, rec) in [(1, [1, 1, 1]), (2, [1, 1, 2]), (3, [1, 1, 3]), (4, [1, 1, 4]), (5, [1, 1, 5]), (0x60, [6, 1, 6]), (9, [1, 1, 9]), (10, [1, 1, 10])] {
             s.buttons.insert(id, [rec[0], rec[1], rec[2], 0, 0, 0, 0]);
         }
         let (mut d, cx) = open(&VIPER_V3, 0x00C0, s);
@@ -2138,8 +2604,24 @@ pub mod tests {
         assert_eq!(w, [(T_BUTTON, 2, 0x0C, vec![1, 4, 0, 1, 1, 1, 0, 0, 0, 0]), (T_BUTTON, 2, 0x0C, vec![1, 9, 0, 0, 0, 0, 0, 0, 0, 0])]);
         assert_eq!(cx.state().buttons.unwrap(), new);
 
-        // left button, the unmapped middle one, a key, another action on the wheel: nothing is sent
-        for (slot, code) in [(0, RIGHT), (2, BACK), (1, [0x10, 0, 4, 0]), (6, BACK), (5, LEFT)] {
+        // the middle button, a key alone and with Ctrl, a wheel and the DPI button with another job
+        for (slot, code, rec) in [
+            (2, BACK, [1, 1, 4, 0]),
+            (1, [0x10, 0, 4, 0], [2, 2, 0, 4]),
+            (3, [0x10, 1, 6, 0], [2, 2, 1, 6]),
+            (6, FORWARD, [1, 1, 5, 0]),
+            (5, MIDDLE, [1, 1, 3, 0]),
+        ] {
+            sim(&mut d).log.clear();
+            new[slot] = code;
+            d.apply_buttons(&cx, new).unwrap();
+            let w = writes(&mut d);
+            assert_eq!((w.len(), &w[0].3[3..7]), (1, &rec[..]), "slot {slot}");
+            assert_eq!(cx.state().buttons.unwrap(), new);
+        }
+
+        // the left button stays, and an action no one knows is not sent
+        for (slot, code) in [(0, RIGHT), (1, [0x77, 1, 2, 3])] {
             sim(&mut d).log.clear();
             let mut bad = new;
             bad[slot] = code;
@@ -2153,7 +2635,7 @@ pub mod tests {
         let mut other = new;
         other[1] = BACK;
         assert_eq!(d.apply_buttons(&cx, other), Err(format!("{MISMATCH}, dikembalikan")));
-        assert_eq!(writes(&mut d).last().unwrap().3, [1, 2, 0, 1, 1, 2, 0, 0, 0, 0]);
+        assert_eq!(writes(&mut d).last().unwrap().3, [1, 2, 0, 2, 2, 0, 4, 0, 0, 0]);
     }
 
     #[test]

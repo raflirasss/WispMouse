@@ -1,8 +1,10 @@
 // "Lampu" tab: colour per DPI stage, effect, brightness and speed, with a live preview. Only for a mouse whose driver
 // reports caps.lighting; what it can do (effects, ranges) comes from there and the current values from dev.light.
-// A null value = the driver could not read it: shown as "?" and sent back as it is. Saved with apply_light.
+// A null value = the driver could not read it: shown as "?" and sent back as it is. Saved with apply_light, or into the
+// mouse's memory with save_to_mouse (caps.light_on_save: only from the button and after a yes, never by itself).
 
 import type { DevState, Light } from "./types";
+import { ask } from "./dialog";
 import { rebaseLight } from "./rebase";
 import { paintRange } from "./sound";
 
@@ -39,6 +41,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const hexOk = (s: string) => /^#[0-9a-f]{6}$/i.test(s);
 const lcaps = () => dev?.caps?.lighting ?? null;
 const view = () => draft ?? dev?.light ?? null;
+const onSave = () => !!dev?.caps?.light_on_save;
+const auto = () => deps.auto() && !onSave();
 const ready = () => deps.live() && !!dev?.light && !!lcaps();
 const same = (a: Light | null | undefined, b: Light | null | undefined) =>
   !!a && !!b && a.effect === b.effect && a.brightness === b.brightness && a.speed === b.speed && a.colors.join() === b.colors.join();
@@ -82,7 +86,7 @@ export function setLightDev(d: DevState | null) {
   const stageBefore = dev?.settings?.active_stage;
   const from = dev?.light;
   dev = d;
-  const id = `${d?.caps?.id ?? ""}/${d?.profile ?? 0}`;
+  const id = `${d?.caps?.id ?? ""}/${d?.switches ?? 0}/${d?.profile ?? 0}`;
   if (id !== owner || !d?.light) {
     draft = null;
     failed = failMsg = "";
@@ -126,7 +130,7 @@ export function renderLight() {
   // without a colour per stage the list shows the colours of the light itself (often one)
   const count = c.stage_colors ? (s?.dpi_count ?? 0) : (v?.colors.length ?? 0);
   if (shown > count) shown = c.stage_colors ? Math.max(1, s?.active_stage ?? 1) : 1;
-  const now = JSON.stringify([c, v, s?.dpi, count, s?.active_stage, shown, on, dirty, failMsg, deps.auto()]);
+  const now = JSON.stringify([c, v, s?.dpi, count, s?.active_stage, shown, on, dirty, failMsg, auto(), dev?.caps?.light_names]);
   if (now === drawn) return;
   drawn = now;
 
@@ -141,7 +145,7 @@ export function renderLight() {
   $("lt-stages").innerHTML = Array.from({ length: count }, (_, i) => {
     const col = v?.colors[i] ?? null;
     const dpi = s?.dpi[i] ?? 0;
-    const name = c.stage_colors ? `${dpi > 0 ? dpi : "?"} DPI` : count > 1 ? `Warna ${i + 1}` : "Warna";
+    const name = c.stage_colors ? `${dpi > 0 ? dpi : "?"} DPI` : dev?.caps?.light_names?.[i] ?? (count > 1 ? `Warna ${i + 1}` : "Warna");
     return `<li class="${c.stage_colors && i + 1 === s?.active_stage ? "active" : ""} ${i + 1 === shown ? "shown" : ""}" data-lt-row="${i + 1}">
         ${c.stage_colors || count > 1 ? `<span class="lt-num">${String(i + 1).padStart(2, "0")}</span>` : ""}
         <span class="lt-dpi">${name}</span>
@@ -159,7 +163,8 @@ export function renderLight() {
   $("lt-mode").hidden = !c.effects.length;
   $("lt-h-effect").textContent = c.effects.length ? "Efek" : "Pratinjau";
   $("lt-mode-out").textContent = ef || !c.effects.length ? "" : "?";
-  slider("bright", c.brightness, v?.brightness ?? null, on && kind !== "off");
+  // a steady light in the mouse's memory (Logitech) has a colour only
+  slider("bright", c.brightness, v?.brightness ?? null, on && kind !== "off" && !(kind === "static" && onSave()));
   slider("speed", c.speed, v?.speed ?? null, on && kind !== "off" && kind !== "static");
   preview(kind);
 
@@ -168,9 +173,10 @@ export function renderLight() {
     : failMsg
       ? `Gagal diterapkan: ${failMsg}`
       : dirty
-        ? deps.auto() ? "Menyimpan otomatis sebentar lagi…" : "Ada perubahan yang belum disimpan ke mouse."
+        ? auto() ? "Menyimpan otomatis sebentar lagi…" : "Ada perubahan yang belum disimpan ke mouse."
         : "";
   $("lt-dirty").classList.toggle("err", !!failMsg);
+  document.querySelector<HTMLElement>('.page[data-page="light"] .auto-save')!.hidden = onSave();
   $<HTMLButtonElement>("lt-save").disabled = !dirty || !on;
   $<HTMLButtonElement>("lt-revert").disabled = !dirty || !on;
 }
@@ -209,7 +215,7 @@ function preview(kind: Kind) {
 
 function schedule(dirty: boolean) {
   clearTimeout(autoT);
-  if (dirty && !held && deps.auto() && ready() && !deps.busy() && pop.hidden && JSON.stringify(draft) !== failed) autoT = window.setTimeout(save, 900);
+  if (dirty && !held && auto() && ready() && !deps.busy() && pop.hidden && JSON.stringify(draft) !== failed) autoT = window.setTimeout(save, 900);
 }
 
 async function save() {
@@ -218,12 +224,18 @@ async function save() {
   const profile = draftProfile;
   const sent = JSON.stringify(light);
   const before = dev?.light;
+  const memory = onSave();
+  const rev = dev?.stored?.rev; // what the user says yes to: Rust refuses it when the mouse has another content by then
+  if (memory) {
+    if (!(await ask("Lampu ini ditulis ke memori mouse, dan tetap begitu setelah mouse dimatikan. Isi lamanya dicadangkan dulu di PC. Fitur ini masih beta.", { title: "Simpan lampu ke memori mouse?", ok: "Simpan" }))) return;
+    if (!ready() || deps.busy()) return;
+  }
   let why = "";
   failMsg = "";
   failed = sent; // run() renders when it ends: no auto save of the same values before the result is in
   sending = true;
   const st = await deps.run("Menyimpan lampu ke mouse…", () =>
-    deps.invoke<DevState>("apply_light", { light, base: before, profile }).catch((e) => {
+    (memory ? deps.invoke<DevState>("save_to_mouse", { draft: { rev, light } }) : deps.invoke<DevState>("apply_light", { light, base: before, profile })).catch((e) => {
       why = String(e);
       throw e;
     }),

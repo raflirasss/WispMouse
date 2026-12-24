@@ -1,4 +1,4 @@
-import { brandOf } from "./brands";
+import { brandOf, STABLE } from "./brands";
 import { invokeAsking } from "./consent";
 import { invoke, listen, win } from "./api";
 import { ask } from "./dialog";
@@ -7,6 +7,7 @@ import { renderBattery, hoursText, batteryStats, agoText, calibText, chargeBy } 
 import { numLocale, tr } from "./i18n";
 import { initTester, rangeLabel, rangeSeg, RANGE_SECS, renderUsage, setDebounceAdvice, type Range } from "./stats";
 import { ONBOARD_SLOT, initAutoclick, renderAutoclick, renderOnboardState, setRunning, showMode } from "./autoclick";
+import { initMice, renderMice } from "./mice";
 import { userSlots, holdMacro, initMacro, macroDirty, refreshMacroAuto, renderMacro, selectMacroSlot, setMacroDev } from "./macro";
 import { initCursor, loadCursors } from "./cursor";
 import { holdLight, importLight, initLight, lightDirty, setLightDev } from "./light";
@@ -40,6 +41,7 @@ import {
   DPI_MIN, DPI_STEP, RATES_HZ, type Preset,
   type AppRule, type Caps, type Supported, type BatteryInfo, type Button, type DevState, type Prefs, type Settings, type Snap, type Usage,
   type Extra,
+  type ConnectedMouse,
   StoredProfile,
 } from "./types";
 
@@ -50,7 +52,7 @@ const MAX_ICON = '<svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" heigh
 const RESTORE_ICON = '<svg viewBox="0 0 10 10"><rect x="0.5" y="2.5" width="7" height="7" /><path d="M2.5 2.5V0.5h7v7h-2" /></svg>';
 document.querySelector("header.top")!.addEventListener("mousedown", (e) => {
   const ev = e as MouseEvent;
-  if (ev.button !== 0 || (ev.target as HTMLElement).closest("button, input, select, a")) return;
+  if (ev.button !== 0 || (ev.target as HTMLElement).closest("button, input, select, a, [role=button]")) return;
   if (ev.detail === 2) win.toggleMaximize();
   else win.drag();
 });
@@ -146,6 +148,8 @@ let sending = false;
 type Setup = Pick<DevState, "settings" | "buttons" | "stored">;
 /** caps.stages_on_save: DPI stages kept in the mouse's memory. They are edited here, but only "Simpan permanen" writes them. */
 const stagesOnSave = () => !!caps()?.stages_on_save && !caps()?.read_only;
+/** caps.rate_on_save: so does the polling rate. */
+const rateOnSave = () => stagesOnSave() && !!caps()?.rate_on_save;
 /** caps.buttons_on_save: buttons, G-Shift and the profile name work the same way. */
 const buttonsOnSave = () => !!caps()?.buttons_on_save && !caps()?.read_only && !!dev?.stored;
 /** The profile as edited, else as on the mouse. */
@@ -157,7 +161,7 @@ const layerOn = () => (buttonsOnSave() ? layer : 0);
 const setButton = (slot: number, code: Button, at = layerOn()) => (at ? editStored((s) => (s.gshift[slot] = code)) : edit((d) => (d.buttons[slot] = code)));
 const MARKS = ["default_stage", "shift_stage"];
 /** The part of the settings that only "Simpan permanen" writes. */
-const stageList = (s: Settings, n = s.dpi.length) => JSON.stringify([s.dpi_count, s.dpi.slice(0, n), MARKS.map((k) => s.extras?.[k])]);
+const stageList = (s: Settings, n = s.dpi.length) => JSON.stringify([s.dpi_count, s.dpi.slice(0, n), MARKS.map((k) => s.extras?.[k]), rateOnSave() && s.rate_idx]);
 /** `s` with the stage list of `own`: what Apply may send. A stage picked while the list is edited goes along with the save. */
 function withStagesOf(s: Settings, own: Settings): Settings {
   const extras = { ...s.extras };
@@ -165,7 +169,7 @@ function withStagesOf(s: Settings, own: Settings): Settings {
     if (own.extras?.[k] === undefined) delete extras[k];
     else extras[k] = own.extras[k];
   }
-  return { ...s, dpi: [...own.dpi], dpi_count: own.dpi_count, active_stage: s.dpi_count === own.dpi_count ? s.active_stage : own.active_stage, ...(s.extras ? { extras } : {}) };
+  return { ...s, ...(rateOnSave() ? { rate_idx: own.rate_idx } : {}), dpi: [...own.dpi], dpi_count: own.dpi_count, active_stage: s.dpi_count === own.dpi_count ? s.active_stage : own.active_stage, ...(s.extras ? { extras } : {}) };
 }
 const stagesDirty = () => stagesOnSave() && !!draft && !!dev?.settings && stageList(draft.settings, draft.settings.dpi_count) !== stageList(dev.settings, dev.settings.dpi_count);
 /** Something Apply can send (settingsDirty also counts stages that wait for "Simpan permanen"). */
@@ -313,12 +317,13 @@ function renderHeader() {
   $("model").classList.toggle("long", model.length > 28); // smaller letters, so it fits in two lines
   $("model").title = model; // the full name when it ends in "…"
   $("unk-badge").hidden = !dev?.unknown_model;
+  renderMice(dev, busy);
   const link = $("link");
   let state = "off";
   if (dev?.official_app) link.textContent = "app resmi terbuka";
   else if (!dev?.connected) link.textContent = "tidak terhubung";
-  else if (dev.caps && !dev.caps.settings) (link.textContent = `${dev.mode ?? ""} · terdeteksi`), (state = "on");
-  else if (!dev.responding) (link.textContent = `${dev.mode ?? ""} · Nyalakan mouse-mu`), (state = "sleep");
+  else if (dev.caps && !dev.caps.settings) (link.textContent = dev.mode ? `${dev.mode} · terdeteksi` : "terdeteksi"), (state = "on");
+  else if (!dev.responding) (link.textContent = dev.mode ? `${dev.mode} · Nyalakan mouse-mu` : "Nyalakan mouse-mu"), (state = "sleep");
   else (link.textContent = dev.mode ?? ""), (state = "on");
   link.dataset.state = state;
   // not connected: the last values are stale, so hide them; asleep: keep them, dimmed
@@ -369,6 +374,13 @@ const OLD_LEVEL = "Mouse tidak mengirim angka baterai yang baru.\nIni angka tera
 let tourAsked = false;
 let lastExtras = "";
 let lastErr: string | null = null;
+/** The title strip shows `dev.error`, not the answer to something the user did. */
+let stateErr = false;
+/** Why the connected mouse could not be read last: each try starts without a reason, and the text must not flicker. */
+let unreadWhy: string | null = null;
+/** Since when the connected mouse is not read. Reading takes a moment; only after that is it "not answering". */
+let unreadAt = 0;
+const READING_MS = 3000;
 
 /** The setting's name, with its explanation in the info box (dotted underline = there is one). */
 const extraName = (x: Extra) => (EXPLAIN[x.key] ? `<span class="tip-hot" data-tip="${esc(EXPLAIN[x.key])}">${esc(x.label)}</span>` : esc(x.label));
@@ -397,11 +409,18 @@ function renderBody() {
   else if (dev.caps && !dev.caps.settings)
     msg = `${dev.firmware?.model || dev.caps.name} terdeteksi. Pengaturannya belum bisa diubah dari Wispmouse (driver masih dibuat). Statistik, autoclicker software, popup, dan tes double-click tetap jalan.`;
   // connected but settings not readable: say why (dev.error from the driver) instead of "reading…" forever
-  else if (!v) msg = dev.error ?? (!dev.responding ? "Mouse tidak merespon. Gerakkan mouse untuk membangunkannya, lalu coba lagi." : "Membaca setting…");
+  else if (!v) {
+    if (!unreadAt) (unreadAt = Date.now()), setTimeout(render, READING_MS + 50);
+    const late = Date.now() - unreadAt >= READING_MS;
+    unreadWhy = dev.error ?? unreadWhy;
+    msg = unreadWhy ?? (late && !dev.responding ? "Mouse tidak merespon. Gerakkan mouse untuk membangunkannya, lalu coba lagi." : "Membaca setting…");
+  }
+  if (v || !dev?.connected) (unreadWhy = null), (unreadAt = 0);
   blocker.hidden = !msg;
   // settings on screen: a driver error (a failed write from the tray, saver, app rule or preset) still shows, once, in the title strip
   const err = dev?.error ?? null;
-  if (!msg && err && err !== lastErr) say(err, "err");
+  if (!msg && err && err !== lastErr) say(err, "err"), (stateErr = true);
+  else if (stateErr && (msg || !err)) say(""); // over, or said in the middle of the window
   lastErr = err;
   // detected only: the tabs that work without settings (stats, software autoclicker, battery) stay open
   const detected = !!dev?.connected && !!dev.caps && !dev.caps.settings;
@@ -509,7 +528,8 @@ function renderBody() {
   if (hintEl.dataset.for !== hint) hintEl.textContent = hintEl.dataset.for = hint;
   // stages kept in the mouse stay: there only the polling rate can go back
   $("volatile-note").hidden = !caps()?.settings_volatile || memoryMouse();
-  $("rate-volatile").hidden = !caps()?.settings_volatile || !memoryMouse();
+  $("rate-volatile").hidden = !caps()?.settings_volatile || !memoryMouse() || rateOnSave();
+  $("rate-memory").hidden = !rateOnSave();
   // caps.read_only: the driver refuses every write, so nothing on the Mouse tab may look editable
   const readOnly = !!caps()?.read_only;
   $("ro-note").hidden = !readOnly;
@@ -677,7 +697,7 @@ function renderFooter() {
     perm.disabled = busy || !live() || !(staged || again) || others || !!issue;
     perm.title = others
       ? "Terapkan dulu perubahan lain, lalu simpan permanen"
-      : issue || (again ? "Tulis ulang macro di tombol kalau isinya berubah" : !staged ? (own ? "Ubah stage, tombol atau profil dulu, lalu simpan di sini" : "Ubah stage DPI dulu, lalu simpan di sini") : own ? "Tulis perubahan ini ke memori mouse" : "Tulis stage DPI ini ke memori mouse");
+      : issue || (again ? "Tulis ulang macro di tombol kalau isinya berubah" : !staged ? (rateOnSave() ? "Ubah polling, stage, tombol atau profil dulu, lalu simpan di sini" : own ? "Ubah stage, tombol atau profil dulu, lalu simpan di sini" : "Ubah stage DPI dulu, lalu simpan di sini") : own ? "Tulis perubahan ini ke memori mouse" : "Tulis stage DPI ini ke memori mouse");
   } else {
     perm.disabled = busy || !live() || dirty;
     perm.title = dirty ? "Terapkan dulu perubahannya, lalu simpan permanen" : "Simpan setting yang sekarang ada di mouse supaya tetap ada setelah mouse dimatikan";
@@ -807,16 +827,25 @@ const pcMode = () => {
   return (c?.dpi_readonly && !c.read_only && c.extras.find((x) => x.key === "profile_mode")?.options.find(([, l]) => l === "Dari PC")?.[0]) || null;
 };
 /** From the DPI card: switch to "Dari PC" at once; with other unapplied edits only add it, the user applies them all. */
-/** The Logitech whose memory Wispmouse can write (logitech.rs writable()). In "Dari PC" its caps no longer say so, only the name does. */
+/** The Logitechs whose memory Wispmouse can write (BOARDS in logitech.rs). In "Dari PC" their caps no longer say so, only the name does. */
+const MEMORY_MODELS = ["PRO X Superlight", "G PRO Wireless", "G703"];
 const memoryUnused = () => {
   const c = caps();
-  return c?.id === "logitech" && !c.read_only && !c.stages_on_save && !dev?.unknown_model && dev?.firmware?.model === "PRO X Superlight" && dev.settings?.extras?.profile_mode === 2;
+  return c?.id === "logitech" && !c.read_only && !c.stages_on_save && !dev?.unknown_model && MEMORY_MODELS.includes(dev?.firmware?.model ?? "") && dev?.settings?.extras?.profile_mode === 2;
 };
 /** Its DPI is set in the mouse's memory only: no "Mode profil" to choose. */
 const memoryMouse = () => stagesOnSave() || memoryUnused();
-// a PAW3955 Master without a readable value for a setting does not have it: the driver refuses it, and ATK HUB hides it too
+// a PAW3955 Master or a Viper V3 Pro without a readable value for a setting does not have it (older firmware, no receiver
+// over the cable): the driver refuses it, and ATK HUB hides it too
+const READ_OR_NONE = ["atk-3955", "razer-viper-v3"];
+/** The two heights of the lift-off mode "Asimetris"; in the other modes they do nothing. */
+const HEIGHTS = ["lift_off", "landing"];
 const shownExtras = () =>
-  (caps()?.extras ?? []).filter((x) => (x.key !== "profile_mode" || !memoryMouse()) && !(caps()!.id === "atk-3955" && dev?.settings && dev.settings.extras?.[x.key] === undefined));
+  (caps()?.extras ?? []).filter((x) => {
+    if (HEIGHTS.includes(x.key)) return view()?.settings.extras?.lod === 4;
+    if (x.key === "profile_mode" && memoryMouse()) return false;
+    return !(READ_OR_NONE.includes(caps()!.id) && dev?.settings && dev.settings.extras?.[x.key] === undefined);
+  });
 /** Back to the mouse's own memory at once, with the other open edits; a DPI typed for "Dari PC" has no place there. */
 function toMemory() {
   if (!memoryUnused() || busy || !live()) return;
@@ -864,7 +893,7 @@ function snapText(s: Snap) {
     .filter(Boolean)
     .join(" · ");
   if (dev?.buttons && !caps()?.buttons_on_save && !otherMouse(s.driver) && s.buttons.some((b, i) => !unreadable(b) && !sameButton(b, dev!.buttons![i]))) text += " · tombol beda";
-  if (s.light && dev?.light && !otherMouse(s.driver) && JSON.stringify(s.light) !== JSON.stringify(dev.light)) text += " · lampu beda";
+  if (s.light && dev?.light && !caps()?.light_on_save && !otherMouse(s.driver) && JSON.stringify(s.light) !== JSON.stringify(dev.light)) text += " · lampu beda";
   return text;
 }
 
@@ -941,8 +970,8 @@ function applyCaps() {
         macros: c.macros, onboard: c.onboard_autoclick, battery: c.battery && !dev?.battery_none, reset: c.reset, extras: shownExtras().length > 0,
         settings: c.settings,
         lighting: !!c.lighting, profiles: (c.profiles ?? 0) > 1,
-        // battery saver drops 1000 Hz to 500 Hz: needs a battery and both rates
-        saver: c.battery && !dev?.battery_none && c.rates_hz.includes(500) && c.rates_hz.includes(1000),
+        // battery saver drops 1000 Hz to 500 Hz: needs a battery, both rates and a rate that can be set at once
+        saver: c.battery && !c.rate_on_save && !dev?.battery_none && c.rates_hz.includes(500) && c.rates_hz.includes(1000),
       }
     : {};
   // no mouse seen yet: show everything except what only some mice have (Sensor panel, lighting, profiles)
@@ -1003,7 +1032,7 @@ function renderSupported(show: boolean) {
 /** Detected-only rows already carry the "terdeteksi" tag: drop the same words from the driver's model name. */
 const detName = (n: string) => n.replace(/; terdeteksi saja\)$/, ")").replace(/ \(terdeteksi saja(?:, ([^)]+))?\)$/, (_, rest) => (rest ? ` (${rest})` : ""));
 
-/** Supported devices page (opened from Settings): brand filter chips + models grouped per brand. */
+/** Supported devices page (opened from Settings): brands A-Z on the left, their models on the right. */
 function renderDevices() {
   const groups = new Map<string, Supported[]>();
   for (const m of supported.filter((x) => !x.hidden)) {
@@ -1013,7 +1042,9 @@ function renderDevices() {
     const key = (n: string) => n.toUpperCase().replace(/\s+/g, "");
     if (!groups.get(b)!.some((x) => key(x.name) === key(m.name))) groups.get(b)!.push(m);
   }
+  for (const ms of groups.values()) ms.sort((a, b) => +STABLE.has(b.name) - +STABLE.has(a.name)); // tested ones first
   if (sdBrand && !groups.has(sdBrand)) sdBrand = "";
+  const names = [...groups.keys()].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
   // search: by model name or brand
   const q = fold(sdQuery);
   if (q)
@@ -1022,18 +1053,24 @@ function renderDevices() {
       if (hits.length || b === sdBrand) groups.set(b, hits);
       else groups.delete(b);
     }
-  const chip = (key: string, label: string, n: number) =>
-    `<button data-sd="${esc(key)}" class="${sdBrand === key ? "on" : ""}">${esc(label)} <span>${n}</span></button>`;
+  const brands = names.filter((b) => groups.has(b));
+  const row = (key: string, label: string, n: number) =>
+    `<button data-sd="${esc(key)}"${sdBrand === key ? ` class="on" aria-current="true"` : ""}><b>${esc(label)}</b><span>${n}</span></button>`;
   const total = [...groups.values()].reduce((n, ms) => n + ms.length, 0);
-  $("sd-filter").innerHTML = chip("", "Semua", total) + [...groups].map(([b, ms]) => chip(b, b, ms.length)).join("");
-  $("sd-count").textContent = q ? `${total} ${tr("cocok")}` : `${total} model`;
-  $("sd-list").innerHTML = ([...groups]
-    .filter(([b, ms]) => (!sdBrand || b === sdBrand) && ms.length)
-    .map(([b, ms]) => `<h3>${esc(b)}</h3><ul>${ms
+  const list = $("sd-brands");
+  const keepFocus = list.contains(document.activeElement);
+  list.innerHTML = row("", "Semua", total) + brands.map((b) => row(b, b, groups.get(b)!.length)).join("");
+  if (keepFocus) list.querySelector<HTMLElement>(".on")?.focus();
+  $("sd-main").scrollTop = 0;
+  $("sd-list").innerHTML = (brands
+    .filter((b) => (!sdBrand || b === sdBrand) && groups.get(b)!.length)
+    .map((b) => `<h3>${esc(b)}</h3><ul>${groups.get(b)!
       .map((m) =>
         m.settings === false
           ? `<li class="det" title="Terdeteksi saja: pengaturannya belum bisa diubah dari Wispmouse">${marked(detName(m.name))}<i>terdeteksi</i></li>`
-          : `<li title="${m.verified ? "" : "Dibuat dari software resmi, belum dites di mouse asli"}">${marked(m.name)}${m.verified ? "" : `<i>beta</i>`}</li>`,
+          : STABLE.has(m.name)
+            ? `<li title="Stable">${marked(m.name)}<i class="sd-ok">SUPPORTED</i></li>`
+            : `<li title="${m.verified ? "" : "Dibuat dari software resmi, belum dites di mouse asli"}">${marked(m.name)}</li>`,
       )
       .join("")}</ul>`)
     .join("") || `<p class="sd-empty">${esc(tr("Belum ada mouse yang cocok dengan"))} “${esc(sdQuery.trim())}”${sdBrand ? ` ${esc(tr("di"))} ${esc(sdBrand)}` : ""}.</p>`) + notYet();
@@ -1162,6 +1199,7 @@ function say(text: string, kind: "ok" | "err" | "info" = "info") {
   const m = $("msg");
   m.textContent = text;
   m.dataset.kind = kind;
+  stateErr = false;
   // a message too long for the title strip is shown in full in the info box
   if (text && m.scrollWidth > m.clientWidth) m.dataset.tip = text;
   else delete m.dataset.tip;
@@ -1213,7 +1251,7 @@ async function apply() {
   failedDraft = ok ? "" : JSON.stringify(draft);
   if (!ok) render(); // run()'s last render queued an auto retry before failedDraft was set; this cancels it
   if (ok) {
-    say(dropped || (storedDirty() ? "Diterapkan. Perubahan untuk memori mouse belum disimpan: tekan Simpan permanen." : stagesDirty() ? "Diterapkan. Stage DPI belum disimpan: tekan Simpan permanen." : ui.autoApply ? "Diterapkan otomatis." : caps()?.settings_volatile && !memoryMouse() ? "Diterapkan. Mungkin kembali ke awal setelah mouse dimatikan." : "Diterapkan ke mouse."), "ok");
+    say(dropped || (storedDirty() || (rateOnSave() && stagesDirty()) ? "Diterapkan. Perubahan untuk memori mouse belum disimpan: tekan Simpan permanen." : stagesDirty() ? "Diterapkan. Stage DPI belum disimpan: tekan Simpan permanen." : ui.autoApply ? "Diterapkan otomatis." : caps()?.settings_volatile && !memoryMouse() ? "Diterapkan. Mungkin kembali ke awal setelah mouse dimatikan." : "Diterapkan ke mouse."), "ok");
     render();
     loadUndo();
   }
@@ -1274,6 +1312,38 @@ async function switchProfile(n: number) {
   loadUndo();
 }
 
+/** Two mice can have the same driver, so its id alone does not tell. */
+const isOther = (a: DevState | null, b: DevState) => a?.caps?.id !== b.caps?.id || (a?.switches ?? 0) !== (b.switches ?? 0);
+
+/** Another of the connected mice was picked in the title strip. */
+async function useMouse(m: ConnectedMouse) {
+  if (busy || m.active) return;
+  const lost = [settingsDirty() || buttonsDirty() || storedDirty() ? "Mouse" : "", lightDirty() ? "Lampu" : "", macroDirty() && dev?.caps?.id !== m.driver ? "Macro" : ""].filter(Boolean);
+  if (lost.length) {
+    switching = true; // no auto apply meanwhile
+    holdLight(true);
+    holdMacro(true);
+    render();
+    const yes = await ask(`Perubahan di tab ${lost.join(" & ")} belum disimpan ke mouse yang sekarang. Kalau ganti mouse, perubahannya hilang.`, { title: "Ganti mouse?", ok: "Ganti", danger: true });
+    switching = false;
+    holdLight(false);
+    holdMacro(false, yes && lost.includes("Macro"));
+    if (!yes) return render();
+    draft = null;
+  }
+  const st = await run("Mengganti mouse…", () => invoke<DevState>("use_mouse", { id: m.id }));
+  if (!st) return;
+  if (isOther(dev, st)) draft = null;
+  take(st);
+  loadPrefs();
+  loadBattery();
+  loadUndo();
+  setMacroDev(dev);
+  say(st.responding ? `Sekarang mengatur ${st.firmware?.model || m.name}.` : "", "ok");
+  render();
+}
+initMice(useMouse, (n) => say(`${n} mouse nyambung. Klik nama mouse di kiri atas untuk memilih yang mau diatur.`, "info"));
+
 async function refresh() {
   const st = await run("Membaca mouse…", () => invoke<DevState>("refresh"));
   if (st) {
@@ -1302,7 +1372,9 @@ async function saveStages() {
   const changed = (a: Button[], b: Button[]) => a.flatMap((x, i) => (sameButton(x, b[i]) ? [] : [`${tr(buttonName(c, i))} → ${tr(actionLabel(x))}`])).join(", ");
   const { settings: s, stored: p } = sent;
   const lines: string[] = [];
-  if (stages) lines.push(`Ditulis ke memori mouse: ${s.dpi.slice(0, s.dpi_count).join(", ")} DPI.`, `Stage bawaan ${s.extras?.default_stage ?? "?"}, stage shift ${s.extras?.shift_stage ?? "?"}.`);
+  const rate = rateOnSave() && s.rate_idx !== now.settings!.rate_idx;
+  if (rate) lines.push(`Polling rate: ${rates()[s.rate_idx - 1] ?? "?"} Hz`);
+  if (stages && (!rate || stageList({ ...s, rate_idx: now.settings!.rate_idx }, s.dpi_count) !== stageList(now.settings!, now.settings!.dpi_count))) lines.push(`Ditulis ke memori mouse: ${s.dpi.slice(0, s.dpi_count).join(", ")} DPI.`, `Stage bawaan ${s.extras?.default_stage ?? "?"}, stage shift ${s.extras?.shift_stage ?? "?"}.`);
   if (ch.buttons) lines.push(`${tr("Tombol")}: ${changed(sent.buttons, now.buttons!)}`);
   if (ch.gshift) lines.push(`G-Shift: ${changed(p!.gshift, now.stored!.gshift)}`);
   if (ch.name) lines.push(`${tr("Nama profil")}: ${p!.name.trim() || tr("kosong")}`);
@@ -1875,12 +1947,12 @@ listen<DevState>("state", (e) => {
   const before = JSON.stringify(dev?.battery);
   const cfgBefore = JSON.stringify([dev?.settings, dev?.buttons, dev?.light, dev?.stored]);
   const moved = dev?.caps?.id === e.payload.caps?.id && dev?.profile !== e.payload.profile;
-  const kept = moved && e.payload.settings ? carryDraft(e.payload) : null;
+  const newMouse = isOther(dev, e.payload);
+  const kept = moved && !newMouse && e.payload.settings ? carryDraft(e.payload) : null;
   const hadEdits = (settingsDirty() && !kept) || buttonsDirty() || storedDirty();
   // an unapplied edit belongs to the mouse it was made on: drop it when another mouse (or none) takes over
-  if (draft && (dev?.caps?.id !== e.payload.caps?.id || (dev?.profile !== e.payload.profile && !!dev?.stored === !!e.payload.stored && !sending) || !e.payload.settings)) draft = null;
+  if (draft && (newMouse || (dev?.profile !== e.payload.profile && !!dev?.stored === !!e.payload.stored && !sending) || !e.payload.settings)) draft = null;
   if (kept) (draft = kept), (draftProfile = e.payload.profile ?? null);
-  const newMouse = dev?.caps?.id !== e.payload.caps?.id;
   // the profile button on the mouse itself was pressed while something was being edited
   if (!busy && !newMouse && dev?.profile && e.payload.profile && dev.profile !== e.payload.profile && (hadEdits || lightDirty()))
     say(`Mouse pindah ke profil ${e.payload.profile}. Perubahan yang belum disimpan dibatalkan.`, "info");
@@ -2097,7 +2169,7 @@ document.addEventListener("keydown", (e) => e.key === "Escape" && menuFor && clo
 window.addEventListener("resize", () => menuFor && closeMenu());
 document.querySelector("main")!.addEventListener("scroll", () => menuFor && closeMenu());
 
-listen<boolean>("autoclick", (e) => setRunning(e.payload, !!prefs?.autoclick.enabled));
+listen<boolean>("autoclick", (e) => setRunning(e.payload));
 
 initCursor({ invoke, say, run });
 // the Kursor tab shows only once Rust answers cursor_state (stage 1 is UI-only; see docs/cursor-api.md)

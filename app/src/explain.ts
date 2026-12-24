@@ -4,6 +4,8 @@
 
 const LINES: [keys: string, text: string][] = [
   ["lod", "Seberapa tinggi mouse bisa diangkat sebelum kursor berhenti bergerak.\nSaran: pilih yang rendah. Naikkan kalau kursor putus-putus di mousepad-mu."],
+  ["lift_off", "Setinggi ini mouse bisa diangkat sebelum kursor berhenti bergerak. Makin besar angkanya, makin tinggi."],
+  ["landing", "Setinggi ini kursor mulai bergerak lagi saat mouse diturunkan. Selalu lebih rendah dari tinggi saat diangkat."],
   ["lod_custom", "Memakai jarak angkat yang disetel khusus di mouse ini, bukan bawaannya."],
   ["motion_sync", "Menyamakan waktu sensor dengan waktu mouse mengirim data ke PC, jadi gerakan kursor lebih rata.\nMenambah jeda yang sangat kecil, hampir tidak terasa di 1000 Hz ke atas."],
   ["motion_sync_smooth", "Motion sync yang mengutamakan gerakan halus daripada respons tercepat."],
@@ -55,6 +57,7 @@ const LINES: [keys: string, text: string][] = [
   ["dimming", "Lampu mouse meredup sendiri supaya baterai lebih awet."],
   ["oled", "Seberapa terang layar kecil di mouse."],
   ["led1 led2 led3 rx_led1 rx_led2 rx_led3", "Pilih apa yang ditunjukkan lampu ini di receiver USB."],
+  ["rx_light", "Pilih apa yang ditunjukkan lampu di receiver USB."],
   ["dongle_led", "Pilih apa yang ditunjukkan lampu di receiver USB.\nLevel baterai: hijau saat penuh, kuning, lalu merah saat hampir habis.\nBaterai lemah: lampu mati, dan hanya berkedip merah saat baterai mouse lemah."],
   ["far_distance", "Sinyal nirkabel lebih kuat saat mouse dipakai jauh dari receiver-nya.\nSaran: Mati kalau receiver-nya dekat, karena baterai lebih cepat habis."],
   ["sensor_center", "Menggeser titik pusat sensor secara virtual, supaya arah kursor lebih pas dengan caramu memegang dan mengayun mouse.\nSaran: 0 kalau gerakannya sudah terasa pas."],

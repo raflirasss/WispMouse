@@ -11,8 +11,9 @@ use crate::rec;
 use crate::replay;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
-    DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+    CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
+    SetupDiGetDeviceInterfaceDetailW, CR_SUCCESS, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA,
+    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
 };
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HidD_FreePreparsedData, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_GetProductString, HidD_SetFeature, HidP_GetCaps, HIDP_CAPS,
@@ -34,10 +35,75 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Paths of HID interfaces whose path contains all of `needles` (lower-case). Nothing is opened.
+/// Which of the plugged-in devices the drivers on this thread get to see, by `unit_of`. With two mice connected the worker
+/// hides one from every driver this way (`device.rs`, "more than one mouse"), so no driver has to know about it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum See {
+    #[default]
+    All,
+    Only(Vec<String>),
+    Not(Vec<String>),
+}
+
+/// Drivers on this thread see these devices from now on. Returns what they saw before. An open device stays open.
+pub fn see(s: See) -> See {
+    SEE.replace(s)
+}
+
+fn seen(path: &str) -> bool {
+    SEE.with_borrow(|s| match s {
+        See::All => true,
+        See::Only(units) => units.contains(&unit_of(path)),
+        See::Not(units) => units.is_empty() || !units.contains(&unit_of(path)),
+    })
+}
+
+/// The device a path belongs to: every interface of one receiver, cable or Bluetooth mouse gives the same text, two
+/// receivers of the same model give two. It can hold a serial number, so it never leaves the program as it is.
+pub fn unit_of(path: &str) -> String {
+    let key = path.to_lowercase();
+    if let Some(u) = UNITS.with_borrow(|m| m.get(&key).cloned()) {
+        return u;
+    }
+    all_paths(); // fills UNITS
+    UNITS.with_borrow(|m| m.get(&key).cloned()).unwrap_or_else(|| {
+        // gone meanwhile, or a path made up by a test: told apart by its ids only
+        path_ids(path).map_or(key, |(v, p)| format!("{v:04x}:{p:04x}"))
+    })
+}
+
+/// `unit_of` for the device node of a HID interface: its parent, or the device above that for one of several interfaces.
+unsafe fn unit_of_node(node: u32) -> Option<String> {
+    let up = |n: u32| {
+        let mut p = 0u32;
+        (CM_Get_Parent(&mut p, n, 0) == CR_SUCCESS).then_some(p)
+    };
+    let id = |n: u32| {
+        let mut buf = [0u16; 400];
+        (CM_Get_Device_IDW(n, buf.as_mut_ptr(), buf.len() as u32, 0) == CR_SUCCESS)
+            .then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]).to_lowercase())
+    };
+    let p = up(node)?;
+    let name = id(p)?;
+    if name.contains("&mi_") { id(up(p)?) } else { Some(name) }
+}
+
+/// Paths of HID interfaces whose path contains all of `needles` (lower-case), of the devices drivers may see (`see`).
+/// Nothing is opened.
 fn list_paths(needles: &[&str]) -> Vec<String> {
+    let mut all = every_path(needles);
+    all.retain(|p| seen(p));
+    all
+}
+
+fn every_path(needles: &[&str]) -> Vec<String> {
     #[cfg(test)]
     if let Some(all) = replay::paths() {
+        UNITS.with_borrow_mut(|m| {
+            for p in &all {
+                m.insert(p.to_lowercase(), replay::unit(p));
+            }
+        });
         return all.into_iter().filter(|p| needles.iter().all(|n| p.contains(n))).collect();
     }
     let mut out = Vec::new();
@@ -65,7 +131,9 @@ fn list_paths(needles: &[&str]) -> Vec<String> {
             let mut buf = vec![0u32; (need as usize).div_ceil(4)];
             let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
             (*detail).cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
-            if SetupDiGetDeviceInterfaceDetailW(set, &ifd, detail, need, null_mut(), null_mut()) == 0 {
+            let mut node: SP_DEVINFO_DATA = std::mem::zeroed();
+            node.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+            if SetupDiGetDeviceInterfaceDetailW(set, &ifd, detail, need, null_mut(), &mut node) == 0 {
                 continue;
             }
             let p = std::ptr::addr_of!((*detail).DevicePath) as *const u16;
@@ -73,6 +141,13 @@ fn list_paths(needles: &[&str]) -> Vec<String> {
             let path = String::from_utf16_lossy(std::slice::from_raw_parts(p, len));
             let lower = path.to_lowercase();
             if needles.iter().all(|n| lower.contains(n)) {
+                UNITS.with_borrow_mut(|m| {
+                    if !m.contains_key(&lower) {
+                        if let Some(u) = unit_of_node(node.DevInst) {
+                            m.insert(lower, u);
+                        }
+                    }
+                });
                 out.push(path);
             }
         }
@@ -236,15 +311,74 @@ pub fn present_ids() -> Vec<(u16, u16)> {
     ids
 }
 
-/// Path of every plugged-in HID interface, from one listing (under 1 ms here). Kept in memory only, to see what comes and
-/// goes: a mouse whose cable and receiver share an id still has two paths.
-pub fn present_paths() -> Vec<String> {
-    list_paths(&[])
+/// Path of every plugged-in HID interface, also of the devices drivers do not see now, from one listing (under 1 ms here).
+/// Kept in memory only, to see what comes and goes: a mouse whose cable and receiver share an id still has two paths.
+pub fn all_paths() -> Vec<String> {
+    every_path(&[])
+}
+
+/// (VID, PID) of these paths, of the devices drivers may see.
+pub fn ids_of(paths: &[String]) -> Vec<(u16, u16)> {
+    let mut ids: Vec<(u16, u16)> = paths.iter().filter(|p| seen(p)).filter_map(|p| path_ids(p)).collect();
+    ids.sort();
+    ids.dedup();
+    ids
 }
 
 /// Some HID interface with this VID/PID is plugged in. Only lists paths: nothing is opened or sent.
 pub fn present(vid: u16, pid: u16) -> bool {
     !list_paths(&[&format!("vid_{vid:04x}"), &format!("pid_{pid:04x}")]).is_empty()
+}
+
+thread_local! {
+    static SEE: std::cell::RefCell<See> = const { std::cell::RefCell::new(See::All) };
+    /// Lower-case path -> `unit_of`.
+    static UNITS: std::cell::RefCell<std::collections::HashMap<String, String>> = std::cell::RefCell::default();
+    /// Paths of the interfaces open on this thread.
+    static OPEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Paths that were opened since `forget_opened`, for drivers that keep no device open.
+    static OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` for other devices than the open mouse's: what drivers see and what counts as opened is as before afterwards, also
+/// when `f` panics.
+pub fn apart<T>(s: See, f: impl FnOnce() -> T) -> T {
+    struct Back(See, Vec<String>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            see(std::mem::take(&mut self.0));
+            OPENED.set(std::mem::take(&mut self.1));
+        }
+    }
+    let _back = Back(see(s), OPENED.take());
+    f()
+}
+
+pub fn forget_opened() {
+    OPENED.take();
+}
+
+/// A driver opened this path (`Device` says so itself).
+pub fn note_opened(path: &str) {
+    OPENED.with_borrow_mut(|v| {
+        if !v.iter().any(|p| p == path) {
+            v.push(path.into());
+        }
+    });
+}
+
+/// The devices (`unit_of`) that are open on this thread, else those opened since `forget_opened`.
+pub fn units_in_use() -> Vec<String> {
+    let open = OPEN.with_borrow(Vec::clone);
+    let mut units: Vec<String> = if open.is_empty() { OPENED.with_borrow(Vec::clone) } else { open }.iter().map(|p| unit_of(p)).collect();
+    units.sort();
+    units.dedup();
+    units
+}
+
+/// One of these interfaces is open on this thread.
+pub fn is_open(paths: &[&String]) -> bool {
+    OPEN.with_borrow(|open| open.iter().any(|o| paths.iter().any(|p| p.eq_ignore_ascii_case(o))))
 }
 
 /// An open HID interface. One overlapped read is kept pending between calls, like hidapi does.
@@ -282,6 +416,10 @@ impl Device {
         let r = Self::open_raw(path, access);
         let c = r.as_ref().map(|d| d.caps).unwrap_or_default();
         rec::call(path, c, if access == 0 { "open0" } else { "open" }, None, None, r.as_ref().map(|_| None).map_err(String::as_str));
+        if r.is_ok() {
+            OPEN.with_borrow_mut(|open| open.push(path.into()));
+            note_opened(path);
+        }
         r
     }
 
@@ -497,6 +635,13 @@ impl Device {
 
 impl Drop for Device {
     fn drop(&mut self) {
+        // gone already when the thread itself ends
+        let _ = OPEN.try_with(|open| {
+            let mut open = open.borrow_mut();
+            if let Some(i) = open.iter().position(|p| *p == self.path) {
+                open.swap_remove(i);
+            }
+        });
         #[cfg(test)]
         if self.handle.is_null() {
             return;

@@ -84,11 +84,10 @@
   & .page .seg button:disabled:not(.on) { background: var(--bg); color: var(--faint); }
   & .bar .auto-apply:has(input:disabled) { opacity: 1; color: var(--faint); }
   & .page.btnmap[inert], & #stages[inert], & .panel.side[inert] .field { opacity: 0.8; }
-  & .sd-filter button span { opacity: 1; }
 
   /* keyboard focus: always the same ring */
   & :focus-visible, & .csel:focus-visible, & input[type="checkbox"]:focus-visible, & .modal-actions button:focus-visible, & .tour-card button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  & :is(.cmenu, .bmenu, .more-menu, .tpick, .seg) button:focus-visible, & .winctl button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  & :is(.cmenu, .bmenu, .more-menu, .tpick, .seg, .sd-brands) button:focus-visible, & .winctl button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   & .donate:focus-visible { outline-offset: -1px; }
   & .themes .theme-sw:focus-visible i, & .themes .theme-sw.on:focus-visible i { outline: 2px solid var(--focus); outline-offset: 5px; }
 
@@ -111,7 +110,7 @@
   & :is(.tile, .sn-side, .mode, .lt-preview, .cs-zoom, .cs-role) { border-color: var(--track); border-radius: 10px; }
   & :is(.cmenu, .bmenu, .tpick, .lt-pop, .more-menu, .modal, .tour-card, .kbcap) { border-color: var(--edge); border-radius: 10px; box-shadow: var(--shade); }
   & .tipbox { background: var(--panel); border-color: var(--edge); border-radius: 8px; box-shadow: var(--shade); backdrop-filter: none; }
-  & .modal-back, & .tour-dim { background: var(--veil); }
+  & .modal-back, & .tour-dim, & .aclock { background: var(--veil); }
   & .log-tag:not(.new), & .upd-bar { background: var(--track); }
   & .log-tag:not(.new) { color: var(--text); }
   & .cmenu button.on, & .bm-col button.on, & .tpick-col button.on { background: var(--main); color: var(--on-main); }

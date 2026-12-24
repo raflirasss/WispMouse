@@ -53,6 +53,30 @@ unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> i32 {
     1
 }
 
+/// Exe name of every running process (an in-process snapshot, no tasklist.exe).
+pub fn processes() -> Vec<String> {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    let mut names = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return names;
+        }
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut ok = Process32FirstW(snap, &mut e) != 0;
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            names.push(String::from_utf16_lossy(&e.szExeFile[..len]));
+            ok = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+    }
+    names
+}
+
 /// Exe names of apps that have a visible top-level window, sorted, without duplicates.
 pub fn open_apps() -> Vec<String> {
     let mut wins: Vec<HWND> = Vec::new();
@@ -64,4 +88,51 @@ pub fn open_apps() -> Vec<String> {
     names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     names.retain(|n| !["explorer.exe", "wispmouse.exe", "spirit-tray.exe", "ApplicationFrameHost.exe", "TextInputHost.exe"].iter().any(|x| x.eq_ignore_ascii_case(n)));
     names
+}
+
+/// Windows 11 puts every new tray icon behind the "Show hidden icons" arrow. Ask it to show ours on the taskbar, but
+/// only while it has no choice stored for the icon: once the user hides (0) or shows (1) it, that stays.
+/// `IsPromoted` is what Settings > Personalisation > Taskbar writes; it is not documented, and Windows 10 lacks the key.
+/// False = Windows has not listed the icon (yet).
+pub fn show_on_taskbar() -> bool {
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_DWORD, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    };
+    const ROOT: &str = "Control Panel\\NotifyIconSettings";
+    let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let exe = exe.to_string_lossy().to_lowercase();
+    let mut found = false;
+    unsafe {
+        let mut root: HKEY = std::ptr::null_mut();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, w(ROOT).as_ptr(), 0, KEY_READ, &mut root) != 0 {
+            return false;
+        }
+        for i in 0.. {
+            let mut name = [0u16; 256];
+            let mut len = name.len() as u32;
+            if RegEnumKeyExW(root, i, name.as_mut_ptr(), &mut len, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 {
+                break;
+            }
+            let mut path = [0u16; 1024];
+            let mut size = std::mem::size_of_val(&path) as u32;
+            if RegGetValueW(root, name.as_ptr(), w("ExecutablePath").as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), path.as_mut_ptr().cast(), &mut size) != 0 {
+                continue;
+            }
+            let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+            if String::from_utf16_lossy(&path[..end]).to_lowercase() != exe {
+                continue;
+            }
+            found = true;
+            let mut chosen = 0u32;
+            let mut size = 4u32;
+            if RegGetValueW(root, name.as_ptr(), w("IsPromoted").as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&mut chosen as *mut u32).cast(), &mut size) == 0 {
+                continue; // the user's own choice
+            }
+            let sub = format!("{ROOT}\\{}", String::from_utf16_lossy(&name[..len as usize]));
+            RegSetKeyValueW(HKEY_CURRENT_USER, w(&sub).as_ptr(), w("IsPromoted").as_ptr(), REG_DWORD, (&1u32 as *const u32).cast(), 4);
+        }
+        RegCloseKey(root);
+    }
+    found
 }
