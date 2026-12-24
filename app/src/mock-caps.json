@@ -319,6 +319,604 @@
       "buttons_on_pc": false,
       "buttons_on_save": false,
       "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 32000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode kompetitif",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "light_effect",
+          "label": "Efek lampu",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Merah"
+            ],
+            [
+              2,
+              "Hijau"
+            ],
+            [
+              3,
+              "Biru"
+            ],
+            [
+              4,
+              "Cyan"
+            ],
+            [
+              5,
+              "Kuning"
+            ],
+            [
+              6,
+              "Ungu"
+            ],
+            [
+              7,
+              "Putih"
+            ],
+            [
+              8,
+              "Kedip satu warna"
+            ],
+            [
+              9,
+              "Warna bernapas"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": null,
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "light_effect": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
       "debounce_max": 0,
       "debounce_opts": [],
       "dpi_max": 12000,
@@ -47235,6 +47833,5926 @@
       "extras": {
         "light_off_moving": 0,
         "light_off_time": 1
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "light_effect",
+          "label": "Efek lampu",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Merah"
+            ],
+            [
+              2,
+              "Hijau"
+            ],
+            [
+              3,
+              "Biru"
+            ],
+            [
+              4,
+              "Cyan"
+            ],
+            [
+              5,
+              "Kuning"
+            ],
+            [
+              6,
+              "Ungu"
+            ],
+            [
+              7,
+              "Putih"
+            ],
+            [
+              8,
+              "Kedip satu warna"
+            ],
+            [
+              9,
+              "Warna bernapas"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ Mouse (PAW3311)",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "light_effect": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "light_effect",
+          "label": "Efek lampu",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Merah"
+            ],
+            [
+              2,
+              "Hijau"
+            ],
+            [
+              3,
+              "Biru"
+            ],
+            [
+              4,
+              "Cyan"
+            ],
+            [
+              5,
+              "Kuning"
+            ],
+            [
+              6,
+              "Ungu"
+            ],
+            [
+              7,
+              "Putih"
+            ],
+            [
+              8,
+              "Kedip satu warna"
+            ],
+            [
+              9,
+              "Warna bernapas"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ Mouse (PAW3315)",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "light_effect": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139 V2 MC",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139 V2 MC (PAW3315)",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 32000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        },
+        {
+          "key": "light_effect",
+          "label": "Efek lampu",
+          "options": [
+            [
+              6,
+              "Mati"
+            ],
+            [
+              0,
+              "Gelombang"
+            ],
+            [
+              1,
+              "Neon"
+            ],
+            [
+              2,
+              "Kilat berkeliling"
+            ],
+            [
+              3,
+              "Yoyo"
+            ],
+            [
+              4,
+              "Kilat searah"
+            ],
+            [
+              5,
+              "Napas berputar"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139 V2 GT",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "light_effect": 6,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139P V3 MC",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139P V3 NEO",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode kompetitif",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139P V3 MAX",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139P V3 MC Lite",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 20,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "lod",
+          "label": "Lift-off distance",
+          "options": [
+            [
+              1,
+              "1 mm"
+            ],
+            [
+              2,
+              "2 mm"
+            ]
+          ]
+        },
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "performance",
+          "label": "Mode kompetitif",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ139P V2 NEO",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 8,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "lod": 1,
+        "motion_sync": 0,
+        "performance": 0,
+        "ripple": 0,
+        "sleep": 0
+      },
+      "rate_idx": 4,
+      "scroll_reversed": false
+    }
+  },
+  {
+    "caps": {
+      "battery": true,
+      "button_actions": [
+        {
+          "code": [
+            32,
+            1,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kiri"
+        },
+        {
+          "code": [
+            32,
+            2,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik kanan"
+        },
+        {
+          "code": [
+            32,
+            4,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Klik tengah"
+        },
+        {
+          "code": [
+            32,
+            8,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Back"
+        },
+        {
+          "code": [
+            32,
+            16,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Forward"
+        },
+        {
+          "code": [
+            33,
+            56,
+            1,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll atas"
+        },
+        {
+          "code": [
+            33,
+            56,
+            255,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Scroll bawah"
+        },
+        {
+          "code": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "group": "Mouse",
+          "label": "Nonaktif"
+        },
+        {
+          "code": [
+            33,
+            85,
+            0,
+            0
+          ],
+          "group": "DPI",
+          "label": "Ganti stage DPI"
+        },
+        {
+          "code": [
+            240,
+            1,
+            1,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI +"
+        },
+        {
+          "code": [
+            240,
+            1,
+            2,
+            0
+          ],
+          "group": "DPI",
+          "label": "DPI −"
+        },
+        {
+          "code": [
+            48,
+            131,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Pemutar media"
+        },
+        {
+          "code": [
+            48,
+            205,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Play / Pause"
+        },
+        {
+          "code": [
+            48,
+            181,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu berikutnya"
+        },
+        {
+          "code": [
+            48,
+            182,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Lagu sebelumnya"
+        },
+        {
+          "code": [
+            48,
+            183,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Stop"
+        },
+        {
+          "code": [
+            48,
+            226,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Mute"
+        },
+        {
+          "code": [
+            48,
+            233,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume +"
+        },
+        {
+          "code": [
+            48,
+            234,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Volume −"
+        },
+        {
+          "code": [
+            48,
+            138,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Email"
+        },
+        {
+          "code": [
+            48,
+            146,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Kalkulator"
+        },
+        {
+          "code": [
+            48,
+            148,
+            1,
+            0
+          ],
+          "group": "Media",
+          "label": "Komputer Saya"
+        },
+        {
+          "code": [
+            48,
+            33,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: cari"
+        },
+        {
+          "code": [
+            48,
+            35,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: beranda"
+        },
+        {
+          "code": [
+            48,
+            36,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: kembali"
+        },
+        {
+          "code": [
+            48,
+            37,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: maju"
+        },
+        {
+          "code": [
+            48,
+            38,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: berhenti"
+        },
+        {
+          "code": [
+            48,
+            39,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: muat ulang"
+        },
+        {
+          "code": [
+            48,
+            42,
+            2,
+            0
+          ],
+          "group": "Media",
+          "label": "Browser: favorit"
+        },
+        {
+          "code": [
+            48,
+            111,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar +"
+        },
+        {
+          "code": [
+            48,
+            112,
+            0,
+            0
+          ],
+          "group": "Media",
+          "label": "Kecerahan layar −"
+        }
+      ],
+      "button_labels": [],
+      "buttons": true,
+      "buttons_on_pc": false,
+      "buttons_on_save": false,
+      "combo_max_keys": 0,
+      "debounce_max": 0,
+      "debounce_opts": [],
+      "dpi_max": 36000,
+      "dpi_min": 50,
+      "dpi_ranges": [],
+      "dpi_readonly": false,
+      "dpi_step": 50,
+      "extras": [
+        {
+          "key": "ripple",
+          "label": "Ripple control",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "angle_snap",
+          "label": "Angle snapping",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "motion_sync",
+          "label": "Motion sync",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "Nyala"
+            ]
+          ]
+        },
+        {
+          "key": "sleep",
+          "label": "Tidur setelah",
+          "options": [
+            [
+              0,
+              "Mati"
+            ],
+            [
+              1,
+              "1 mnt"
+            ],
+            [
+              2,
+              "2 mnt"
+            ],
+            [
+              3,
+              "3 mnt"
+            ],
+            [
+              5,
+              "5 mnt"
+            ],
+            [
+              10,
+              "10 mnt"
+            ],
+            [
+              15,
+              "15 mnt"
+            ],
+            [
+              20,
+              "20 mnt"
+            ],
+            [
+              30,
+              "30 mnt"
+            ],
+            [
+              45,
+              "45 mnt"
+            ],
+            [
+              60,
+              "60 mnt"
+            ],
+            [
+              100,
+              "100 mnt"
+            ]
+          ]
+        }
+      ],
+      "id": "ajazz-yjx",
+      "lighting": null,
+      "macro_budget": null,
+      "macro_keys_only": false,
+      "macro_max_buttons": 0,
+      "macro_max_count": 255,
+      "macro_max_delay": 16000,
+      "macro_max_events": 200,
+      "macro_max_held": 0,
+      "macro_min_events": 1,
+      "macro_modes": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "macro_needs_button": false,
+      "macro_one_mode": false,
+      "macro_readable": false,
+      "macro_slot_is_button": false,
+      "macro_slots": 10,
+      "macro_whole_pool": true,
+      "macros": true,
+      "max_stages": 6,
+      "models": [
+        "AJAZZ AJ199 Max",
+        "AJAZZ Mouse (PAW3311)",
+        "AJAZZ Mouse (PAW3315)",
+        "AJAZZ AJ139 V2 MC",
+        "AJAZZ AJ139 V2 MC (PAW3315)",
+        "AJAZZ AJ139 V2 GT",
+        "AJAZZ AJ139P V3 MC",
+        "AJAZZ AJ139P V3 NEO",
+        "AJAZZ AJ139P V3 MAX",
+        "AJAZZ AJ139P V3 MC Lite",
+        "AJAZZ AJ139P V2 NEO",
+        "AJAZZ AJ179P V3 MC"
+      ],
+      "name": "AJAZZ",
+      "no_key_combos": false,
+      "official_app": null,
+      "onboard_autoclick": false,
+      "profile_may_overwrite": false,
+      "profiles": 0,
+      "profiles_buttons_only": false,
+      "rates_hz": [
+        125,
+        250,
+        500,
+        1000
+      ],
+      "read_only": false,
+      "remappable": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reset": false,
+      "save_permanent": false,
+      "scroll_reverse": true,
+      "settings": true,
+      "settings_volatile": false,
+      "stages_editable": false,
+      "stages_on_save": false,
+      "verified": false,
+      "wheel_limited": false,
+      "wheel_no_hold": false
+    },
+    "hidden": false,
+    "model": "AJAZZ AJ179P V3 MC",
+    "sample_settings": {
+      "active_stage": 3,
+      "debounce_ms": 0,
+      "dpi": [
+        400,
+        800,
+        1600,
+        3200,
+        6400,
+        12000,
+        0,
+        0
+      ],
+      "dpi_count": 6,
+      "extras": {
+        "angle_snap": 0,
+        "motion_sync": 0,
+        "ripple": 0,
+        "sleep": 0
       },
       "rate_idx": 4,
       "scroll_reversed": false

@@ -476,7 +476,9 @@ impl Driver for Spirit {
 /// -> NOVA Ergo v2; anything else (our Spirit: "USB Receiver" / "SPIRIT") -> Spirit.
 pub fn yjx_family(vid: u16, product: &str) -> &'static str {
     let n = product.to_lowercase();
-    if n.contains("noir") {
+    if super::ajazz_yjx::is_ajazz(product) {
+        "ajazz-yjx"
+    } else if n.contains("noir") {
         // Noir E1/S1 (driver::noir) and other Noir mice on these ids: never the Spirit driver
         "noir"
     } else if n.contains("atlas") {
@@ -597,6 +599,7 @@ mod tests {
         assert_eq!(yjx_family(p::VID_WIRED, "2.4G Wireless Mouse"), "spirit");
         assert_eq!(yjx_family(p::VID_WIRED, "NOVA Ergo"), "nova-ergo-v2");
         assert_eq!(yjx_family(p::VID_DONGLE, "NOIR E1"), "noir");
+        assert_eq!(yjx_family(p::VID_WIRED, "AJAZZ Mouse"), "ajazz-yjx");
     }
 
     #[test]

@@ -45,6 +45,7 @@ const LINES: [keys: string, text: string][] = [
   ["low_power_auto", "Mode hemat daya menyala sendiri saat baterai turun ke persen ini."],
   ["low_power_rate", "Polling rate yang dipakai selama mode hemat daya."],
   ["brightness glow light", "Seberapa terang lampu mouse."],
+  ["light_effect", "Warna atau efek lampu mouse. Pilih Mati supaya baterai lebih awet."],
   ["light_brightness", "Seberapa terang lampu yang menunjukkan stage DPI."],
   ["light_mode", "Efek lampu yang menunjukkan stage DPI: mati, menyala terus, atau bernapas."],
   ["light_speed", "Seberapa cepat lampu DPI berganti saat efeknya bernapas."],

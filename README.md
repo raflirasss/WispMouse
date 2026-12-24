@@ -18,7 +18,7 @@ software is moving to for exactly this reason, on top of **[Tauri](https://tauri
 |---|---|
 | RAM in the tray | **~5 MB** |
 | CPU in the tray | **~0.1 %** |
-| Installer | **~3.5 MB** |
+| Installer | **under 5 MB** |
 | Background processes | **1** |
 
 The settings window only exists while it is open; close it and the memory goes back to ~5 MB.
@@ -42,7 +42,7 @@ apply it in one click. "Windows default" brings the normal cursors back at any t
 - **One app for many brands** instead of one heavy app per brand. See [Supported mice](#supported-mice).
 - **Updates itself.** Install once; new versions arrive by themselves, like Discord.
 
-📖 **Documentation:** [wispmouse.rafliras.site](https://wispmouse.rafliras.site) *(coming soon)*
+🌐 **Website:** [wispmouse.rafliras.site](https://wispmouse.rafliras.site) · [guide](https://wispmouse.rafliras.site/guide/) · [supported mice](https://wispmouse.rafliras.site/mice/) · [FAQ](https://wispmouse.rafliras.site/faq/)
 ⬇️ **Download:** [wispmouse_setup.exe](https://github.com/raflirasss/WispMouse/releases/latest/download/wispmouse_setup.exe) · [all releases](https://github.com/raflirasss/WispMouse/releases)
 
 > Wispmouse is unofficial and not affiliated with any mouse brand. See [Safety](#safety) and [Disclaimer](#disclaimer).
@@ -71,27 +71,48 @@ in the window (and *Restart & update* in the tray menu). One click and it's done
 
 ## Supported mice
 
-Wispmouse talks to each mouse through a small *driver* written for it. Every driver is built from evidence
-(captures of the real mouse or the official software), never from guesses.
+Wispmouse knows **more than 600 models from over 70 brands**. Search yours in the
+**[full list on the website](https://wispmouse.rafliras.site/mice/)**, which also says what works on each mouse.
+
+It talks to each mouse through a small *driver* written for it. Every driver is built from evidence (captures of the
+real mouse, the official software, or the open-source [OpenMouse](https://github.com/OpenMouse-Project) drivers),
+never from guesses.
+
+**Beyond the basics:** settings plus button remapping, macros or lighting, depending on the mouse.
 
 | Brand | Models |
 |---|---|
-| **Press Play** | Spirit V2 Wireless, Spirit Pro, Spirit Pro 3950 (incl. Smokey Black), IRIS, IRIS v2, ICARUS V2, NOVA Ergo v2, ATLAS Lite, ATLAS 3315 |
+| **Press Play** | Spirit V2 Wireless (3315), Spirit 3311, Spirit Pro 3395 Tanjiro, Spirit Pro 3950 (incl. Smokey Black), IRIS, IRIS v2, ICARUS V2, NOVA Ergo v2, ATLAS Lite, ATLAS 3315 |
+| **ATK / VXE** | More than 130 models: ATK A9 (incl. A9 Air +), F1, X1, U2, Z1, Y9, Dragonfly F1, Duckbill, Ghost, PHANTOM and ZERO series, VXE R1, V3 and MAD R series |
 | **Fantech** | Helios II, Helios II Pro, Helios II Pro S, Aria II, Aria II Pro, Aria E, Blake S, Blake Wireless, Kanata S, Crypto Wireless |
-| **Razer** | Viper V4 HyperSpeed, Basilisk V4 Pro, and other Razer mice (basic settings) |
-| **SteelSeries** | Prime, Prime+, Aerox 3 Wireless Gen 2, and other SteelSeries mice (basic settings) |
-| **Logitech** | HID++ mice |
-| **Dell** | MS900 (incl. Secure Link receiver) |
-| **Noir** | M1 Nex, M1 Lite, and other Noir mice |
-| **Vortex Series** | Ignix V2, Ignix F7 PRO V2, Ignix Xtreme, Inno X3 Pro |
-| **Inno** | X1 |
+| **Razer** | Viper V4 Pro, Viper V4 HyperSpeed, Viper V3 Pro, Viper V3 HyperSpeed, Viper Mini, DeathAdder V4 Pro, DeathAdder V4 HyperSpeed, Basilisk V4 Pro |
+| **Logitech** | PRO X Superlight, with its onboard memory |
+| **SteelSeries** | Prime, Prime+, Prime Neo Noir, Prime Rainbow Six, Aerox 3 Wireless Gen 2 |
+| **VortexSeries / Inno** | Ignix F1 V2, F3 V2, F5 V2, F7 V2, F7 PRO V2, R1 V2, Ignix Xtreme, Inno X1, Inno X3 Pro |
 | **Rexus** | Daxa Air II, Air III, Air IV, Air IV Gen 2, Air Mini (wireless) |
-| **ATK / VXE** | PAW3395, PAW3950, PAW3950 Ultra and CORE26K models |
+| **Noir** | M1 Nex, M1 Lite, E1, S1 |
+| **Glorious** | Model O / O-, Model D / D-, Model I, Model O Eternal |
+| **AJAZZ** | AJ199 Max, AJ139 V2 series, AJ139P series, AJ179P V3 MC, AJAZZ Mouse (PAW3311, PAW3315) |
+| **Dell** | MS900 (incl. Secure Link receiver) |
+| **Microsoft** | Pro IntelliMouse |
 
-**Status:** the Press Play Spirit V2 Wireless is fully tested on the real mouse. The other drivers are marked
-**beta** in the app until someone tests them on their own mouse. They only send commands proven from the official
-software, read every change back, and roll back when it doesn't match. If you own one of these mice, your test
-report helps a lot.
+**Basic settings:** DPI, polling rate and similar, depending on the mouse.
+
+- **Logitech** (68 more): G PRO, G PRO Wireless, PRO X Superlight 2, G102 / G203, G304 / G305, G502, G703, G903,
+  MX Master, MX Anywhere, Lift and others.
+- **Razer** (77 more): older Viper, DeathAdder, Basilisk, Naga, Cobra, Orochi, Mamba and others.
+- **More brands:** 8BitDo, A4Tech Bloody, AJAZZ (other models), Angry Miao, AQIRYS, ASUS, Attack Shark, AULA, Cooler Master, Corsair,
+  Cosmic Byte, CRDRAKO, Dareu, Darmoshark, Endgame Gear, Finalmouse, G-Wolves, GravaStar, HECATE, Hitscan, Huawei,
+  HyperX, Incott, Keychron, Lamzu, LEOBOG, Lingbao, MCHOSE, moddo, Motospeed, Ninjutso, Orbital, Pulsar, Pwnage, Rapoo,
+  RAWM, Redgear, Redragon, ROCCAT, Royal Kludge, Scyrox, Teevolution, Thermaltake, UtechSmart, Vancer, VAXEE, VGN,
+  WALLHACK, WLMouse, Xiaomi, XINMENG, Zaopin, Zaunkoenig and others.
+
+On about 60 models Wispmouse can only recognise the mouse for now, or show its battery level or current settings.
+The full list marks them.
+
+**Status:** the Press Play Spirit V2 Wireless is fully tested on the real mouse. Most other drivers are marked
+**beta** in the app until someone tests them on their own mouse. They only send proven commands, read changes back,
+and roll back when they don't match. If you own one of these mice, your test report helps a lot.
 
 Your mouse isn't listed? See [Add your own mouse](#add-your-own-mouse-everyone-is-welcome).
 
@@ -217,7 +238,6 @@ files names its OpenMouse source at the top.
 
 ## Disclaimer
 
-Wispmouse is an unofficial community project and is not affiliated with Press Play, Fantech, Razer, SteelSeries,
-Logitech, Dell, Noir, Vortex Series, Inno, Rexus, ATK/VXE or any chip maker. Brand and product names belong to their
-owners and are used only to say which mice work. Protocols were worked out by reverse engineering for
+Wispmouse is an unofficial community project and is not affiliated with any mouse brand or chip maker. Brand and
+product names belong to their owners and are used only to say which mice work. Protocols were worked out by reverse engineering for
 interoperability. Although only proven commands are sent, you use Wispmouse at your own risk.

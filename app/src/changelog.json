@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.0.10",
+    "date": "2026-12-24",
+    "added": [
+      {
+        "id": "Dukungan untuk AJAZZ AJ199 Max, seri AJ139 V2, AJ139P, AJ179P V3 MC, dan AJAZZ Mouse (PAW3311 dan PAW3315): DPI per stage, polling, tombol, macro, baterai, waktu tidur, pengaturan sensor, dan efek lampu, sesuai yang ada di tiap model (ditulis dari halaman pengaturan resmi AJAZZ, belum diverifikasi di mouse asli)",
+        "en": "Support for the AJAZZ AJ199 Max, the AJ139 V2 and AJ139P series, the AJ179P V3 MC and the AJAZZ Mouse (PAW3311 and PAW3315): DPI per stage, polling, buttons, macros, battery, sleep time, sensor settings and light effects, depending on what each model has (written from the official AJAZZ settings page, not verified on a real mouse yet)"
+      }
+    ],
+    "changed": [],
+    "removed": [],
+    "fixed": []
+  },
+  {
     "version": "1.0.9",
     "date": "2026-12-24",
     "added": [

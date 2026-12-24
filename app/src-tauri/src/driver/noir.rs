@@ -17,6 +17,7 @@
 //!   Wispmouse changes only what the E1/S1 page offers: DPI of the active stages, active stage, polling (only
 //!   over 2.4 GHz: the page shows a fixed "1000" over the cable), scroll direction, buttons and macros. LOD, debounce,
 //!   sleep, lights and the rest go back exactly as read. Never lights (0x21: the page has no control for them) or pairing.
+//!   `ajazz_yjx.rs` (AJAZZ, same chip) shares the frame helpers marked `pub(super)`.
 //! - Noir M2, M2 Pro, M2 Mg ([`NoirDetected`], `noir-other`, detected only): their own VID/PIDs, protocols not
 //!   proven yet. Nothing is opened or sent.
 //!
@@ -33,93 +34,93 @@ use crate::hid;
 use crate::prefs::Macro;
 use crate::protocol::{self, Battery, Button, Firmware, MacroEvent, MacroKind, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD};
 
-const MODE_DONGLE: &str = "2.4 GHz";
-const MODE_CABLE: &str = "Kabel USB";
+pub(super) const MODE_DONGLE: &str = "2.4 GHz";
+pub(super) const MODE_CABLE: &str = "Kabel USB";
 
 // ---------- Noir E1 / S1 (YJX web configurator) ----------
 
 /// The configurator's mouse VIDs: 43172 (cable, `getConnectMode` "有线连接") and 43173 (2.4G).
-const VID_CABLE: u16 = 0xA8A4;
-const VID_DONGLE: u16 = 0xA8A5;
+pub(super) const VID_CABLE: u16 = 0xA8A4;
+pub(super) const VID_DONGLE: u16 = 0xA8A5;
 /// `requestDevice({filters:[{usagePage:65281,usage:16}]})`
-const USAGE_PAGE: u16 = 0xFF01;
-const USAGE: u16 = 0x10;
+pub(super) const USAGE_PAGE: u16 = 0xFF01;
+pub(super) const USAGE: u16 = 0x10;
 /// The configurator never filters on a PID. 0x2255 is the PID of the same vendor's other Noir mouse on these VIDs
 /// (M2-NEX app XML) and of every YJX mouse Wispmouse knows; it only decides when connect() is tried (device.rs
 /// `maybe_present`). The product name decides which mouse it is.
 const PID_GUESS: u16 = 0x2255;
 
-const LEN: usize = 64;
+pub(super) const LEN: usize = 64;
 pub type Frame = [u8; LEN];
 
-const FW: u8 = 0x03;
-const RD_BTN: u8 = 0x08;
-const WR_BTN: u8 = 0x09;
-const MACRO_WR: u8 = 0x0D;
-const MACRO_COMMIT: u8 = 0x10;
-const RD_SET: u8 = 0x0E;
-const WR_SET: u8 = 0x0F;
-const BATTERY: u8 = 0x30;
-const NOTIFY: u8 = 0xFA;
+pub(super) const FW: u8 = 0x03;
+pub(super) const RD_BTN: u8 = 0x08;
+pub(super) const WR_BTN: u8 = 0x09;
+pub(super) const MACRO_WR: u8 = 0x0D;
+pub(super) const MACRO_COMMIT: u8 = 0x10;
+pub(super) const RD_SET: u8 = 0x0E;
+pub(super) const WR_SET: u8 = 0x0F;
+pub(super) const BATTERY: u8 = 0x30;
+pub(super) const NOTIFY: u8 = 0xFA;
 
 // reply / write offsets (the write frame uses the reply's offsets, see `base_write`)
-const O_LIGHT: usize = 9;
-const O_RATE: usize = 10;
-const O_COUNT: usize = 11;
-const O_STAGE: usize = 12;
-const O_DPI: usize = 13;
-const O_SCROLL: usize = 48;
-const O_DEBOUNCE: usize = 51;
+pub(super) const O_LIGHT: usize = 9;
+pub(super) const O_RATE: usize = 10;
+pub(super) const O_COUNT: usize = 11;
+pub(super) const O_STAGE: usize = 12;
+pub(super) const O_DPI: usize = 13;
+pub(super) const O_SCROLL: usize = 48;
+pub(super) const O_DEBOUNCE: usize = 51;
 const O_WAKE: usize = 54;
 /// Bytes setMouseConfigData fills from the read config; every other byte of the frame is 0.
 const COPIED: [std::ops::RangeInclusive<usize>; 2] = [O_LIGHT..=O_DPI + 11, O_SCROLL..=O_WAKE];
 
 /// `validateDpiValue`: what the configurator accepts when reading.
-const READ_DPI: (u16, u16) = (50, 50000);
+pub(super) const READ_DPI: (u16, u16) = (50, 50000);
 /// The page's slider/input: min 200, max 12000, step 50 (config `dpiConfig`, `step:50`).
 const DPI_MIN: u16 = 200;
 const DPI_MAX: u16 = 12000;
 const DPI_STEP: u16 = 50;
-const STAGES: usize = 6;
+pub(super) const STAGES: usize = 6;
 /// Rate code (`report_rate + 1`) -> index into [125, 250, 500, 1000]: the page's `{label:"125",value:0} ..`.
-const RATES: &[u16] = &[125, 250, 500, 1000];
+pub(super) const RATES: &[u16] = &[125, 250, 500, 1000];
 
 /// readP gives up after 500 ms (`Promise.race(.., setTimeout(.., 500))`).
-const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
-const READ_TRIES: usize = 2;
+pub(super) const REPLY_TIMEOUT: Duration = Duration::from_millis(500);
+pub(super) const READ_TRIES: usize = 2;
 /// Pause between a write and its read-back.
-const WRITE_PAUSE: Duration = Duration::from_millis(100);
-const MAX_DRAIN: usize = 64;
+pub(super) const WRITE_PAUSE: Duration = Duration::from_millis(100);
+pub(super) const MAX_DRAIN: usize = 64;
 
 /// (product-name needle, model name): the configurator's model list (`id` / `displayName`).
 const MODELS: &[(&str, &str)] = &[("NOIR E1", "Noir E1"), ("NOIR S1", "Noir S1")];
 
 // ---------- buttons and macros ----------
 
-const BUTTONS: usize = 6;
-type Records = [Button; BUTTONS];
+pub(super) const BUTTONS: usize = 6;
+pub(super) type Records = [Button; BUTTONS];
 /// `DefaultProfile.mouseKeys`: left, right, middle, back, forward, DPI. The page shows these for a blank record.
-const STOCK: Records = [DEFAULT_BUTTONS[0], DEFAULT_BUTTONS[1], DEFAULT_BUTTONS[2], DEFAULT_BUTTONS[3], DEFAULT_BUTTONS[4], DPI_CYCLE];
+pub(super) const STOCK: Records = [DEFAULT_BUTTONS[0], DEFAULT_BUTTONS[1], DEFAULT_BUTTONS[2], DEFAULT_BUTTONS[3], DEFAULT_BUTTONS[4], DPI_CYCLE];
 /// Records 7..10 of every setMouseKeys frame.
 const BTN_TAIL: [Button; 4] = [[0x21, 0x38, 1, 0], [0x21, 0x38, 0xFF, 0], [0x21, 0xAA, 0, 0], [0x21, 0x61, 0, 0]];
 const BTN_HEAD: [u8; 8] = [0x55, WR_BTN, 0xA5, 0x22, 0x2C, 0, 0, 0];
-const DPI_BUTTON: usize = 5;
-const DPI_CYCLE: Button = [0x21, 0x55, 0, 0];
+pub(super) const DPI_BUTTON: usize = 5;
+pub(super) const DPI_CYCLE: Button = [0x21, 0x55, 0, 0];
 /// The page's other name for it ("dpiSwitch").
-const DPI_SWITCH: Button = [0xF0, 1, 3, 0];
+pub(super) const DPI_SWITCH: Button = [0xF0, 1, 3, 0];
 /// "forbidden" (type 32, code 0); Wispmouse's code is all zeros, which this mouse uses for a blank record.
-const DISABLED: Button = [0x20, 0, 0, 0];
+pub(super) const DISABLED: Button = [0x20, 0, 0, 0];
 
 /// Wispmouse play mode: until any button is pressed (compx_keys::MACRO_MODE_ANY).
-const MACRO_MODE_ANY: u8 = 4;
+pub(super) const MACRO_MODE_ANY: u8 = 4;
 /// (Wispmouse mode, wire `type`): onceMacro 0, cycleWhileHolding 2, loopOtherKeysPressed 3. "Until the same key" (4) is
 /// offered only from firmware 2.0.0 (`hasMacroType4`), newer than any E1/S1 firmware the page knows (1.5.0).
 const MACRO_MODES: [(u8, u8); 3] = [(MACRO_MODE_COUNT, 0), (MACRO_MODE_HOLD, 2), (MACRO_MODE_ANY, 3)];
 /// The page makes up to 32 macros; Wispmouse keeps ten per mouse.
-const MACRO_SLOTS: usize = protocol::MACRO_SLOTS;
-const MACRO_EVENTS: usize = protocol::MACRO_MAX_EVENTS;
+pub(super) const MACRO_SLOTS: usize = protocol::MACRO_SLOTS;
+pub(super) const MACRO_EVENTS: usize = protocol::MACRO_MAX_EVENTS;
 /// The page's longest delay.
-const MACRO_DELAY: u16 = 16000;
+pub(super) const MACRO_DELAY: u16 = 16000;
 const MACRO_CHUNK: usize = 56;
 /// Directory (32 offsets) and the empty macro; events start here.
 const MACRO_START: usize = 68;
@@ -133,7 +134,7 @@ const fn action(group: &'static str, label: &'static str, code: Button) -> Butto
 
 // The page's key lists (chunk 515 module 5608, "systemKey" and "Other"), in Wispmouse codes. Its keyboard keys and
 // shortcuts are built by the window (`keyboard_ok`).
-static ACTIONS: [ButtonAction; 31] = [
+pub(super) static ACTIONS: [ButtonAction; 31] = [
     action("Mouse", "Klik kiri", [0x20, 1, 0, 0]),
     action("Mouse", "Klik kanan", [0x20, 2, 0, 0]),
     action("Mouse", "Klik tengah", [0x20, 4, 0, 0]),
@@ -216,7 +217,7 @@ pub fn model_of(product: &str) -> Option<&'static str> {
     MODELS.iter().find(|(needle, _)| p.contains(needle)).map(|(_, name)| *name)
 }
 
-fn frame(head: &[u8]) -> Frame {
+pub(super) fn frame(head: &[u8]) -> Frame {
     let mut f = [0u8; LEN];
     f[..head.len()].copy_from_slice(head);
     f
@@ -250,13 +251,13 @@ fn req_write_buttons(b: &Records) -> Frame {
     f
 }
 
-fn record(f: &[u8], i: usize) -> Button {
+pub(super) fn record(f: &[u8], i: usize) -> Button {
     std::array::from_fn(|k| f[8 + 4 * i + k])
 }
 
 /// The six records of a getMouseKeys reply. Like the page, type 0 or 255 is a blank record: the stock button. A reply
 /// with nothing in it is no table.
-fn button_records(r: &[u8]) -> Result<Records, String> {
+pub(super) fn button_records(r: &[u8]) -> Result<Records, String> {
     if r.len() != LEN || r[0] != 0xAA || r[1] != RD_BTN {
         return Err("bukan balasan tombol".into());
     }
@@ -267,7 +268,7 @@ fn button_records(r: &[u8]) -> Result<Records, String> {
 }
 
 /// A key of the page's keyboard list, alone or with Ctrl 1, Shift 2, Alt 4, Win 8 as in its shortcuts.
-fn keyboard_ok(mods: u8, key: u8) -> bool {
+pub(super) fn keyboard_ok(mods: u8, key: u8) -> bool {
     mods <= 0x0F && matches!(key, 4..=49 | 51..=69 | 71..=99 | 224..=231)
 }
 
@@ -341,7 +342,7 @@ fn macro_event(e: &MacroEvent, last: bool) -> Option<[u8; 4]> {
 
 /// setMacro's memory image: 32 offsets, the empty macro at 64 (`00 00 80 00`), the events. Every one of the ten slots
 /// is in the list, an empty one as a macro without actions.
-fn macro_pool(slots: &[Vec<MacroEvent>]) -> Result<Vec<u8>, String> {
+pub(super) fn macro_pool(slots: &[Vec<MacroEvent>]) -> Result<Vec<u8>, String> {
     if slots.len() > MACRO_SLOTS {
         return Err(format!("maksimal {MACRO_SLOTS} slot macro"));
     }
@@ -366,7 +367,7 @@ fn macro_pool(slots: &[Vec<MacroEvent>]) -> Result<Vec<u8>, String> {
 }
 
 /// setMacro: `55 0D 00 ck len offLo offHi 00 data`, ck = sum from `len` on, then the commit.
-fn req_macros(pool: &[u8]) -> Vec<Frame> {
+pub(super) fn req_macros(pool: &[u8]) -> Vec<Frame> {
     let mut out = Vec::new();
     for (i, c) in pool.chunks(MACRO_CHUNK).enumerate() {
         let off = (i * MACRO_CHUNK).to_le_bytes();
@@ -396,7 +397,7 @@ pub fn base_write(reply: &Frame) -> Frame {
     f
 }
 
-fn dpi_at(f: &[u8], i: usize) -> u16 {
+pub(super) fn dpi_at(f: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([f[O_DPI + 2 * i], f[O_DPI + 2 * i + 1]])
 }
 
@@ -567,7 +568,7 @@ fn write_ok(last: Option<&Frame>, f: &Frame) -> Result<(), String> {
 
 /// A DPI-button notification noted before a settings reply is older than that reply: the reply's stage and rate
 /// replace it (the event still fires), so State never goes back to the older stage after the read.
-fn supersede(notified: &mut Option<(u8, u8)>, read: &Settings) {
+pub(super) fn supersede(notified: &mut Option<(u8, u8)>, read: &Settings) {
     if notified.is_some() {
         *notified = Some((read.active_stage, read.rate_idx));
     }
@@ -600,7 +601,7 @@ pub fn parse_battery_note(r: &[u8]) -> Option<Battery> {
 
 /// A battery reading as shown: the cable (or the dock note) means charging, an unknown level keeps the last known
 /// one. None when the level is unknown and nothing says charging (no reading worth showing).
-fn battery_shown(mut b: Battery, cable: bool, dock: bool, prev: Option<&Battery>) -> Option<Battery> {
+pub(super) fn battery_shown(mut b: Battery, cable: bool, dock: bool, prev: Option<&Battery>) -> Option<Battery> {
     b.charging |= cable || dock;
     if b.percent.is_none() && !b.charging {
         return None;
@@ -609,7 +610,7 @@ fn battery_shown(mut b: Battery, cable: bool, dock: bool, prev: Option<&Battery>
 }
 
 /// A DPI-button stage the window can show: inside the mouse's stage count when the settings are known.
-fn stage_fits(stage: u8, set: Option<&Settings>) -> bool {
+pub(super) fn stage_fits(stage: u8, set: Option<&Settings>) -> bool {
     stage >= 1 && set.is_none_or(|s| stage <= s.dpi_count)
 }
 
@@ -631,7 +632,7 @@ pub fn parse_version(r: &[u8]) -> Option<String> {
 }
 
 /// Windows input reports start with the report ID (0 here); strip it.
-fn strip(r: &[u8]) -> &[u8] {
+pub(super) fn strip(r: &[u8]) -> &[u8] {
     if r.len() == LEN + 1 && r[0] == 0 {
         &r[1..]
     } else {

@@ -194,6 +194,8 @@ export const SHAPES: [RegExp, Shape][] = [
   [/^Zaopin Z1 PRO\b/i, { len: 109.5, wid: 62, kind: "sym", hump: "back", dpi: "bottom" }],
   [/^Zaopin Z2 mini\b/i, { len: 117, wid: 62, kind: "sym", dpi: "bottom" }],
   [/^GravaStar Mercury/i, { len: 122, wid: 63, kind: "sym", dpi: "bottom", holes: true }],
+  [/^AJAZZ AJ139/i, { len: 125.4, wid: 63.3, kind: "sym", dpi: "bottom" }],
+  [/^AJAZZ AJ199/i, { len: 118, wid: 61.6, kind: "sym", dpi: "bottom" }],
   [/^AJAZZ AJ159/i, { len: 118.1, wid: 63.1, kind: "sym", dpi: "bottom" }],
   [/^AJAZZ AJ179/i, { len: 117.8, wid: 65.6, kind: "ergo", dpi: "bottom" }],
   [/^AJAZZ NJ07, NJ08/i, { len: 122.5, wid: 65, kind: "sym", dpi: "bottom" }],

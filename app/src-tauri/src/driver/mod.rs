@@ -80,6 +80,7 @@ pub mod keychron_hs;
 pub mod keychron_nape;
 pub mod angrymiao_am35;
 pub mod ajazz_nj;
+pub mod ajazz_yjx;
 pub mod rapoo_vt9;
 pub mod rawm;
 pub mod darmoshark;
@@ -788,6 +789,8 @@ pub fn check_settings(c: &Caps, max_dpi: u16, new: &Settings, cur: &Settings) ->
 /// Every driver, tried in this order when looking for a mouse.
 pub fn all() -> Vec<Box<dyn Driver>> {
     vec![
+        // AJAZZ AJ199 / AJ139 / AJ179 (A8A4/A8A5:2266; on 2255 only names with AJAZZ/AJ139/AJ179); before Spirit
+        Box::new(ajazz_yjx::AjazzYjx::default()),
         // Noir E1/S1 claim only interfaces named "NOIR E1"/"NOIR S1"; before Spirit, which takes every other name on A8A4/A8A5
         Box::new(noir::NoirYjx::default()),
         Box::new(spirit::Spirit::default()),
@@ -1179,6 +1182,7 @@ mod tests {
             .into_iter()
             .map(|c| (c, None))
             .chain(variants)
+            .chain(ajazz_yjx::model_caps().into_iter().map(|(name, c)| (c, Some(name))))
             .chain([(logitech::superlight_caps(), Some("PRO X Superlight")), (compx_brands::a9_air_plus_caps(), Some("ATK A9 Air +"))])
             .map(|(c, model): (&Caps, Option<&str>)| {
                 let s = sample_settings(c);

@@ -107,7 +107,7 @@ pub static RULES: &[Rule] = &[
     // the PAW3955 DPI rows lie behind the macros
     Rule { modules: &["compx_brands"], hides: "isi dan nama macro, nomor unik mouse", look: flash17::<6911> },
     // `00 55 0D ..`: macro memory, write only
-    Rule { modules: &["spirit", "yjx", "noir"], hides: MACROS, look: |_, _, b| at_is(b, 2, &[0x0D], 5) },
+    Rule { modules: &["spirit", "yjx", "noir", "ajazz_yjx"], hides: MACROS, look: |_, _, b| at_is(b, 2, &[0x0D], 5) },
     Rule { modules: &["atlas3315", "vortex_ignix2"], hides: MACROS, look: |_, _, b| at_is(b, 0, &[9], 4) },
     Rule { modules: &["irisv2"], hides: MACROS, look: |_, _, b| at_is(b, 1, &[0x20], 4) },
     Rule { modules: &["icarus"], hides: MACROS, look: |_, _, b| at_is(b, 1, &[0x31], 4) },
@@ -685,6 +685,7 @@ mod tests {
         for (m, b, plain) in [
             ("spirit", &[0u8, 0x55, 0x0D, 0, 0, 9, 9, 9][..], &[0u8, 0x55, 0x0E, 0, 0][..]),
             ("noir", &[0, 0x55, 0x0D, 0, 0, 9], &[0, 0x55, 0x08, 0, 0]),
+            ("ajazz_yjx", &[0, 0x55, 0x0D, 0, 0, 9], &[0, 0x55, 0x08, 0, 0]),
             ("atlas3315", &[9, 4, 1, 0, 9, 9], &[8, 59, 1, 0]),
             ("vortex_ignix2", &[9, 4, 1, 0, 9, 9], &[8, 59, 1, 0]),
             ("irisv2", &[0, 0x20, 9, 1, 9], &[0, 0x13, 9, 1]),
