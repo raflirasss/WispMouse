@@ -6,7 +6,7 @@ import { BUTTON_NAMES, DEFAULT_BUTTONS, actionLabel, actionsFor, setActionCaps, 
 import { renderBattery, hoursText, batteryStats, agoText, calibText, chargeBy } from "./battery";
 import { numLocale, tr } from "./i18n";
 import { initTester, rangeLabel, rangeSeg, RANGE_SECS, renderUsage, setDebounceAdvice, type Range } from "./stats";
-import { ONBOARD_SLOT, initAutoclick, renderAutoclick, renderOnboardState, setRunning, showMode } from "./autoclick";
+import { ONBOARD_SLOT, initAutoclick, renderAutoclick, renderBadge, renderOnboardState, setRunning, showMode } from "./autoclick";
 import { initMice, renderMice } from "./mice";
 import { userSlots, holdMacro, initMacro, macroDirty, refreshMacroAuto, renderMacro, selectMacroSlot, setMacroDev } from "./macro";
 import { initCursor, loadCursors } from "./cursor";
@@ -1559,7 +1559,7 @@ document.addEventListener("input", (e) => {
 });
 
 // ---- Settings > Popup / Battery notifications: all of it goes to Rust in one call (set_notify_cfg)
-const NOTIFY_CFG = ["osd-charge", "osd-link", "osd-pos", "osd-time", "osd-style", "osd-opacity", "low-hi", "low-lo", "crit-repeat", "full-at", "ac-indicator", "unplug-remind", "unplug-after", "weekly"];
+const NOTIFY_CFG = ["osd-charge", "osd-link", "osd-pos", "osd-time", "osd-style", "osd-opacity", "low-hi", "low-lo", "crit-repeat", "full-at", "unplug-remind", "unplug-after", "weekly"];
 function saveNotifyCfg() {
   const num = (id: string) => Number($<HTMLInputElement>(id).value);
   let hi = Math.min(50, Math.max(5, Math.round(num("low-hi")) || 20));
@@ -1577,13 +1577,12 @@ function saveNotifyCfg() {
     osd_time: $<HTMLSelectElement>("osd-time").value,
     osd_style: $<HTMLSelectElement>("osd-style").value,
     osd_opacity: num("osd-opacity"),
-    ac_indicator: $<HTMLInputElement>("ac-indicator").checked,
     unplug_remind: $<HTMLInputElement>("unplug-remind").checked,
     unplug_after_h: num("unplug-after"),
     weekly: $<HTMLInputElement>("weekly").checked,
   };
   invoke<Prefs>("set_notify_cfg", { cfg })
-    .then((p) => (prefs = p))
+    .then((p) => ((prefs = p), renderBadge(p))) // the AUTO badge makes room for the popup
     .catch((err) => (say(String(err), "err"), loadPrefs()));
 }
 /** Threshold / level / hours fields only make sense while their alert is on. */
@@ -1652,7 +1651,6 @@ async function loadPrefs() {
   $<HTMLInputElement>("low-lo").value = String(prefs.low_at[1]);
   $<HTMLSelectElement>("crit-repeat").value = String(prefs.crit_repeat);
   $<HTMLSelectElement>("full-at").value = String(prefs.full_at);
-  $<HTMLInputElement>("ac-indicator").checked = prefs.ac_indicator;
   $<HTMLInputElement>("unplug-remind").checked = prefs.unplug_remind;
   $<HTMLSelectElement>("unplug-after").value = String(prefs.unplug_after_h);
   $<HTMLInputElement>("weekly").checked = prefs.weekly;
@@ -2227,9 +2225,9 @@ initAutoclick({
   say,
   run,
   live,
-  onPrefs: (p) => {
+  onPrefs: (p, form = true) => {
     prefs = p;
-    renderAutoclick(p, dev, p.autoclick_running);
+    if (form) renderAutoclick(p, dev, p.autoclick_running);
   },
   onDev: (st) => {
     take(st); // edits open in the Mouse tab stay

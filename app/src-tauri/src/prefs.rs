@@ -102,8 +102,10 @@ pub struct Prefs {
     pub osd_style: String,
     /// Popup opacity in percent (40..=100).
     pub osd_opacity: u8,
-    /// "● AUTO" badge in the screen corner while the software autoclicker runs.
+    /// AUTO badge on the screen while the software autoclicker runs, and where: one of `osd::POSITIONS`. The popup goes
+    /// first: on the same spot the badge moves over (indicator.rs).
     pub ac_indicator: bool,
+    pub ac_badge_pos: String,
     /// Remind to take the mouse off the dock after it sat at 100 % for `unplug_after_h` hours (battery care).
     pub unplug_remind: bool,
     pub unplug_after_h: u8,
@@ -247,6 +249,7 @@ impl Default for Prefs {
             osd_style: "normal".into(),
             osd_opacity: 96,
             ac_indicator: true,
+            ac_badge_pos: "top-right".into(),
             unplug_remind: true,
             unplug_after_h: 2,
             weekly: true,

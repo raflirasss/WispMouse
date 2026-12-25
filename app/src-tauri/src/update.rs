@@ -162,7 +162,7 @@ async fn install_pending(app: &AppHandle) {
         Ok(Some(u)) if u.version == version => {
             drop_pending(app); // the installer ends this process: don't leave it to run again
             app.state::<Arc<crate::stats::Stats>>().save();
-            if u.install(bytes).is_ok() {
+            if run_installer(&u, &bytes).is_ok() {
                 app.restart();
             }
         }
@@ -173,6 +173,16 @@ async fn install_pending(app: &AppHandle) {
             } // offline: keep it for the next start
         }
     }
+}
+
+/// Starts the installer. That ends this process, so the autoclicker lets go of its button first; when it does not start
+/// (blocked, disk full), Wispmouse stays open and the autoclicker has to work again.
+fn run_installer(update: &Update, bytes: &[u8]) -> Result<(), String> {
+    crate::autoclick::quit();
+    update.install(bytes).map_err(|e| {
+        crate::autoclick::stay();
+        e.to_string()
+    })
 }
 
 // ---------------------------------------------------------------- check and download
@@ -352,7 +362,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
     let Some((update, bytes)) = READY.lock().unwrap().take() else { return Err("no update ready".into()) };
     drop_pending(app); // the installer ends this process: don't install it again at the next start
     app.state::<Arc<crate::stats::Stats>>().save(); // the installer ends this process before RunEvent::Exit
-    update.install(bytes).map_err(|e| e.to_string())?;
+    run_installer(&update, &bytes)?;
     app.restart()
 }
 

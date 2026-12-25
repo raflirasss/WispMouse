@@ -237,27 +237,43 @@
           <ul class="opts wide two">
             <li><label for="ac-enabled">Aktifkan hotkey<small>saat mati, hotkey tidak dibaca</small></label><input type="checkbox" id="ac-enabled" /></li>
             <li><label>Hotkey<small>keyboard, klik tengah, atau tombol samping</small></label><button id="ac-hotkey" class="keycap">F6</button></li>
-            <li><label>Mode</label><div class="seg" id="ac-hold"><button data-v="0">Toggle</button><button data-v="1">Tahan</button></div></li>
-            <li><label>Tombol klik</label><div class="seg" id="ac-button"><button data-v="0">Kiri</button><button data-v="1">Kanan</button><button data-v="2">Tengah</button></div></li>
-            <li class="span"><label>Interval<small>jarak antar klik</small></label>
-              <span class="inline time-in">
-                <input type="number" id="ac-h" min="0" max="23" /><i>jam</i>
-                <input type="number" id="ac-m" min="0" max="59" /><i>mnt</i>
-                <input type="number" id="ac-s" min="0" max="59" /><i>dtk</i>
-                <input type="number" id="ac-ms" min="0" max="999" /><i>ms</i>
-                <label class="chk"><input type="checkbox" id="ac-fast" /> Secepat mungkin (1 ms)</label>
+            <li><label>Mode<small>Toggle: tekan untuk mulai, tekan lagi untuk berhenti. Tahan: jalan selama hotkey ditahan</small></label><div class="seg" id="ac-hold"><button data-v="0">Toggle</button><button data-v="1">Tahan</button></div></li>
+            <li data-na="key"><label>Tombol klik</label><div class="seg" id="ac-button"><button data-v="0">Kiri</button><button data-v="1">Kanan</button><button data-v="2">Tengah</button></div></li>
+            <li class="span" data-na="keep"><label>Kecepatan<small>0,1 sampai 1000 klik per detik. Untuk klik yang jarang, misalnya tiap 5 menit, pilih Jeda waktu</small></label>
+              <span class="inline">
+                <span class="inline" id="ac-by-cps"><input type="number" id="ac-cps" min="0.1" max="1000" step="any" class="num-in" /><i>klik</i></span>
+                <span class="inline time-in" id="ac-by-time" hidden>
+                  <input type="number" id="ac-h" min="0" max="23" /><i>jam</i>
+                  <input type="number" id="ac-m" min="0" max="59" /><i>mnt</i>
+                  <input type="number" id="ac-s" min="0" max="59" /><i>dtk</i>
+                  <input type="number" id="ac-ms" min="0" max="999" /><i>ms</i>
+                </span>
+                <div class="seg" id="ac-speed-mode"><button data-v="0">Per detik</button><button data-v="1">Jeda waktu</button></div>
               </span>
             </li>
-            <li><label>Jeda acak<small>± ms, supaya tidak terlalu rata</small></label><span class="inline"><input type="number" id="ac-jitter" min="0" max="10000" class="num-in" /><i>ms</i></span></li>
-            <li><label>Jenis klik</label><div class="seg" id="ac-double"><button data-v="0">Single</button><button data-v="1">Double</button></div></li>
-            <li class="span"><label>Ulangi</label>
-              <span class="inline"><div class="seg" id="ac-repeat-mode"><button data-v="0">Sampai dihentikan</button><button data-v="1">Sebanyak</button></div><input type="number" id="ac-repeat" min="1" class="num-in" /><i>kali</i></span>
-            </li>
-            <li class="span"><label>Posisi klik</label>
-              <span class="inline"><div class="seg" id="ac-pos-mode"><button data-v="0">Posisi kursor</button><button data-v="1">Titik tetap</button></div>
-                <input type="number" id="ac-x" class="num-in" placeholder="X" /><input type="number" id="ac-y" class="num-in" placeholder="Y" /><button id="ac-pick">Ambil posisi</button></span>
-            </li>
+            <li data-na="keep"><label>Lama tekan<small>Berapa lama tiap klik ditahan sebelum dilepas. Naikkan kalau game tidak membaca kliknya. Tidak memperlambat klik: kalau kecepatannya tinggi, otomatis dipendekkan</small></label><span class="inline"><input type="number" id="ac-press" min="0" max="1000" class="num-in" /><i>ms</i></span></li>
+            <li id="ac-badge-row"><label for="ac-indicator">Tanda AUTO di layar<small>Kotak kecil selama autoclicker jalan: yang diklik, jumlah klik, lamanya, dan cara berhenti. Kalau tempatnya dipakai popup notifikasi, tandanya pindah ke sebelahnya</small></label>
+              <span class="inline"><select id="ac-badge-pos" data-screens><option value="top-left">Kiri atas</option><option value="top">Atas tengah</option><option value="top-right">Kanan atas</option><option value="bottom-left">Kiri bawah</option><option value="bottom">Bawah tengah</option><option value="bottom-right">Kanan bawah</option></select><input type="checkbox" id="ac-indicator" /></span></li>
+            <li class="span ac-badge-note" id="ac-badge-note" hidden></li>
+            <li class="span"><label for="ac-adv">Advance mode<small>Beberapa titik klik, tombol keyboard, tahan terus, timer, dan lainnya. Saat mati, semua yang ada di dalamnya tidak dipakai</small></label><input type="checkbox" id="ac-adv" /></li>
           </ul>
+          <div class="ac-more" id="ac-more" inert>
+            <ul class="opts wide two">
+              <li><label>Yang ditekan</label><span class="inline"><button id="ac-key" class="keycap" hidden>E</button><div class="seg" id="ac-what"><button data-v="0">Mouse</button><button data-v="1">Keyboard</button></div></span></li>
+              <li><label>Cara tekan<small>Tahan terus: ditekan sekali dan tidak dilepas sampai autoclicker berhenti</small></label><div class="seg" id="ac-keep"><button data-v="0">Berulang</button><button data-v="1">Tahan terus</button></div></li>
+              <li data-na="key keep"><label>Jenis klik</label><div class="seg" id="ac-double"><button data-v="0">Single</button><button data-v="1">Double</button></div></li>
+              <li data-na="keep"><label>Jeda acak<small>± ms, supaya tidak terlalu rata</small></label><span class="inline"><input type="number" id="ac-jitter" min="0" max="10000" class="num-in" /><i>ms</i></span></li>
+              <li><label>Mulai setelah<small>jeda dari hotkey sampai klik pertama</small></label><span class="inline"><input type="number" id="ac-delay" min="0" max="3600" class="num-in" /><i>dtk</i></span></li>
+              <li><label>Berhenti setelah<small>berhenti sendiri setelah selama ini. 0 = tidak dibatasi</small></label><span class="inline time-in"><input type="number" id="ac-lim-m" min="0" max="1440" /><i>mnt</i><input type="number" id="ac-lim-s" min="0" max="59" /><i>dtk</i></span></li>
+              <li class="span" data-na="keep"><label>Ulangi</label>
+                <span class="inline"><span class="inline" id="ac-times"><input type="number" id="ac-repeat" min="1" class="num-in" /><i>kali</i></span><div class="seg" id="ac-repeat-mode"><button data-v="0">Sampai dihentikan</button><button data-v="1">Sebanyak</button></div></span>
+              </li>
+              <li class="span" data-na="key"><label>Posisi klik<small>Titik tertentu: diklik bergantian dari nomor 1, lalu mulai lagi dari awal</small></label>
+                <span class="inline"><button id="ac-pick" hidden>+ Tambah titik</button><div class="seg" id="ac-pos-mode"><button data-v="0">Posisi kursor</button><button data-v="1">Titik tertentu</button></div></span>
+              </li>
+              <li class="span ac-pts" id="ac-pts" hidden></li>
+            </ul>
+          </div>
           <div class="ac-actions"><span class="hint">Berhenti darurat: <b>Ctrl+Alt+Esc</b>. Berhenti juga saat layar dikunci.</span><label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="ac-save" class="primary">Simpan</button></div>
         </section>
 
@@ -562,8 +578,7 @@
             <li><label for="osd-link">Saat mouse dicolok / dicabut<small>dongle atau kabel, tanpa suara</small></label><input type="checkbox" id="osd-link" /></li>
             <li><label for="weekly">Ringkasan mingguan<small>tiap Senin: klik &amp; jarak minggu lalu</small></label>
               <span class="inline"><button class="try" data-preview="weekly" title="Tampilkan contoh">▶</button><input type="checkbox" id="weekly" /></span></li>
-            <li><label for="ac-indicator">Indikator autoclicker<small>"● AUTO" kecil di pojok kanan atas layar selama autoclicker software jalan</small></label><input type="checkbox" id="ac-indicator" /></li>
-            <li><label for="osd-pos">Posisi</label>
+            <li><label for="osd-pos">Posisi<small>popup selalu diutamakan: kalau tempatnya sama, tanda AUTO autoclicker yang pindah ke sebelahnya</small></label>
               <span class="inline"><select id="osd-pos" data-screens><option value="top-left">Kiri atas</option><option value="top">Atas tengah</option><option value="top-right">Kanan atas</option><option value="bottom-left">Kiri bawah</option><option value="bottom">Bawah tengah</option><option value="bottom-right">Kanan bawah</option></select><button class="try" data-preview="dpi" title="Tampilkan contoh">▶</button></span>
             </li>
             <li><label for="osd-style">Gaya<small>mini: angkanya saja · besar: lebih mudah dilihat · detail: tambah satu baris info (stage &amp; polling, sisa baterai, …)</small></label>

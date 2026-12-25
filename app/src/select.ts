@@ -61,8 +61,10 @@ function open(sel: HTMLSelectElement) {
   close();
   const b = buttons.get(sel)!;
   const screens = sel.hasAttribute("data-screens");
+  // one that can't be chosen but says why (title) stays pointable, so its tooltip can show
+  const off = (o: HTMLOptionElement) => (!o.disabled ? "" : o.title ? `aria-disabled="true" data-tip="${o.title}"` : "disabled");
   const item = (o: HTMLOptionElement) =>
-    `<button type="button" role="option" data-v="${encodeURIComponent(o.value)}" class="${o.selected ? "on" : ""}" ${o.disabled ? "disabled" : ""} ${o.hidden ? "hidden" : ""}>${screens ? screen(o.value) : ""}<span>${o.innerHTML}</span></button>`;
+    `<button type="button" role="option" data-v="${encodeURIComponent(o.value)}" class="${o.selected ? "on" : ""}" ${off(o)} ${o.hidden ? "hidden" : ""}>${screens ? screen(o.value) : ""}<span>${o.innerHTML}</span></button>`;
   menu.classList.toggle("screens", screens);
   menu.innerHTML = [...sel.children]
     .map((c) =>
@@ -84,7 +86,7 @@ function open(sel: HTMLSelectElement) {
   menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - m.height)}px`;
   menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
   const on = menu.querySelector<HTMLButtonElement>("button.on");
-  (on ?? menu.querySelector<HTMLButtonElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+  (on ?? menu.querySelector<HTMLButtonElement>("button:not(:disabled, [aria-disabled])"))?.focus({ preventScroll: true });
   if (on) menu.scrollTop = on.offsetTop - menu.clientHeight / 2; // chosen option in view (long lists)
 }
 
@@ -112,10 +114,10 @@ function pick(v: string) {
 menu.addEventListener("click", (e) => {
   e.stopPropagation();
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-v]");
-  if (b && !b.disabled) pick(decodeURIComponent(b.dataset.v!));
+  if (b && !b.disabled && b.ariaDisabled !== "true") pick(decodeURIComponent(b.dataset.v!));
 });
 menu.addEventListener("keydown", (e) => {
-  const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled, [aria-disabled])")];
   const i = items.indexOf(document.activeElement as HTMLButtonElement);
   // in the screens grid (3 across) up/down jump a row, left/right move one
   const row = menu.classList.contains("screens") ? 3 : 1;

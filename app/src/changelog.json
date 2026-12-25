@@ -1,5 +1,35 @@
 [
   {
+    "version": "1.0.13",
+    "date": "2026-12-25",
+    "added": [
+      {
+        "id": "Autoclicker: atur kecepatan langsung dalam klik per detik, misalnya 20. Jeda waktu dalam jam, menit, detik, dan ms tetap ada untuk klik yang jarang",
+        "en": "Autoclicker: set the speed directly in clicks per second, such as 20. The time gap in hours, minutes, seconds and ms is still there for rare clicks"
+      },
+      {
+        "id": "Autoclicker: lama tekan bisa diatur, supaya game yang melewatkan klik yang terlalu singkat tetap membacanya",
+        "en": "Autoclicker: set how long each click is held, so games that miss very short clicks still pick them up"
+      },
+      {
+        "id": "Autoclicker: Advance mode untuk mengeklik beberapa titik bergantian, menekan tombol keyboard, menahan tombol terus, mulai setelah jeda, dan berhenti sendiri setelah waktu tertentu. Selama mati, halamannya tetap simpel",
+        "en": "Autoclicker: Advanced mode to click several points in turn, press a keyboard key, hold a button down, start after a delay and stop by itself after a set time. While it is off, the page stays simple"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Tanda AUTO di layar sekarang menampilkan apa yang diklik, kecepatannya, jumlah klik, lamanya, dan cara berhenti, dengan warna tema yang dipakai. Tempatnya bisa dipilih dan tandanya bisa dimatikan di halaman Autoclicker. Tidak pernah menabrak popup notifikasi: kalau tempatnya sama, tandanya pindah ke sebelahnya",
+        "en": "The AUTO badge on the screen now shows what is clicked, the speed, how many clicks, how long, and how to stop, in the colours of your theme. Choose its spot or turn it off on the Autoclicker page. It never covers the notification popup: on the same spot, the badge moves next to it"
+      },
+      {
+        "id": "Halaman Autoclicker dirapikan: yang sering dipakai di atas, sisanya di Advance mode. Jeda acak, double-click, jumlah klik, dan titik klik yang sudah kamu atur tetap berjalan",
+        "en": "A tidier Autoclicker page: the settings used most at the top, the rest under Advanced mode. A random delay, double-click, number of clicks or click point you had set keeps working"
+      }
+    ],
+    "removed": [],
+    "fixed": []
+  },
+  {
     "version": "1.0.12",
     "date": "2026-12-25",
     "added": [

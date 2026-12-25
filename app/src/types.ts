@@ -262,7 +262,10 @@ export interface Prefs {
   osd_time: string;
   osd_style: string;
   osd_opacity: number;
+  /** the AUTO badge, the spot chosen for it, and where it goes now (the popup has priority) */
   ac_indicator: boolean;
+  ac_badge_pos: string;
+  ac_badge_at: string;
   unplug_remind: boolean;
   unplug_after_h: number;
   weekly: boolean;
@@ -296,12 +299,35 @@ export interface AutoClick {
   enabled: boolean;
   hotkey: number;
   hold: boolean;
+  /** counts while cps is 0 */
   interval_ms: number;
-  jitter_ms: number;
+  /** clicks per second, 0 = interval_ms */
+  cps: number;
+  /** how long each click stays down */
+  press_ms: number;
   button: number;
+  /** "Advance mode"; null in settings from before 1.0.13. Off = everything below is kept but not used */
+  advanced: boolean | null;
+  jitter_ms: number;
   double: boolean;
   repeat: number;
+  /** until 1.0.12: the one point to click at. Now in points */
   fixed: [number, number] | null;
+  points: ClickPoint[];
+  /** press this key (virtual-key code) instead of a mouse button, 0 = mouse */
+  key: number;
+  /** press once and keep it down */
+  keep: boolean;
+  delay_s: number;
+  /** 0 = no limit */
+  limit_s: number;
+}
+
+export interface ClickPoint {
+  x: number;
+  y: number;
+  /** pause after the click here, 0 = the set speed */
+  wait_ms: number;
 }
 
 export interface Onboard {

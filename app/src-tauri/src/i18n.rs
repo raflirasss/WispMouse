@@ -63,6 +63,17 @@ pub fn t(id: &'static str) -> &'static str {
         "tersedia" => "available",
         "Contoh" => "Sample",
         "tahan" => "hold",
+        "dtk" => "s",
+        "tiap" => "every",
+        "lepas" => "release",
+        "contoh" => "sample",
+        "Mulai dalam" => "Starts in",
+        "ditahan" => "held down",
+        "Klik kiri" => "Left button",
+        "Klik kanan" => "Right button",
+        "Klik tengah" => "Middle button",
+        "Samping belakang" => "Side back",
+        "Samping depan" => "Side front",
         "Mouse terhubung" => "Mouse connected",
         "Berhenti mengisi" => "Charging stopped",
         "Sudah cukup terisi" => "Charged enough",
@@ -74,12 +85,17 @@ pub fn t(id: &'static str) -> &'static str {
     }
 }
 
+/// Tests run side by side, the language is one for all: hold this while a test depends on it.
+#[cfg(test)]
+pub static LANG_IN_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn switches_language() {
+        let _alone = LANG_IN_TESTS.lock();
         set("en");
         assert_eq!(t("Keluar"), "Quit");
         assert_eq!(t("tidak ada di tabel"), "tidak ada di tabel");

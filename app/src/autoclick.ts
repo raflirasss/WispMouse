@@ -1,7 +1,7 @@
 // "Autoclicker" tab: software mode (hotkey + SendInput, Rust autoclick.rs) and onboard mode (macro slot 10 in the mouse).
 import { setLock } from "./aclock";
 import { numLocale } from "./i18n";
-import type { AutoClick, DevState, Onboard, Prefs } from "./types";
+import type { AutoClick, ClickPoint, DevState, Onboard, Prefs } from "./types";
 import { ask } from "./dialog";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,12 +29,14 @@ function seg(id: string): number {
 function setSeg(id: string, v: number) {
   $(id).querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === v));
 }
+const checked = (id: string) => $<HTMLInputElement>(id).checked;
 
 interface Deps {
   invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
   say: (text: string, kind?: "ok" | "err" | "info") => void;
   run: <T>(label: string, fn: () => Promise<T>) => Promise<T | undefined>;
-  onPrefs: (p: Prefs) => void;
+  /** `form` false = leave the form alone: it may hold unsaved changes */
+  onPrefs: (p: Prefs, form?: boolean) => void;
   onDev: (d: DevState) => void;
   live: () => boolean;
   /** "Simpan otomatis" is on */
@@ -42,7 +44,11 @@ interface Deps {
 }
 
 let hotkey = 0x75;
-let capturing = false;
+/** the key pressed instead of the mouse (Advance mode) */
+let key = 0x45;
+let points: ClickPoint[] = [];
+/** the button waiting for its key */
+let capturing: "ac-hotkey" | "ac-key" | null = null;
 let onboardInstalled = false;
 /** the saved settings: what is running now (the form may hold unsaved ones) */
 let saved: AutoClick | null = null;
@@ -58,60 +64,89 @@ export function initAutoclick(d: Deps) {
     card.addEventListener("click", () => showMode(card.dataset.acMode!)),
   );
   // segmented controls
-  ["ac-hold", "ac-button", "ac-double", "ac-repeat-mode", "ac-pos-mode", "ob-hold", "ob-click"].forEach((id) =>
+  ["ac-hold", "ac-button", "ac-speed-mode", "ac-what", "ac-keep", "ac-double", "ac-repeat-mode", "ac-pos-mode", "ob-hold", "ob-click"].forEach((id) =>
     $(id).addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
       if (!b) return;
+      if (id === "ac-speed-mode" && !b.classList.contains("on")) sameSpeed(b.dataset.v === "1");
       setSeg(id, Number(b.dataset.v));
       syncSoft();
       syncOnboard();
     }),
   );
-  ["ac-fast", "ob-fast", "ob-period", "ac-h", "ac-m", "ac-s", "ac-ms"].forEach((id) => $(id).addEventListener("input", () => (syncSoft(), syncOnboard())));
+  ["ob-fast", "ob-period"].forEach((id) => $(id).addEventListener("input", syncOnboard));
+  ["ac-cps", "ac-h", "ac-m", "ac-s", "ac-ms", "ac-adv", "ac-repeat"].forEach((id) => $(id).addEventListener("input", syncSoft));
 
-  // hotkey capture: next key or mouse button (middle / side) pressed
-  const hk = $<HTMLButtonElement>("ac-hotkey");
-  hk.addEventListener("click", (e) => {
-    e.stopPropagation();
-    capturing = true;
-    hk.textContent = "Tekan tombol…";
-    hk.classList.add("capturing");
-  });
+  // hotkey capture: the next key or mouse button (middle / side) pressed; the key to press instead of a click: a key only
+  for (const id of ["ac-hotkey", "ac-key"] as const)
+    $(id).addEventListener("click", (e) => {
+      e.stopPropagation();
+      done(null);
+      capturing = id;
+      $(id).textContent = "Tekan tombol…";
+      $(id).classList.add("capturing");
+    });
   const done = (vk: number | null) => {
-    capturing = false;
-    if (vk != null && vk !== hotkey) (hotkey = vk), autoSoft();
-    hk.textContent = vkName(hotkey);
-    hk.classList.remove("capturing");
+    const id = capturing;
+    if (!id) return;
+    capturing = null;
+    $(id).classList.remove("capturing");
+    const changed = vk != null && vk !== (id === "ac-key" ? key : hotkey);
+    if (changed) id === "ac-key" ? (key = vk) : (hotkey = vk);
+    syncSoft();
+    if (changed) autoSoft();
   };
   window.addEventListener("keydown", (e) => {
     if (!capturing) return;
     e.preventDefault();
     e.stopPropagation();
-    done(e.key === "Escape" ? null : e.keyCode);
+    done(e.key === "Escape" || e.key === "Meta" ? null : e.keyCode);
   }, true);
   window.addEventListener("pointerdown", (e) => {
-    if (!capturing || e.target === hk) return;
+    if (!capturing || (e.target as HTMLElement).id === capturing) return;
+    if (capturing === "ac-key") return done(null); // a click elsewhere: never mind
     const vk = { 1: 4, 3: 5, 4: 6 }[e.button];
     e.preventDefault();
     done(vk ?? null);
     if (vk == null) d.say("Klik kiri/kanan tidak bisa dipakai sebagai hotkey.", "err");
   }, true);
 
+  // the places to click
   $("ac-pick").addEventListener("click", async () => {
+    const b = $<HTMLButtonElement>("ac-pick");
+    b.disabled = true;
     d.say("Arahkan kursor ke titik yang mau diklik… (3 detik)", "info");
-    const [x, y] = await d.invoke<[number, number]>("pick_position");
-    $<HTMLInputElement>("ac-x").value = String(x);
-    $<HTMLInputElement>("ac-y").value = String(y);
-    setSeg("ac-pos-mode", 1);
+    const [x, y] = await d.invoke<[number, number]>("pick_position").finally(() => (b.disabled = false));
+    points.push({ x, y, wait_ms: 0 });
+    drawPoints();
     syncSoft();
-    d.say(`Posisi diambil: ${x}, ${y}.${d.auto() ? "" : " Tekan Simpan."}`, "ok");
+    d.say(`Titik ${points.length} ditambah: ${x}, ${y}.${d.auto() ? "" : " Tekan Simpan."}`, "ok");
+    autoSoft();
+  });
+  $("ac-pts").addEventListener("input", readPoints);
+  $("ac-pts").addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-del]");
+    if (!b) return;
+    points.splice(Number(b.dataset.del), 1);
+    drawPoints();
+    syncSoft();
     autoSoft();
   });
 
+  // the AUTO badge: saved at once, apart from the form
+  const saveBadge = () =>
+    d.invoke<Prefs>("set_ac_badge", { enabled: checked("ac-indicator"), pos: badgePos })
+      .then((p) => (d.onPrefs(p, false), renderBadge(p)))
+      .catch((e) => d.say(String(e), "err"));
+  $("ac-indicator").addEventListener("change", saveBadge);
+  $("ac-badge-pos").addEventListener("change", () => ((badgePos = $<HTMLSelectElement>("ac-badge-pos").value), saveBadge()));
+
   const saveSoft = async (auto: boolean) => {
     const cfg = readSoft();
-    // risky changes always ask first, auto save included
-    if (cfg.interval_ms < 10 && !(await ask(`Interval ${cfg.interval_ms} ms sangat cepat (±${Math.round(1000 / cfg.interval_ms)} klik/detik) dan bisa bikin aplikasi lambat. Lanjut?`, { title: "Interval sangat cepat", ok: "Tetap simpan" }))) return;
+    if (auto && !cfg.cps && !pause()) return; // every field is 0: still being filled in
+    // a risky speed always asks first, auto save included
+    const cps = Math.round(1000 / periodOf(cfg));
+    if (cps > 100 && cps !== (saved && Math.round(1000 / periodOf(saved))) && !(await ask(`${cps} klik per detik itu sangat cepat dan bisa bikin aplikasi lambat. Lanjut?`, { title: "Sangat cepat", ok: "Tetap simpan" }))) return;
     try {
       const p = await d.invoke<Prefs>("set_autoclick", { cfg });
       d.onPrefs(p);
@@ -155,7 +190,7 @@ export function initAutoclick(d: Deps) {
   };
   const soft = document.querySelector('[data-ac-panel="soft"]')!;
   const ob = document.querySelector('[data-ac-panel="onboard"]')!;
-  soft.addEventListener("change", (e) => (e.target as HTMLElement).closest(".auto-save") || autoSoft());
+  soft.addEventListener("change", (e) => (e.target as HTMLElement).closest(".auto-save, #ac-badge-row") || autoSoft());
   soft.addEventListener("click", (e) => (e.target as HTMLElement).closest(".seg button") && autoSoft());
   ob.addEventListener("change", (e) => (e.target as HTMLElement).closest(".auto-save") || autoOnboard());
   ob.addEventListener("click", (e) => (e.target as HTMLElement).closest(".seg button") && autoOnboard());
@@ -174,35 +209,125 @@ export function showMode(m: string) {
   document.querySelectorAll<HTMLElement>("[data-ac-panel]").forEach((p) => (p.hidden = p.dataset.acPanel !== m));
 }
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** ms from one click to the next */
+const periodOf = (c: AutoClick) => (c.cps > 0 ? 1000 / c.cps : c.interval_ms);
+/** Settings from before Advance mode existed: on when one of its settings was in use (as in autoclick.rs). */
+const isAdvanced = (c: AutoClick) => c.advanced ?? (c.jitter_ms > 0 || c.double || c.repeat > 0 || !!c.fixed);
+
+/** ms typed as a time gap */
+const pause = () => num("ac-h") * 3600_000 + num("ac-m") * 60_000 + num("ac-s") * 1000 + num("ac-ms");
+
 function readSoft(): AutoClick {
-  const fast = $<HTMLInputElement>("ac-fast").checked;
-  const total = num("ac-h") * 3600_000 + num("ac-m") * 60_000 + num("ac-s") * 1000 + num("ac-ms");
-  const fixed = seg("ac-pos-mode") === 1 ? ([Math.round(Number($<HTMLInputElement>("ac-x").value) || 0), Math.round(Number($<HTMLInputElement>("ac-y").value) || 0)] as [number, number]) : null;
   return {
-    enabled: $<HTMLInputElement>("ac-enabled").checked,
+    enabled: checked("ac-enabled"),
     hotkey,
     hold: seg("ac-hold") === 1,
-    interval_ms: fast ? 1 : Math.max(1, total),
-    jitter_ms: num("ac-jitter"),
+    interval_ms: Math.max(1, pause()),
+    cps: seg("ac-speed-mode") === 1 ? 0 : clamp(Number($<HTMLInputElement>("ac-cps").value) || 10, 0.1, 1000),
+    press_ms: Math.min(1000, num("ac-press")),
     button: seg("ac-button"),
+    advanced: checked("ac-adv"),
+    jitter_ms: num("ac-jitter"),
     double: seg("ac-double") === 1,
     repeat: seg("ac-repeat-mode") === 1 ? Math.max(1, num("ac-repeat")) : 0,
-    fixed,
+    fixed: null,
+    points: seg("ac-pos-mode") === 1 ? points : [],
+    key: seg("ac-what") === 1 ? key : 0,
+    keep: seg("ac-keep") === 1,
+    delay_s: Math.min(3600, num("ac-delay")),
+    limit_s: Math.min(86_400, num("ac-lim-m") * 60 + num("ac-lim-s")),
   };
 }
 
-/** Enable/disable inputs that depend on other choices, and the summary line. */
+function fillTime(ms: number) {
+  setVal("ac-h", String(Math.floor(ms / 3600_000)));
+  setVal("ac-m", String(Math.floor(ms / 60_000) % 60));
+  setVal("ac-s", String(Math.floor(ms / 1000) % 60));
+  setVal("ac-ms", String(ms % 1000));
+}
+/** Switching between clicks per second and a pause keeps the speed. */
+function sameSpeed(toPause: boolean) {
+  const ms = periodOf(readSoft());
+  if (toPause) fillTime(Math.max(1, Math.round(ms)));
+  else setVal("ac-cps", String(clamp(Math.round(10_000 / ms) / 10, 0.1, 1000)));
+}
+
+const NA: Record<string, string> = { key: "Tidak dipakai saat menekan tombol keyboard", keep: "Tidak dipakai saat \"Tahan terus\"" };
+
+/** Show, hide or grey out what depends on other choices, and the summary line. */
 function syncSoft() {
-  const fast = $<HTMLInputElement>("ac-fast").checked;
-  ["ac-h", "ac-m", "ac-s", "ac-ms"].forEach((id) => ($<HTMLInputElement>(id).disabled = fast));
-  $<HTMLInputElement>("ac-repeat").disabled = seg("ac-repeat-mode") !== 1;
-  const fixed = seg("ac-pos-mode") === 1;
-  ["ac-x", "ac-y"].forEach((id) => ($<HTMLInputElement>(id).disabled = !fixed));
   const c = readSoft();
-  const cps = 1000 / c.interval_ms;
-  $("ac-summary").textContent = `${vkName(c.hotkey)} · ${c.hold ? "tahan" : "toggle"} · ${["kiri", "kanan", "tengah"][c.button]}${c.double ? " double" : ""} · ${
-    c.interval_ms >= 1000 ? `${(c.interval_ms / 1000).toLocaleString(numLocale())} dtk` : `${c.interval_ms} ms`
-  } (≈${cps >= 10 ? Math.round(cps) : cps.toFixed(1)} klik/dtk)`;
+  const adv = !!c.advanced;
+  $("ac-more").classList.toggle("on", adv);
+  $("ac-more").inert = !adv;
+  if (capturing !== "ac-hotkey") $("ac-hotkey").textContent = vkName(hotkey);
+  if (capturing !== "ac-key") $("ac-key").textContent = vkName(key);
+  $("ac-by-cps").hidden = c.cps === 0;
+  $("ac-by-time").hidden = c.cps > 0;
+  $("ac-key").hidden = !c.key;
+  $("ac-times").hidden = !c.repeat;
+  const spots = seg("ac-pos-mode") === 1 && !c.key;
+  $("ac-pick").hidden = $("ac-pts").hidden = !spots;
+  // rows with no meaning for what is chosen: grey, and pointing at them says why
+  document.querySelectorAll<HTMLElement>("[data-na]").forEach((row) => {
+    const why = adv ? row.dataset.na!.split(" ").find((n) => (n === "key" ? c.key : c.keep)) : undefined;
+    row.classList.toggle("na", !!why);
+    if (why) row.dataset.tip = NA[why];
+    else delete row.dataset.tip;
+    row.querySelectorAll<HTMLInputElement>("button, input").forEach((el) => (el.disabled = !!why));
+  });
+  const what = adv && c.key ? vkName(c.key) : ["kiri", "kanan", "tengah"][c.button] + (adv && c.double ? " double" : "");
+  const parts = [vkName(c.hotkey), c.hold ? "tahan" : "toggle", what, adv && c.keep ? "ditahan terus" : speed(periodOf(c))];
+  if (adv && spots && points.length) parts.push(`${points.length} titik`);
+  $("ac-summary").textContent = parts.join(" · ");
+}
+
+function speed(ms: number): string {
+  const n = (v: number) => v.toLocaleString(numLocale(), { maximumFractionDigits: 1 });
+  if (ms <= 1000) return `${n(1000 / ms)} klik/dtk`;
+  const s = Math.round(ms / 100) / 10;
+  if (s < 60) return `tiap ${n(s)} dtk`;
+  const two = (v: number) => String(Math.floor(v)).padStart(2, "0");
+  return `tiap ${s >= 3600 ? `${Math.floor(s / 3600)}:${two((s / 60) % 60)}` : Math.floor(s / 60)}:${two(s % 60)}`;
+}
+
+function readPoints() {
+  document.querySelectorAll<HTMLElement>("#ac-pts [data-pt]").forEach((row, i) => {
+    const [x, y, wait] = [...row.querySelectorAll("input")].map((el) => Math.round(Number(el.value) || 0));
+    points[i] = { x, y, wait_ms: clamp(wait, 0, 86_400_000) };
+  });
+}
+function drawPoints() {
+  $("ac-pts").innerHTML = points.length
+    ? points
+        .map(
+          (p, i) => `<div data-pt><b>${i + 1}</b>
+            <label>X<input type="number" class="num-in" value="${p.x}" /></label><label>Y<input type="number" class="num-in" value="${p.y}" /></label>
+            <label title="Jeda setelah klik di titik ini. Kosong = ikut kecepatan"><span>jeda</span><input type="number" class="num-in" min="0" value="${p.wait_ms || ""}" placeholder="auto" />ms</label>
+            <button data-del="${i}" class="danger" title="Hapus titik" aria-label="Hapus titik"><svg class="ico" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" /></svg></button></div>`,
+        )
+        .join("")
+    : `<p class="hint">Belum ada titik. Klik Tambah titik, lalu arahkan kursor ke tempat yang mau diklik.</p>`;
+}
+
+const SPOTS: Record<string, string> = { "top-left": "Kiri atas", top: "Atas tengah", "top-right": "Kanan atas", "bottom-left": "Kiri bawah", bottom: "Bawah tengah", "bottom-right": "Kanan bawah" };
+let badgePos = "top-right";
+
+/** The AUTO badge's switch and spot. The popup has priority: its spot can't be chosen, and the badge makes room for it. */
+export function renderBadge(p: Prefs) {
+  badgePos = p.ac_badge_pos;
+  $<HTMLInputElement>("ac-indicator").checked = p.ac_indicator;
+  const sel = $<HTMLSelectElement>("ac-badge-pos");
+  for (const o of sel.options) {
+    o.disabled = o.value === p.osd_pos;
+    o.title = o.disabled ? "Popup notifikasi muncul di sini. Kalau mau tanda AUTO di sini, pindahkan dulu popupnya di Settings > Popup > Posisi" : "";
+  }
+  sel.value = p.ac_badge_at;
+  sel.disabled = !p.ac_indicator;
+  const moved = p.ac_indicator && p.ac_badge_at !== p.ac_badge_pos;
+  $("ac-badge-note").hidden = !moved;
+  if (moved) $("ac-badge-note").textContent = `${SPOTS[p.ac_badge_pos]} dipakai popup notifikasi, jadi tanda AUTO pindah ke ${SPOTS[p.ac_badge_at].toLowerCase()}.`;
 }
 
 function syncOnboard() {
@@ -222,26 +347,36 @@ function setVal(id: string, v: string) {
 export function renderAutoclick(p: Prefs, dev: DevState | null, running: boolean) {
   const c = p.autoclick;
   saved = c;
-  if (!capturing) hotkey = c.hotkey;
+  if (!capturing) (hotkey = c.hotkey), (key = c.key || key);
   $<HTMLInputElement>("ac-enabled").checked = c.enabled;
-  $("ac-hotkey").textContent = vkName(hotkey);
   setSeg("ac-hold", c.hold ? 1 : 0);
-  const fast = c.interval_ms <= 1;
-  $<HTMLInputElement>("ac-fast").checked = fast;
-  const ms = c.interval_ms;
-  setVal("ac-h", String(Math.floor(ms / 3600_000)));
-  setVal("ac-m", String(Math.floor(ms / 60_000) % 60));
-  setVal("ac-s", String(Math.floor(ms / 1000) % 60));
-  setVal("ac-ms", String(ms % 1000));
-  setVal("ac-jitter", String(c.jitter_ms));
   setSeg("ac-button", c.button);
+  // settings from before clicks per second existed: shown that way when that is the same speed (700 ms is not 1.4 a second)
+  const perSec = Math.round(10_000 / c.interval_ms) / 10;
+  const old = c.advanced == null && Math.abs(perSec * c.interval_ms - 1000) <= 5;
+  setSeg("ac-speed-mode", c.cps > 0 || old ? 0 : 1);
+  setVal("ac-cps", String(c.cps || (old ? perSec : 10)));
+  fillTime(c.interval_ms);
+  setVal("ac-press", String(c.press_ms));
+  $<HTMLInputElement>("ac-adv").checked = isAdvanced(c);
+  setSeg("ac-what", c.key ? 1 : 0);
+  setSeg("ac-keep", c.keep ? 1 : 0);
   setSeg("ac-double", c.double ? 1 : 0);
+  setVal("ac-jitter", String(c.jitter_ms));
+  setVal("ac-delay", String(c.delay_s));
+  setVal("ac-lim-m", String(Math.floor(c.limit_s / 60)));
+  setVal("ac-lim-s", String(c.limit_s % 60));
   setSeg("ac-repeat-mode", c.repeat > 0 ? 1 : 0);
   setVal("ac-repeat", String(c.repeat || 100));
-  setSeg("ac-pos-mode", c.fixed ? 1 : 0);
-  setVal("ac-x", c.fixed ? String(c.fixed[0]) : "");
-  setVal("ac-y", c.fixed ? String(c.fixed[1]) : "");
+  const pts = c.points.length ? c.points : c.fixed ? [{ x: c.fixed[0], y: c.fixed[1], wait_ms: 0 }] : null;
+  // chosen but no point added yet: that is saved as "none", and has to stay chosen here
+  setSeg("ac-pos-mode", pts || (seg("ac-pos-mode") === 1 && !points.length) ? 1 : 0);
+  if (!$("ac-pts").contains(document.activeElement)) {
+    if (pts) points = structuredClone(pts); // none saved: the ones on the page stay, for when they are wanted again
+    drawPoints();
+  }
   syncSoft();
+  renderBadge(p);
   showRunning(heard ?? running);
 
   const o: Onboard = p.onboard ?? { button: 4, click: 1, period_ms: 20, hold: true };

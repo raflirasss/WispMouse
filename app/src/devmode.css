@@ -69,6 +69,18 @@
 .dv-row button { min-width: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; }
 .dv-ctl input[type="range"] { width: 100%; margin: 2px 0 6px; accent-color: var(--accent); }
 
+/* stand-in for the AUTO badge that indicator.rs draws */
+.dv-badge { --b-bg: #1a1d22; --b-edge: #434952; --b-muted: #a4abb5; --b-text: #e9ecf0; --b-accent: #7cc0ff; position: fixed; z-index: 228; box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 16px 0 14px; border: 1px solid var(--b-edge); border-radius: 8px; background: var(--b-bg); color: var(--b-text); opacity: 0.94; pointer-events: none; font: 600 12px/17px "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dv-badge[class*="top"] { top: 12px; }
+.dv-badge[class*="bottom"] { bottom: 12px; }
+.dv-badge[class*="left"] { left: 12px; }
+.dv-badge[class*="right"] { right: 12px; }
+.dv-badge.top, .dv-badge.bottom { left: 50%; translate: -50%; }
+.dv-badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--b-accent); animation: dv-pulse 1s linear infinite; }
+.dv-badge b { display: block; font-size: 13px; }
+.dv-badge em { margin-right: 8px; color: var(--b-accent); font-style: normal; }
+.dv-badge small { display: block; font-size: 12px; color: var(--b-muted); }
+@keyframes dv-pulse { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--b-accent) 65%, transparent); } to { box-shadow: 0 0 0 7px transparent; } }
 /* stand-in for the desktop popup that osd.rs draws */
 .dv-osd { position: fixed; z-index: 229; box-sizing: border-box; display: flex; align-items: center; gap: 14px; min-width: 300px; max-width: 560px; height: 76px; padding: 0 20px; border: 1px solid var(--o-edge); border-radius: 8px; background: var(--o-bg); color: var(--o-text); pointer-events: none; opacity: 0; transform: translateY(var(--from)); transition: opacity 0.22s ease-out, transform 0.22s ease-out; }
 .dv-osd.in { opacity: var(--o-op); transform: none; }

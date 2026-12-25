@@ -241,6 +241,9 @@ struct PrefsView {
     osd_style: String,
     osd_opacity: u8,
     ac_indicator: bool,
+    ac_badge_pos: String,
+    /// where it goes now: the popup has priority
+    ac_badge_at: &'static str,
     unplug_remind: bool,
     unplug_after_h: u8,
     weekly: bool,
@@ -286,6 +289,8 @@ fn prefs_view(app: &AppHandle) -> PrefsView {
         osd_style: p.osd_style.clone(),
         osd_opacity: p.osd_opacity,
         ac_indicator: p.ac_indicator,
+        ac_badge_pos: p.ac_badge_pos.clone(),
+        ac_badge_at: indicator::spot_now(),
         unplug_remind: p.unplug_remind,
         unplug_after_h: p.unplug_after_h,
         weekly: p.weekly,
@@ -694,7 +699,7 @@ fn apply_prefs_runtime(app: &AppHandle) {
     update::prefs_changed(app);
     osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);
     osd::set_look(p.osd_look.as_ref());
-    indicator::set_enabled(p.ac_indicator);
+    indicator::configure(p.ac_indicator, &p.ac_badge_pos);
     stats::set_enabled(p.stats);
     i18n::set(&p.lang);
     *app.state::<AutoCfg>().lock().unwrap() = p.autoclick.clone();
@@ -760,7 +765,16 @@ fn import_app_settings(app: AppHandle, json: String) -> Result<serde_json::Value
         return Err("Bukan file pengaturan app Wispmouse.".into());
     }
     let Some(incoming) = file["prefs"].as_object() else { return Err("Bukan file pengaturan app Wispmouse.".into()) };
-    let mut merged = serde_json::to_value(app.state::<Store>().get()).map_err(|e| e.to_string())?;
+    let new = imported_prefs(&app.state::<Store>().get(), incoming)?;
+    app.state::<Store>().update(|p| *p = new);
+    apply_prefs_runtime(&app);
+    tray::refresh(&app, &app.state::<Handle>().snapshot());
+    Ok(file["window"].clone())
+}
+
+/// `now` with the app settings of a file from export_app_settings in it. What an older file does not have stays as it is.
+fn imported_prefs(now: &prefs::Prefs, incoming: &serde_json::Map<String, serde_json::Value>) -> Result<prefs::Prefs, String> {
+    let mut merged = serde_json::to_value(now).map_err(|e| e.to_string())?;
     let o = merged.as_object_mut().ok_or("prefs")?;
     for (k, v) in incoming {
         if !LOCAL_PREFS.contains(&k.as_str()) && o.contains_key(k) {
@@ -776,15 +790,10 @@ fn import_app_settings(app: AppHandle, json: String) -> Result<serde_json::Value
         && (50..=100).contains(&new.full_at)
         && (1..=8).contains(&new.unplug_after_h)
         && (osd::POSITIONS.contains(&new.osd_pos.as_str()) || new.osd_pos == "corner")
+        && osd::POSITIONS.contains(&new.ac_badge_pos.as_str())
         && ["short", "normal", "long"].contains(&new.osd_time.as_str())
         && ["id", "en"].contains(&new.lang.as_str());
-    if !ok {
-        return Err("Isi file pengaturan app tidak valid.".into());
-    }
-    app.state::<Store>().update(|p| *p = new);
-    apply_prefs_runtime(&app);
-    tray::refresh(&app, &app.state::<Handle>().snapshot());
-    Ok(file["window"].clone())
+    if ok { Ok(new) } else { Err("Isi file pengaturan app tidak valid.".into()) }
 }
 
 /// Forget the click / distance counts and the battery history (local files only).
@@ -1103,7 +1112,6 @@ struct NotifyCfg {
     osd_time: String,
     osd_style: String,
     osd_opacity: u8,
-    ac_indicator: bool,
     unplug_remind: bool,
     unplug_after_h: u8,
     weekly: bool,
@@ -1144,16 +1152,31 @@ fn set_notify_cfg(app: AppHandle, cfg: NotifyCfg) -> Result<PrefsView, String> {
         p.osd_time = cfg.osd_time.clone();
         p.osd_style = cfg.osd_style.clone();
         p.osd_opacity = cfg.osd_opacity;
-        p.ac_indicator = cfg.ac_indicator;
         p.unplug_remind = cfg.unplug_remind;
         p.unplug_after_h = cfg.unplug_after_h;
         p.weekly = cfg.weekly;
     });
-    indicator::set_enabled(cfg.ac_indicator);
     osd::configure(&cfg.osd_pos, &cfg.osd_time, &cfg.osd_style, cfg.osd_opacity);
     if moved {
         // show where / how long / how it looks now
         osd::show(osd::Msg::new(osd::Kind::Dpi, format!("{} · Stage 3", i18n::t("Contoh")), "1600 DPI").meter(osd::Meter::Stages(3, 6)));
+    }
+    Ok(prefs_view(&app))
+}
+
+/// The AUTO badge (Autoclicker tab): on or off, and its spot. Shows a sample there for a moment.
+#[tauri::command]
+fn set_ac_badge(app: AppHandle, enabled: bool, pos: String) -> Result<PrefsView, String> {
+    if !osd::POSITIONS.contains(&pos.as_str()) {
+        return Err("posisi tidak valid".into());
+    }
+    app.state::<Store>().update(|p| {
+        p.ac_indicator = enabled;
+        p.ac_badge_pos = pos.clone();
+    });
+    indicator::configure(enabled, &pos);
+    if enabled {
+        indicator::sample();
     }
     Ok(prefs_view(&app))
 }
@@ -1390,6 +1413,7 @@ fn main() {
             undo_restore,
             usage_stats,
             set_autoclick,
+            set_ac_badge,
             pick_position,
             onboard_autoclick,
             onboard_remove,
@@ -1437,7 +1461,7 @@ fn main() {
                 let p = app.state::<Store>().get();
                 osd::configure(&p.osd_pos, &p.osd_time, &p.osd_style, p.osd_opacity);
                 osd::set_look(p.osd_look.as_ref());
-                indicator::set_enabled(p.ac_indicator);
+                indicator::configure(p.ac_indicator, &p.ac_badge_pos);
             }
             let dh = app.handle().clone();
             osd::set_detail_source(move |m| popup_detail(&dh, m));
@@ -1448,12 +1472,12 @@ fn main() {
             autoclick::start(auto.clone(), move |running, c| {
                 // always shown (not tied to the popup setting): clicking by itself must never go unnoticed
                 let value = if running {
-                    format!("ON · {} ms{}", c.interval_ms, if c.hold { format!(" · {}", i18n::t("tahan")) } else { String::new() })
+                    format!("ON · {}{}", indicator::does(&c.plan()), if c.hold { format!(" · {}", i18n::t("tahan")) } else { String::new() })
                 } else {
                     "OFF".into()
                 };
                 osd::show(osd::Msg::new(osd::Kind::Info, "Autoclicker", value));
-                indicator::set_running(running);
+                indicator::set_running(running.then_some(c));
                 let _ = ah.emit("autoclick", running);
             });
             app.manage(auto);
@@ -1521,9 +1545,61 @@ fn main() {
     // Closing the settings window must not quit: the app lives in the tray until "Keluar".
     app.run(|app, e| match e {
         RunEvent::ExitRequested { api, code, .. } if code.is_none() => api.prevent_exit(),
-        RunEvent::Exit => app.state::<Arc<stats::Stats>>().save(),
+        RunEvent::Exit => {
+            autoclick::quit();
+            app.state::<Arc<stats::Stats>>().save()
+        }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn import(now: &prefs::Prefs, file: serde_json::Value) -> Result<prefs::Prefs, String> {
+        imported_prefs(now, file.as_object().unwrap())
+    }
+
+    /// The autoclicker and badge as 1.0.12 wrote them, opened as prefs.json and imported from an export.
+    #[test]
+    fn autoclicker_settings_of_1_0_12() {
+        let old = json!({
+            "ac_indicator": false,
+            "osd_pos": "top-right",
+            "autoclick": { "enabled": true, "hotkey": 5, "hold": true, "interval_ms": 700, "jitter_ms": 3, "button": 1, "double": true, "repeat": 9, "fixed": [40, -7] },
+        });
+        let opened: prefs::Prefs = serde_json::from_value(old.clone()).unwrap();
+        // imported over settings that already use what is new
+        let mut now = prefs::Prefs { ac_badge_pos: "bottom".into(), ..Default::default() };
+        now.autoclick = autoclick::Config { cps: 50.0, press_ms: 80, advanced: Some(true), keep: true, key: 0x45, ..Default::default() };
+        let imported = import(&now, old).unwrap();
+        for (p, badge) in [(&opened, "top-right"), (&imported, "bottom")] {
+            let c = &p.autoclick;
+            assert!(!p.ac_indicator && p.ac_badge_pos == badge);
+            assert!(c.enabled && c.hold && c.hotkey == 5 && c.validate().is_ok());
+            let plan = c.plan();
+            assert_eq!((plan.period.as_millis(), plan.press.as_millis(), plan.button, plan.jitter_ms, plan.repeat), (700, 0, 1, 3, 9));
+            assert_eq!((plan.points[0].x, plan.points[0].y, plan.double, plan.keep, plan.key), (40, -7, true, false, 0));
+        }
+    }
+
+    #[test]
+    fn an_export_comes_back_the_same() {
+        let mut p = prefs::Prefs { ac_badge_pos: "bottom-left".into(), ..Default::default() };
+        p.autoclick = autoclick::Config { cps: 12.5, press_ms: 30, advanced: Some(true), points: vec![autoclick::Point { x: 1, y: 2, wait_ms: 300 }], limit_s: 60, delay_s: 2, ..Default::default() };
+        let back = import(&prefs::Prefs::default(), serde_json::to_value(&p).unwrap()).unwrap();
+        assert_eq!((back.autoclick, back.ac_badge_pos.as_str()), (p.autoclick, "bottom-left"));
+    }
+
+    #[test]
+    fn a_broken_file_changes_nothing() {
+        let now = prefs::Prefs::default();
+        for bad in [json!({ "ac_badge_pos": "middle" }), json!({ "autoclick": { "cps": 5000 } }), json!({ "autoclick": { "press_ms": -1 } }), json!({ "autoclick": 3 })] {
+            assert!(import(&now, bad.clone()).is_err(), "{bad}");
+        }
+    }
 }
 
 #[cfg(test)]

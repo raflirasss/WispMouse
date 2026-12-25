@@ -1,7 +1,7 @@
 // Dev-only stand-in for the Rust side, with data shaped like the user's mouse.
 // URL options: ?mice=2..4 (that many connected, see devmode.ts), ?state=off | sleep | charging | official | new (no mouse seen yet: supported-mice list)
 import { rebaseSettings } from "./rebase";
-import { initDev, isUnknown } from "./devmode";
+import { badgeSpot, initDev, isUnknown } from "./devmode";
 import { DEV_MOUSE, devMouse } from "./devmouse";
 import type { UpdateInfo, AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "./types";
 import allCaps from "./mock-caps.json";
@@ -284,6 +284,8 @@ let prefs: Prefs = {
   osd_style: "normal",
   osd_opacity: 96,
   ac_indicator: true, // badge while the software autoclicker runs
+  ac_badge_pos: "top-right",
+  ac_badge_at: "top-right",
   unplug_remind: true,
   unplug_after_h: 2,
   weekly: true,
@@ -303,7 +305,10 @@ let prefs: Prefs = {
   remind: true,
   remind_at: 21 * 60,
   stats: true,
-  autoclick: { enabled: false, hotkey: 0x75, hold: false, interval_ms: 100, jitter_ms: 0, button: 0, double: false, repeat: 0, fixed: null },
+  autoclick: {
+    enabled: false, hotkey: 0x75, hold: false, interval_ms: 100, cps: 10, press_ms: 20, button: 0,
+    advanced: false, jitter_ms: 0, double: false, repeat: 0, fixed: null, points: [], key: 0, keep: false, delay_s: 0, limit_s: 0,
+  },
   autoclick_running: false,
   onboard: null,
   macros: [
@@ -630,6 +635,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   set_notify_cfg: ({ cfg }) => {
     const old = prefs;
     prefs = { ...prefs, ...(cfg as object) };
+    prefs.ac_badge_at = badgeSpot(prefs);
     if ((["osd_pos", "osd_time", "osd_style", "osd_opacity"] as const).some((k) => old[k] !== prefs[k])) devMode.sample("dpi");
     return prefs;
   },
@@ -674,8 +680,18 @@ const handlers: Record<string, (a: any) => unknown> = {
   usage_stats: () => usage(),
   undo_clear: () => ((undo.length = 0), []),
   set_undo_keep: ({ keep }) => ((prefs = { ...prefs, undo_keep: keep }), undo.splice(keep as number), undo),
-  set_autoclick: ({ cfg }) => (prefs = { ...prefs, autoclick: cfg }),
-  pick_position: async () => (await wait(3000), [960, 540]),
+  set_autoclick: ({ cfg }) => {
+    const c = cfg as Prefs["autoclick"];
+    if (c.key && c.key === c.hotkey) throw "tombol yang ditekan tidak boleh sama dengan hotkey";
+    return (prefs = { ...prefs, autoclick: c });
+  },
+  set_ac_badge: ({ enabled, pos }) => {
+    prefs = { ...prefs, ac_indicator: enabled as boolean, ac_badge_pos: pos as string };
+    prefs.ac_badge_at = badgeSpot(prefs);
+    devMode.badge(true);
+    return prefs;
+  },
+  pick_position: async () => (await wait(3000), [Math.round(200 + Math.random() * 1500), Math.round(150 + Math.random() * 800)]),
   onboard_autoclick: async ({ button, click, periodMs, hold }) => {
     await wait(600);
     const b = structuredClone(dev.buttons!);
@@ -784,7 +800,7 @@ export async function listen<T>(event: string, cb: (e: { payload: T }) => void) 
 // the dev panel (devmode.ts): picks a mouse and plays what happens to it. Only reached from here, so never in a build.
 const emit = (event: string, payload: unknown) => subs[event]?.forEach((cb) => cb({ payload: structuredClone(payload) }));
 /** The software autoclicker started / stopped, as Rust tells it. */
-const setClicker = (on: boolean) => ((prefs = { ...prefs, autoclick_running: on }), emit("autoclick", on), devMode.draw());
+const setClicker = (on: boolean) => ((prefs = { ...prefs, autoclick_running: on }), emit("autoclick", on), devMode.badge(), devMode.draw());
 for (const type of ["keydown", "keyup"] as const)
   window.addEventListener(type, (e) => {
     const c = prefs.autoclick;

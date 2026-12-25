@@ -493,6 +493,21 @@ body.no-motion .procons summary::before { transition: none; }
 .inline i { font-style: normal; font-size: 12px; color: var(--faint); margin-right: 4px; }
 .chk { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dim); margin-left: 8px; }
 .keycap { min-width: 120px; font-family: var(--mono); }
+/* autoclicker: a simple page; Advance mode slides open under it */
+.page[data-page="autoclick"] :is(.inline, .seg, button, li)[hidden] { display: none; }
+.ac-more { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.ac-more.on { grid-template-rows: 1fr; opacity: 1; }
+.ac-more > ul { min-height: 0; overflow: hidden; border-top: 0; }
+.opts li.na > :not(label) { opacity: 0.4; pointer-events: none; } /* the row itself is pointed at instead, and says why */
+#ac-key { min-width: 64px; }
+.opts li.ac-badge-note { min-height: 0; padding: 7px 0; font-size: 12px; color: var(--dim); }
+.opts li.ac-pts { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px 32px; padding: 10px 0; }
+.ac-pts .hint { grid-column: 1 / -1; margin: 0; }
+.ac-pts > div { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.ac-pts b { flex: none; width: 22px; font-variant-numeric: tabular-nums; text-align: center; color: var(--text); }
+.opts .ac-pts label { flex-direction: row; align-items: center; gap: 5px; }
+.ac-pts .num-in { width: 62px; height: 30px; }
+.page[data-page="autoclick"] .ac-pts button { flex: none; width: 30px; height: 30px; min-width: 0; margin-left: auto; padding: 0; display: grid; place-items: center; color: var(--red); }
 .keycap.capturing { border-color: var(--accent) !important; color: var(--accent); }
 /* segmented controls look the same on every page: one outer border, dividers inside */
 .page .seg button { min-width: 0; height: 30px; border: 0; border-right: 1px solid var(--line-2); border-radius: 0; padding: 0 14px; }
@@ -1160,7 +1175,9 @@ select.csel-native { position: absolute !important; width: 1px !important; heigh
 }
 .cmenu button:hover:not(:disabled), .cmenu button:focus-visible { background: var(--hover); padding-left: 13px; outline: none; }
 .cmenu button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.cmenu button:disabled { color: var(--faint); cursor: default; }
+.cmenu button:is(:disabled, [aria-disabled]) { color: var(--faint); cursor: default; }
+.cmenu.screens button[aria-disabled] { background: none; }
+.cmenu.screens button[aria-disabled] .scr { opacity: 0.35; }
 
 /* delete in the macro tab: a clear red button by the name, and a trash icon on hovered slot rows */
 .page[data-page="macro"] button.danger {

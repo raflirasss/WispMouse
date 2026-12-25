@@ -86,7 +86,7 @@ static POS: AtomicU8 = AtomicU8::new(1);
 /// The six spots Settings offers ("corner" is the old name of bottom right).
 pub const POSITIONS: [&str; 6] = ["top-left", "top", "top-right", "bottom-left", "bottom", "bottom-right"];
 
-fn pos_code(pos: &str) -> u8 {
+pub(crate) fn pos_code(pos: &str) -> u8 {
     match pos {
         "bottom-left" => 0,
         "bottom-right" | "corner" => 2,
@@ -100,8 +100,12 @@ fn at_top() -> bool {
     POS.load(Ordering::Relaxed) >= 3
 }
 /// Popup column: 0 left, 1 centre, 2 right.
-pub fn column() -> u8 {
+fn column() -> u8 {
     POS.load(Ordering::Relaxed) % 3
+}
+/// For the AUTO badge, which keeps out of the way: the popup's spot (as `pos_code`) and how wide it can get (at 100 %).
+pub fn spot() -> (u8, f32) {
+    (POS.load(Ordering::Relaxed), MAX_W * look(true).k)
 }
 static TIME_PCT: AtomicU32 = AtomicU32::new(100);
 /// look: 0 mini, 1 normal, 2 large, 3 detail
@@ -141,14 +145,12 @@ static MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 
 /// Position, duration, style and opacity from Settings.
 pub fn configure(pos: &str, time: &str, style: &str, opacity: u8) {
-    let code = pos_code(pos);
-    if POS.swap(code, Ordering::Relaxed) != code {
-        crate::indicator::popup_moved(); // the AUTO badge keeps to the other side
-    }
+    POS.store(pos_code(pos), Ordering::Relaxed);
     TIME_PCT.store(match time { "short" => 60, "long" => 180, _ => 100 }, Ordering::Relaxed);
     STYLE.store(match style { "mini" => 0, "large" => 2, "detail" => 3, _ => 1 }, Ordering::Relaxed);
     OPACITY.store((opacity as u32).clamp(40, 100), Ordering::Relaxed);
     MOVED.store(true, Ordering::Relaxed);
+    crate::indicator::popup_moved();
 }
 
 const WM_OSD_SHOW: u32 = WM_APP + 1;
@@ -160,6 +162,8 @@ const RISE: f32 = 18.0; // px the popup travels while it appears/disappears (at 
 const MIN_W: f32 = 300.0;
 const MAX_W: f32 = 560.0;
 const H: f32 = 76.0;
+/// From the screen edge to a popup in a corner.
+pub const EDGE: f32 = 24.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
@@ -214,7 +218,7 @@ pub fn show(mut msg: Msg) {
     }
 }
 
-fn wide(s: &str) -> Vec<u16> {
+pub(crate) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
@@ -399,7 +403,7 @@ fn dpi_of(value: &str) -> Option<u32> {
 
 // ---------------------------------------------------------------- size and place
 
-unsafe fn font(px: f32, weight: i32) -> HFONT {
+pub(crate) unsafe fn font(px: f32, weight: i32) -> HFONT {
     let face = wide("Segoe UI");
     CreateFontW(
         -(px as i32),
@@ -419,7 +423,7 @@ unsafe fn font(px: f32, weight: i32) -> HFONT {
     )
 }
 
-unsafe fn text_w(hdc: HDC, f: HFONT, s: &str) -> i32 {
+pub(crate) unsafe fn text_w(hdc: HDC, f: HFONT, s: &str) -> i32 {
     let old = SelectObject(hdc, f as _);
     let w: Vec<u16> = s.encode_utf16().collect();
     let mut sz = SIZE { cx: 0, cy: 0 };
@@ -483,7 +487,7 @@ unsafe fn place(hwnd: HWND, a: &mut Anim, m: &Msg, fresh: bool) {
     }
     if fresh {
         // centre spots sit a bit further from the edge than the corners
-        let edge = (24.0 * a.scale) as i32;
+        let edge = (EDGE * a.scale) as i32;
         let gap = if column() == 1 { (56.0 * a.scale) as i32 } else { edge };
         a.x = match column() {
             0 => work.left + edge,
@@ -517,7 +521,7 @@ unsafe fn fill(hdc: HDC, r: RECT, c: COLORREF) {
     DeleteObject(b as _);
 }
 
-unsafe fn round(hdc: HDC, r: RECT, rad: i32, c: COLORREF) {
+pub(crate) unsafe fn round(hdc: HDC, r: RECT, rad: i32, c: COLORREF) {
     if r.right <= r.left || r.bottom <= r.top {
         return;
     }
@@ -554,7 +558,7 @@ unsafe fn line(hdc: HDC, x0: i32, y0: i32, x1: i32, y1: i32, width: i32, c: COLO
 }
 
 /// Mix two colours, k = 0 gives a, 1 gives b.
-fn mix(a: COLORREF, b: COLORREF, k: f32) -> COLORREF {
+pub(crate) fn mix(a: COLORREF, b: COLORREF, k: f32) -> COLORREF {
     let k = k.clamp(0.0, 1.0);
     let ch = |c: COLORREF, s: u32| ((c >> s) & 0xff) as f32;
     let m = |s: u32| (ch(a, s) + (ch(b, s) - ch(a, s)) * k).round() as u32;
@@ -583,17 +587,17 @@ pub struct OsdLook {
 
 /// Colours in use, as GDI values.
 #[derive(Clone, Copy)]
-struct Pal {
-    bg: COLORREF,
-    edge: COLORREF,
-    dim: COLORREF,
-    muted: COLORREF,
-    text: COLORREF,
+pub(crate) struct Pal {
+    pub(crate) bg: COLORREF,
+    pub(crate) edge: COLORREF,
+    pub(crate) dim: COLORREF,
+    pub(crate) muted: COLORREF,
+    pub(crate) text: COLORREF,
     /// the shine on a battery and the bolt
     white: COLORREF,
     /// what a flash mixes towards: lighter in the dark look, darker (the text colour) in the light one
     flash: COLORREF,
-    accent: COLORREF,
+    pub(crate) accent: COLORREF,
     red: COLORREF,
     cyan: COLORREF,
     amber: COLORREF,
@@ -649,7 +653,7 @@ static BUILT_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 static PAL: Mutex<Pal> = Mutex::new(DARK);
 
-fn pal() -> Pal {
+pub(crate) fn pal() -> Pal {
     *PAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
