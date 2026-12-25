@@ -1,0 +1,17 @@
+/* ---- info box near the cursor (tooltip.ts) */
+.tipbox {
+  position: fixed; left: 0; top: 0; z-index: 200; max-width: 280px; pointer-events: none;
+  padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45; color: var(--text);
+  background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px);
+  border: 1px solid var(--line-2); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  opacity: 0; transition: opacity 0.14s ease;
+}
+.tipbox.on { opacity: 1; }
+.tipbox { white-space: pre-line; }
+/* Descriptions live in the info box now (tooltip.ts TIP_SOURCES); what you can point at gets a faint dotted line */
+.opts li > label > small:not([id]), h2 > small:not([id]), .mode-head > small, .facts li > span, .tip-src { display: none !important; }
+/* only the text itself is pointable (tooltip.ts wraps it in .tip-hot); controls next to it stay plain */
+.tip-hot { text-decoration: underline dotted color-mix(in srgb, var(--dim) 45%, transparent); text-underline-offset: 4px; transition: text-decoration-color 0.15s; }
+/* inside flex labels a span would stretch to the full row width; keep it as wide as its text */
+.opts li > label > .tip-hot { align-self: flex-start; max-width: 100%; }
+.tip-hot:hover { text-decoration-color: var(--accent); }

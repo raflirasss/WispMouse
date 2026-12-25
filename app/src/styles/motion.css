@@ -1,0 +1,57 @@
+/* ================================================================ motion
+   CSS only (no JS loop), so it costs nothing while idle. Off via Pengaturan or the OS "reduce motion" setting. */
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.08); color: var(--accent); } 100% { transform: scale(1); } }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.5); } 50% { box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0); } }
+
+.page:not([hidden]) { animation: page-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.page:not([hidden]) .tile,
+.page:not([hidden]) .mode,
+.page:not([hidden]) .s-pop,
+.page:not([hidden]) .s-auto { animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.page:not([hidden]) .tile:nth-child(2), .page:not([hidden]) .mode:nth-child(2), .page:not([hidden]) .s-pop { animation-delay: 0.05s; }
+.page:not([hidden]) .tile:nth-child(3), .page:not([hidden]) .s-auto { animation-delay: 0.1s; }
+.page:not([hidden]) .tile:nth-child(4) { animation-delay: 0.15s; }
+
+/* every button gives a little under the finger */
+button { transition: transform 0.12s ease, background-color 0.18s, border-color 0.18s, color 0.18s, box-shadow 0.18s; }
+button:active:not(:disabled) { transform: scale(0.96); }
+.tabs button:active:not(:disabled) { transform: none; }
+button.primary:not(:disabled):hover { box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.3); }
+.bmenu:not([hidden]) { animation: pop-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: top right; }
+.bm-col button:hover { padding-left: 13px; }
+.bm-col button { transition: background-color 0.12s, padding 0.15s; }
+.tile, .mode, #mc-list li { transition: border-color 0.2s, background-color 0.2s, transform 0.2s; }
+.tile:hover { transform: translateY(-2px); border-color: var(--line-2); }
+.bump { display: inline-block; animation: bump 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.badge.on, li.active .num { animation: pulse 1.6s ease-in-out infinite; }
+.msg { transition: opacity 0.25s, color 0.25s; }
+.msg:empty { opacity: 0; }
+select, input[type="number"], input[type="text"], input[type="time"], .bsel { transition: border-color 0.18s, box-shadow 0.18s; }
+select:focus, input[type="number"]:focus, input[type="text"]:focus { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+
+body.no-motion *, body.no-motion *::before, body.no-motion *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* auto apply: Terapkan / Batal step aside, changes go out on their own */
+/* pinned left: it stays in place when Cancel / Apply hide while auto apply is on */
+.bar .auto-apply { margin: 0 auto 0 0; font-size: 12.5px; color: var(--dim); cursor: pointer; white-space: nowrap; }
+body.auto-apply .bar .auto-apply { color: var(--accent); }
+body.auto-apply #apply, body.auto-apply #revert { display: none; }
+.bm-col button.empty { color: var(--faint); }
+.bm-col button.empty .tag { opacity: 0.5; }
+.bm-col button.empty small { opacity: 0; transition: opacity 0.15s; }
+.bm-col button.empty:hover { color: var(--text); }
+.bm-col button.empty:hover small { opacity: 0.8; color: var(--accent); }
+.bm-ac { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 8px; color: var(--accent); font-size: 13px; }
+.bm-col button.on .bm-ac { color: var(--accent-ink); }
+.bm-sep { height: 1px; margin: 4px 8px; background: var(--line); }
+/* pinned to the right edge (after the buttons), so it stays in place when Save / Cancel hide while auto save is on;
+   a thin divider keeps it apart from the buttons next to it */
+.ac-actions .auto-save { order: 99; margin: 0; padding-left: 12px; border-left: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+body.auto-apply .auto-save { color: var(--accent); }
+body.auto-apply #ac-save, .page[data-page="macro"].autosaving #mc-save, .page[data-page="macro"].autosaving #mc-revert { display: none; }

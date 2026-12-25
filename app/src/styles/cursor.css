@@ -1,0 +1,88 @@
+/* ---- Kursor tab: set list | editor (same frame as the macro tab) */
+.page[data-page="cursor"]:not([hidden]) { display: grid; grid-template-columns: 252px 1fr; height: 100%; min-height: 0; }
+.page[data-page="cursor"] button { height: 32px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; cursor: pointer; }
+.page[data-page="cursor"] button:hover:not(:disabled) { border-color: var(--faint); }
+.page[data-page="cursor"] button:disabled { opacity: 0.4; cursor: default; }
+.page[data-page="cursor"] button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.cs-sets { display: flex; flex-direction: column; min-width: 0; padding: 16px 0 16px 16px; border-right: 1px solid var(--line); overflow: hidden auto; }
+.cs-sets > * { flex: none; } /* a long list scrolls instead of squashing the buttons below it */
+.cs-sets h2 { padding-left: 8px; }
+#cs-list { list-style: none; margin: 8px 0 0; padding: 0 12px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+#cs-list li { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+#cs-list li:hover { background: var(--panel); }
+#cs-list li.on { background: var(--panel); border-color: var(--line-2); }
+.cs-pics { display: grid; grid-template-columns: repeat(3, 16px); gap: 2px; flex: none; width: 52px; }
+.cs-pics img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
+.cs-dot { width: 16px; height: 16px; border-radius: 3px; background: var(--line); }
+.cs-win { grid-column: 1 / -1; display: flex; justify-content: center; }
+.cs-li { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.cs-li > span { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-li small { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-on { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); } /* the set on Windows now, like the connection dot */
+.page[data-page="cursor"] .cs-new { margin: 10px 12px 0 0; border-style: dashed; color: var(--dim); }
+.cs-main { display: flex; flex-direction: column; min-height: 0; padding: 16px 20px; overflow: auto; }
+.cs-original { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 460px; }
+.cs-original p { margin: 0; color: var(--dim); line-height: 1.5; }
+.cs-original .hint { font-size: 12px; color: var(--faint); }
+.cs-original[hidden], .cs-editor[hidden], #cs-actions[hidden], .cs-hot[hidden], .cs-ro[hidden], .cs-btns[hidden], #cs-hot-hint[hidden], .page[data-page="cursor"] .ac-actions button[hidden] { display: none; }
+.cs-editor { display: flex; flex-direction: column; gap: 12px; }
+.cs-head { display: flex; align-items: center; gap: 10px; }
+.cs-head input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); }
+.cs-head input:focus { outline: none; border-color: var(--accent); }
+.cs-head .lbl, .cs-hot .lbl { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+.page[data-page="cursor"] .seg button { min-width: 0; height: 30px; padding: 0 10px; border: 0; border-right: 1px solid var(--line-2); border-radius: 0; }
+.page[data-page="cursor"] .seg button:last-child { border-right: 0; }
+.page[data-page="cursor"] .seg button.on { background: var(--text); color: var(--bg); }
+.cs-editor h2 { margin: 2px 0 0; }
+.cs-roles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.page[data-page="cursor"] .cs-role { height: auto; padding: 10px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 8px; }
+.page[data-page="cursor"] .cs-role.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.cs-pic { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+.cs-pic img { max-width: 40px; max-height: 40px; image-rendering: pixelated; }
+.cs-glyph { width: 26px; height: 26px; fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cs-role.set .cs-glyph { stroke: var(--text); }
+.cs-ani { font: 600 11px var(--mono); color: var(--accent); }
+.cs-rname { max-width: 100%; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-role small { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; }
+.cs-detail { display: grid; grid-template-columns: 172px 1fr; gap: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cs-zoom {
+  position: relative; width: 172px; height: 172px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; overflow: hidden;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--text) 6%, transparent) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
+}
+.cs-zoom img { image-rendering: pixelated; }
+.cs-pic-box { position: relative; flex: none; }
+.cs-pic-box img { display: block; width: 100%; height: 100%; }
+.cs-pic-box .cs-mark { position: absolute; }
+.cs-mark { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 2px solid var(--red); background: color-mix(in srgb, var(--red) 30%, transparent); pointer-events: none; }
+.cs-empty { padding: 12px; font-size: 11.5px; color: var(--faint); text-align: center; }
+.cs-empty .cs-glyph { width: 48px; height: 48px; }
+.cs-info { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.cs-info b { font-size: 14px; }
+.cs-info .hint { font-size: 12px; color: var(--faint); }
+.cs-btns { display: flex; gap: 8px; }
+.cs-hot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cs-hot label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dim); }
+.cs-hot .num-in { width: 64px; height: 30px; }
+.page[data-page="cursor"] .ac-actions { margin-top: auto; padding-top: 14px; }
+.page[data-page="cursor"] button.ghost { border-color: transparent; color: var(--faint); padding: 0 10px; }
+.page[data-page="cursor"] button.ghost:hover:not(:disabled) { color: var(--text); border-color: transparent; }
+/* delete on each of the user's own sets: always there and red, easy to find */
+.page[data-page="cursor"] .cs-del {
+  flex: none; width: 26px; height: 26px; margin: 0 -2px 0 -4px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 6px; background: none; color: var(--red); cursor: pointer; transition: background-color 0.15s;
+}
+.page[data-page="cursor"] .cs-del .ico { width: 15px; height: 15px; }
+.page[data-page="cursor"] .cs-del:hover { background: color-mix(in srgb, var(--red) 16%, transparent); }
+/* list groups: Bawaan Windows | Set Wispmouse | Set kamu */
+#cs-list li.cs-group { cursor: default; padding: 12px 8px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+#cs-list li.cs-group:hover { background: none; }
+#cs-list li.cs-none { cursor: default; padding: 4px 8px; font-size: 11.5px; color: var(--faint); line-height: 1.4; }
+#cs-list li.cs-none:hover { background: none; }
+.cs-size-box { display: flex; flex-direction: column; gap: 6px; margin: auto 12px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.cs-size-box .lbl { font-size: 12px; color: var(--dim); }
+.cs-size-box .lbl small { display: block; font-size: 11px; color: var(--faint); }
+.cs-size-box .seg { display: flex; }
+.page[data-page="cursor"] .cs-size-box .seg button { flex: 1; padding: 0; font-size: 11.5px; }
+.cs-ro { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.cs-head input[readonly] { color: var(--dim); background: transparent; }
+.cs-zoom.ro { cursor: default; }

@@ -1,0 +1,22 @@
+/* ---- first-run tour (tour.ts): four dim panels around the lit part, a ring, and a small card */
+/* above the info box (z 200): the card always stays on top; tooltips still work inside the lit part */
+.tour { position: fixed; inset: 0; z-index: 210; pointer-events: none; }
+.tour-dim { position: fixed; pointer-events: auto; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(3px); transition: all 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour-ring { position: fixed; border: 1.5px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); transition: all 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour-card {
+  position: fixed; left: 0; top: 0; width: 300px; pointer-events: auto; padding: 14px 16px 12px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); animation: modal-pop 0.2s ease-out;
+}
+.tour-title { display: block; font-size: 14px; margin-bottom: 6px; }
+.tour-text { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--dim); }
+.tour-foot { display: flex; align-items: center; gap: 8px; }
+.tour-count { margin-right: auto; font: 500 12px var(--mono); color: var(--dim); }
+.tour-card .tour-back { width: 32px; padding: 0; }
+.tour-card button[hidden] { display: none; }
+.tour-card button { height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: var(--dim); cursor: pointer; font: inherit; font-size: 12.5px; }
+.tour-card button:hover { color: var(--text); }
+.tour-card button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* tray step: an arrow towards the tray, just past the bottom-right corner of the window */
+.tour-card[data-tray="1"]::after { content: "↘"; position: absolute; right: -4px; bottom: -22px; font-size: 18px; color: var(--accent); }
+body.no-motion .tour-dim, body.no-motion .tour-ring, body.no-motion .tour-card { transition: none; animation: none; }

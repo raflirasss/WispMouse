@@ -1,0 +1,33 @@
+/* ---- dongle / cable pulled out or plugged in (body.link-out / body.link-in for ~1.4 s, set in mouse/link.ts) */
+.blocker:not([hidden]) { animation: blocker-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); backdrop-filter: blur(3px); }
+.blocker > * { animation: rise 0.45s 0.08s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes blocker-in { from { opacity: 0; backdrop-filter: blur(0); } to { opacity: 1; backdrop-filter: blur(3px); } }
+/* the plug picture: only when nothing is plugged in; the two halves float apart a little, waiting */
+.plug { display: none; width: 120px; height: 48px; fill: none; stroke: var(--faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.blocker[data-why="unplugged"] .plug { display: block; }
+.plug .plug-a { animation: plug-wait-a 2.4s ease-in-out infinite; }
+.plug .plug-b { animation: plug-wait-b 2.4s ease-in-out infinite; }
+.plug .spark { stroke: var(--amber); opacity: 0; }
+@keyframes plug-wait-a { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
+@keyframes plug-wait-b { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+/* just pulled out: the halves snap apart with a small spark */
+.link-out .plug .plug-a { animation: plug-pull-a 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), plug-wait-a 2.4s 0.6s ease-in-out infinite; }
+.link-out .plug .plug-b { animation: plug-pull-b 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), plug-wait-b 2.4s 0.6s ease-in-out infinite; }
+.link-out .plug .spark { animation: spark 0.5s ease-out; }
+@keyframes plug-pull-a { from { transform: translateX(14px); } to { transform: translateX(0); } }
+@keyframes plug-pull-b { from { transform: translateX(-14px); } to { transform: translateX(0); } }
+@keyframes spark { 0% { opacity: 1; transform: scale(0.6); } 100% { opacity: 0; transform: scale(1.4); } }
+.plug .spark { transform-origin: 58px 22px; transform-box: view-box; }
+/* header: the status dot drops away / pings back, the readouts fade out / rise back in */
+.link-out .link::before { animation: dot-out 0.6s ease-out; }
+.link-in .link::before { animation: dot-in 0.9s ease-out; }
+@keyframes dot-out { 0% { transform: scale(1.6); background: var(--red); box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.6); } 100% { transform: scale(1); box-shadow: 0 0 0 10px rgba(248, 113, 113, 0); } }
+@keyframes dot-in { 0% { transform: scale(0.4); box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.7); } 40% { transform: scale(1.5); } 100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(var(--accent-rgb), 0); } }
+.link-out .readout { animation: readout-out 0.5s ease-out; }
+.link-in .readout { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.link-in .readout:nth-child(2) { animation-delay: 0.06s; }
+.link-in .readout:nth-child(3) { animation-delay: 0.12s; }
+@keyframes readout-out { 0% { opacity: 1; filter: none; } 40% { opacity: 0.3; filter: blur(2px); } 100% { opacity: 1; filter: none; } }
+/* plugged back in: the page content slides back up as the cover lifts */
+.link-in .page:not([hidden]) > * { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.link-in .page:not([hidden]) > *:nth-child(2) { animation-delay: 0.07s; }

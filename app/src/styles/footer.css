@@ -1,0 +1,42 @@
+/* ---------------------------------------------------------------- footer */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end; /* messages moved to the title strip */
+  gap: 16px;
+  padding: 12px calc(var(--gx) + 24px);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.actions { display: flex; align-items: center; gap: 8px; }
+.msg { font-size: 12.5px; color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.msg[data-kind="ok"] { color: var(--accent); }
+.msg[data-kind="err"] { color: var(--red); }
+
+.bar button, .blocker button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.bar button:hover:not(:disabled), .blocker button:hover { border-color: var(--faint); }
+.bar button:disabled { opacity: 0.4; cursor: default; }
+/* "more": import, export and reset are needed now and then, so they wait behind one button */
+.more { position: relative; }
+.bar #more-btn { width: 40px; padding: 0; display: grid; place-items: center; }
+#more-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.bar #more-btn[aria-expanded="true"] { border-color: var(--accent); }
+.more-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; display: grid; min-width: 190px; padding: 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.more-menu[hidden] { display: none; }
+.bar .more-menu button { padding: 0 10px; border: 0; border-radius: 5px; font-size: 13px; text-align: left; white-space: nowrap; }
+.bar .more-menu button:hover:not(:disabled) { background: var(--hover); }
+.bar .more-menu #to-reset { color: color-mix(in srgb, var(--red) 70%, var(--text)); }
+.more-menu i { font-style: normal; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+body.dirty .primary:not(:disabled) { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18); }
+body.busy { cursor: progress; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

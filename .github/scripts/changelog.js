@@ -1,7 +1,7 @@
 // Release notes from app/src/changelog.json (newest first, [{version, date, added, changed, removed, fixed}],
 // each item {id, en}). Writes to $GITHUB_OUTPUT:
 //   json - the entry of this version as JSON: tauri-action's releaseBody, so latest.json `notes` carries it and
-//          the app shows it in its changelog (app/src/update.ts parses it, plain text otherwise)
+//          the app shows it in its changelog (app/src/pages/update.ts parses it, plain text otherwise)
 // and writes notes.md: the same entry as Markdown, for the GitHub release page (people, not the app).
 // Usage: node changelog.js <version>
 const fs = require("fs");

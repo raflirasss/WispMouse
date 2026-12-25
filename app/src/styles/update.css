@@ -1,0 +1,41 @@
+/* Settings > Update */
+#upd-cur { font-family: var(--mono); }
+.page[data-page="settings"] #upd-get { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.page[data-page="settings"] #upd-get:hover:not(:disabled) { box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.3); }
+.upd-get label { min-width: 0; }
+.upd-bar { display: block; height: 4px; margin-top: 7px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.upd-bar::before { content: ""; display: block; height: 100%; width: var(--p, 0%); background: var(--accent); transition: width 0.25s; }
+.upd-bar[hidden] { display: none; }
+#upd-get[hidden], .s-upd li[hidden] { display: none; }
+
+/* changelog dialog: versions on the left, what changed on the right */
+.modal.log { width: min(760px, 100%); height: min(560px, 100%); padding: 0; text-align: left; display: flex; flex-direction: column; overflow: hidden; }
+.log-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.log-head h3 { margin: 0; }
+.log-x { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--dim); cursor: pointer; }
+.log-x:hover { background: var(--hover); color: var(--text); }
+.log-body { flex: 1; min-height: 0; display: flex; }
+.log-nav { width: 168px; flex: none; overflow-y: auto; padding: 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.log-nav button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.log-nav button:hover { background: var(--hover); }
+.log-nav button.on { background: rgba(var(--accent-rgb), 0.1); box-shadow: inset 2px 0 0 var(--accent); }
+.log-nav b { font: 600 13px var(--mono); }
+.log-nav small { flex-basis: 100%; font-size: 11px; color: var(--faint); }
+.log-tag { padding: 1px 6px; border-radius: 6px; font: normal 600 10px var(--sans); background: var(--line-2); color: var(--dim); vertical-align: middle; }
+.log-tag.new { background: var(--accent); color: var(--accent-ink); }
+.log-main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 22px 22px; }
+.log-main > h3 { margin: 0; font: 600 18px var(--mono); display: flex; align-items: center; gap: 8px; }
+.log-date { margin: 2px 0 14px; font-size: 12px; color: var(--faint); }
+.log-g { margin-top: 14px; }
+.log-g h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.log-g h4 i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font: normal 700 12px var(--mono); }
+.log-g h4 small { font-weight: 400; color: var(--faint); }
+.log-g.added h4 i { color: var(--accent); background: rgba(var(--accent-rgb), 0.14); }
+.log-g.changed h4 i { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
+.log-g.removed h4 i { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.log-g.fixed h4 i { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.log-g ul { margin: 0; padding: 0 0 0 26px; }
+.log-g li { margin: 0 0 5px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.log-text, .log-none { font: 13px/1.5 var(--sans); color: var(--dim); white-space: pre-wrap; }
+@media (max-width: 640px) { .log-nav { width: 120px; } }
+.log-fresh { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; font-size: 12.5px; color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }

@@ -1,0 +1,41 @@
+/* ---------------------------------------------------------------- sensitivity calculator (sens.ts) */
+.page[data-page="sens"] .panel + .panel { border-top: 1px solid var(--line); }
+/* two mirrored halves with the swap button between them */
+.sn-conv { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; gap: 14px; margin-top: 14px; }
+.sn-side { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.sn-row { display: flex; gap: 12px; }
+.sn-row > * { flex: 1 1 0; }
+.sn-f { display: grid; gap: 5px; min-width: 0; }
+.sn-f[hidden] { display: none; }
+.sn-f > span { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; line-height: 16px; color: var(--dim); white-space: nowrap; }
+.sn-f em { font-style: normal; font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.sn-f em[hidden] { display: none; }
+.sn-f .csel { width: 100%; height: 36px; }
+.sn-f input, .sn-out {
+  width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg);
+  font: 600 18px var(--mono); font-variant-numeric: tabular-nums; text-align: left;
+}
+.sn-f input::placeholder { color: var(--dim); font-weight: 400; }
+.sn-f input:focus { outline: none; border-color: var(--accent); }
+.sn-f input:disabled { opacity: 0.4; }
+.sn-out { cursor: pointer; border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.08); color: var(--accent); }
+.sn-out:hover:not(:disabled) { border-color: var(--accent); }
+.sn-out:disabled { cursor: default; border-color: var(--line-2); background: var(--bg); color: var(--faint); }
+.sn-swap { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 50%; background: var(--panel); color: var(--dim); cursor: pointer; }
+.sn-swap:hover { color: var(--accent); border-color: var(--accent); }
+.sn-swap svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sn-note { margin: 10px 0 0; min-height: 18px; max-width: none; } /* keeps its line, so nothing jumps while typing */
+#sn-tiles { margin-top: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#sn-dpis { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.page[data-page="sens"] button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.page[data-page="sens"] button.tile:hover { border-color: var(--faint); }
+.page[data-page="sens"] .tile { animation: none; } /* they are redrawn on every key */
+.page[data-page="sens"] .tile.on { border-color: rgba(var(--accent-rgb), 0.45); }
+.page[data-page="sens"] .tile span { letter-spacing: 0.02em; text-transform: none; }
+.sn-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 28px; margin: 6px 0 12px; }
+.sn-all button { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.sn-all button:hover:not(:disabled) { background: var(--hover); }
+.sn-all button:disabled { cursor: default; color: var(--faint); }
+.sn-all span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.sn-all b { font: 600 14px var(--mono); }
+.sn-all .on span, .sn-all .on b { color: var(--accent); }

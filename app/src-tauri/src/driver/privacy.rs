@@ -116,6 +116,12 @@ pub static RULES: &[Rule] = &[
     // page 4: macro slots; an answer repeats page and command
     Rule { modules: &["vortex_x3pro"], hides: MACROS, look: |_, _, b| at_is(b, 5, &[4], 9) },
     Rule { modules: &["spiritpro8k"], hides: MACROS, look: spiritpro8k },
+    // 80 / 81: macro memory, 73 / 74: profile names, 50 / 51 / 54: the picture on the screen
+    Rule {
+        modules: &["steelseries_rival700"],
+        hides: "isi macro, nama profil, gambar layar",
+        look: |m, out, b| by_request(m, out, b, &[0x80, 0x81, 0x73, 0x74, 0x50, 0x51, 0x54], &[]),
+    },
     Rule { modules: &["logitech"], hides: "nama profil, isi macro, nomor unit", look: logitech },
     // a click would come on the same collection as the answers
     Rule {
@@ -337,13 +343,16 @@ fn flash17<const TOP: usize>(m: &mut Memory, out: bool, b: &mut [u8]) -> See {
 
 /// Feature report 0: `00 cmd ..`. An answer does not say what it answers, so the latest request decides.
 fn spiritpro8k(m: &mut Memory, out: bool, b: &mut [u8]) -> See {
-    const MACRO: [u8; 4] = [0x96, 0x16, 0x83, 0x03];
+    by_request(m, out, b, &[0x96, 0x16, 0x83, 0x03], &[0xF6, 0xF7, 0xFC])
+}
+
+/// `00 cmd ..` with answers that do not repeat it. `between`: frames that do not end the request before them.
+fn by_request(m: &mut Memory, out: bool, b: &[u8], hide: &[u8], between: &[u8]) -> See {
     if out {
-        let see = at_is(b, 1, &MACRO, 2);
-        // the poll and fetch frames between a request and its answer do not end it
+        let see = at_is(b, 1, hide, 2);
         match see {
             See::Head(_) => m.touched = Some(Instant::now()),
-            _ if !matches!(b.get(1), Some(0xF6 | 0xF7 | 0xFC)) => m.touched = None,
+            _ if !b.get(1).is_some_and(|c| between.contains(c)) => m.touched = None,
             _ => {}
         }
         return see;
@@ -699,6 +708,14 @@ mod tests {
         for (out, b, want) in [
             (true, [0, 0x83, 1], See::Head(2)), (true, [0, 0xFC, 0], See::Show), (false, [0, 7, 7], See::Head(0)),
             (true, [0, 0x9F, 1], See::Show), (false, [0, 7, 7], See::Show),
+        ] {
+            assert_eq!(see(d, m, out, &b).0, want);
+        }
+        let (d, m) = ("x::driver::steelseries_rival700::Rival700", &mut Memory::default());
+        for (out, b, want) in [
+            (true, [0, 0x81, 0], See::Head(2)), (false, [0, 0x77, 1], See::Head(0)),
+            (true, [0, 0x32, 0], See::Show), (false, [0, 1, 0], See::Show), (true, [0, 0x80, 0], See::Head(2)),
+            (true, [0, 0x54, 0], See::Head(2)), (false, [0, 0xFF, 1], See::Head(0)), (true, [0, 0x51, 0], See::Head(2)),
         ] {
             assert_eq!(see(d, m, out, &b).0, want);
         }

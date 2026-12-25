@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wispmouse</title>
     <script src="/look.js"></script>
-    <link rel="stylesheet" href="/src/style.css" />
-    <link rel="stylesheet" href="/src/theme-wispmouse.css" />
+    <link rel="stylesheet" href="/src/styles/index.css" />
   </head>
   <body data-tab="mouse">
     <header class="top">
@@ -52,6 +51,7 @@
       <button data-tab="mouse" class="on">Mouse</button>
       <button data-group="buttons">Tombol</button>
       <button data-tab="light" data-cap="lighting">Lampu</button>
+      <button data-tab="screen" data-cap="screen">Layar</button>
       <button data-tab="presets" title="Preset dan profil per aplikasi">Preset</button>
       <button data-group="stats">Statistik</button>
       <button data-group="tools">Alat <i class="dot-on ac-dot" hidden></i></button>
@@ -373,6 +373,39 @@
             <span class="hint" id="lt-dirty"></span>
             <label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="lt-revert" class="ghost">Batalkan perubahan</button>
             <button id="lt-save" class="primary">Simpan ke mouse</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" data-page="screen" hidden>
+        <section class="panel sc-left">
+          <h2>Gambar di layar mouse <small id="sc-size"></small></h2>
+          <div class="sc-screen"><canvas id="sc-canvas" width="128" height="36" role="img" aria-label="Gambar di layar mouse"></canvas></div>
+          <div class="sc-tools">
+            <div class="seg" id="sc-pen"><button data-pen="1">Pena putih</button><button data-pen="0">Pena hitam</button></div>
+            <div class="seg" id="sc-width"><button data-width="1">Tipis</button><button data-width="2">Sedang</button><button data-width="4">Tebal</button></div>
+            <button id="sc-invert">Balik warna</button>
+            <button id="sc-clear">Kosongkan</button>
+            <p class="hint">Bisa digambar langsung: tahan klik kiri di layar di atas.</p>
+          </div>
+        </section>
+        <section class="panel sc-right">
+          <h2>Dari file gambar</h2>
+          <div class="sc-row"><button id="sc-pick">Pilih gambar…</button></div>
+          <input type="file" id="sc-file" accept="image/png,image/jpeg,image/bmp,image/gif,image/webp" hidden />
+          <ul class="opts">
+            <li><span>Ukuran</span><div class="seg" id="sc-fit"><button data-fit="contain">Utuh</button><button data-fit="cover">Penuhi</button><button data-fit="stretch">Tarik</button></div></li>
+            <li><label for="sc-level">Kecerahan</label><span class="inline"><input type="range" id="sc-level" min="0" max="100" step="1" /></span></li>
+            <li><label for="sc-dither">Titik halus<small>warna abu-abu jadi pola titik; matikan untuk logo dan tulisan</small></label><input type="checkbox" id="sc-dither" /></li>
+          </ul>
+          <div class="ac-actions">
+            <span class="hint" id="sc-dirty"></span>
+            <button id="sc-revert" class="ghost">Batalkan perubahan</button>
+            <button id="sc-show" class="primary">Tampilkan di mouse</button>
+          </div>
+          <div class="sc-keep">
+            <p class="hint">Gambar hilang setelah mouse dicabut, kecuali disimpan permanen. Setting, tombol, dan lampu ikut tersimpan.</p>
+            <button id="sc-keep">Simpan permanen <i class="beta">beta</i></button>
           </div>
         </section>
       </div>

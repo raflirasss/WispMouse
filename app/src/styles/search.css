@@ -1,0 +1,46 @@
+/* Supported devices: search */
+.sd-search { position: relative; display: block; max-width: 360px; margin: 4px 0 12px; }
+.sd-search svg { position: absolute; left: 11px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); fill: none; stroke: var(--faint); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.sd-search input { width: 100%; height: 34px; padding: 0 12px 0 32px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px var(--sans); outline: none; transition: border-color 0.18s, box-shadow 0.18s; }
+.sd-search input::placeholder { color: var(--faint); }
+.sd-search input:focus { border-color: rgba(var(--accent-rgb), 0.6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.sd-search input:focus + svg, .sd-search:focus-within svg { stroke: var(--accent); }
+.sd-search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); cursor: pointer; }
+#sd-list mark { background: rgba(var(--accent-rgb), 0.22); color: var(--text); border-radius: 2px; }
+.sd-empty { margin: 8px 0 0; font-size: 13px; color: var(--dim); }
+/* a button's words never break onto two lines; the label beside it wraps instead */
+.page[data-page="settings"] .opts li > button, .page[data-page="settings"] .opts .inline > button { white-space: nowrap; flex: none; }
+#ui-mode button { font-family: var(--sans); min-width: 64px; }
+
+/* Settings search next to the gear: a magnifier the size of the gear that opens on hover / focus and grows with
+   what is typed. Only while Settings is open. */
+.set-search { display: none; position: relative; margin-left: auto; height: 32px; width: 40px; border: 1px solid transparent; border-radius: 16px; color: var(--dim); cursor: text; overflow: hidden;
+  transition: width 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1), border-color 0.2s, background-color 0.2s, color 0.2s; }
+body[data-tab="settings"] .set-search { display: block; animation: ss-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+/* Settings opened: the magnifier slides out from behind the gear (right to left) */
+@keyframes ss-in { from { opacity: 0; transform: translateX(34px) scale(0.85); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+body[data-tab="settings"] .tabs .gear, .set-search.out + .gear { margin-left: 2px; }
+/* Settings closed: it slides back right into the gear and fades, then is gone (setsearch.ts removes .out) */
+.set-search.out { display: block; pointer-events: none; animation: ss-out 0.26s cubic-bezier(0.4, 0, 0.7, 0.4) forwards; }
+@keyframes ss-out { to { opacity: 0; transform: translateX(34px) scale(0.85); } }
+.set-search svg { position: absolute; left: 10px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; transition: transform 0.28s; pointer-events: none; }
+.set-search input { position: absolute; inset: 0; width: 100%; padding: 0 12px 0 34px; border: 0; background: none; color: var(--text); font: 13px var(--sans); outline: none; opacity: 0; transition: opacity 0.18s; }
+.set-search input::placeholder { color: var(--faint); }
+.set-search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); cursor: pointer; }
+.set-search:hover, .set-search:focus-within, .set-search.typed { width: var(--w, 180px); border-color: var(--line-2); background: var(--bg); color: var(--text); }
+.set-search:focus-within { border-color: rgba(var(--accent-rgb), 0.6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.set-search:focus-within svg, .set-search.typed svg { color: var(--accent); }
+.set-search:hover input, .set-search:focus-within input, .set-search.typed input { opacity: 1; transition-delay: 0.08s; }
+.set-search:not(:hover):not(:focus-within):not(.typed):hover svg { transform: translateY(-50%) scale(1.1); }
+.ss-probe { position: absolute; visibility: hidden; white-space: pre; font: 13px var(--sans); pointer-events: none; }
+/* filtering */
+.page[data-page="settings"] .ss-miss { display: none !important; }
+.ss-empty:not([hidden]) ~ .s-col { display: none; }
+.ss-empty { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 28px 24px; font-size: 13px; color: var(--dim); }
+::highlight(ss) { background-color: rgba(var(--accent-rgb), 0.28); color: var(--text); }
+@keyframes ss-flash { 0%, 40% { background: rgba(var(--accent-rgb), 0.14); } 100% { background: transparent; } }
+.page[data-page="settings"] .opts li.ss-flash { animation: ss-flash 1.2s ease-out; }
+body.no-motion .set-search { animation: none !important; }
+body.no-motion .set-search.out { display: none; }
+body.no-motion .set-search, body.no-motion .set-search svg, body.no-motion .set-search input { transition: none; }
+.page.ss-on .s-col:not(:has(section.panel:not(.ss-miss))) { border-left-color: transparent; }

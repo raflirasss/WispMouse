@@ -1,0 +1,22 @@
+/* a mouse of a known family whose model isn't in the list yet */
+.unk-badge { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 6px; font: 600 10.5px var(--sans); letter-spacing: 0.02em; color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); cursor: help; }
+.unk-badge[hidden], .unk-note[hidden] { display: none; }
+.unk-note { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--amber) 7%, transparent); }
+.unk-note p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dim); }
+.unk-note p b { color: var(--amber); font-weight: 600; }
+.unk-note button { flex: none; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line-2)); border-radius: 6px; background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
+.unk-note button:hover { border-color: var(--amber); }
+/* Logitech's onboard profile: normal, no warning colour */
+.onb-note { border-color: var(--line-2); background: transparent; }
+.onb-note button { border-color: var(--accent); }
+/* DPI the driver can't write (unknown ATK Compx model): shown, greyed */
+#stages input:disabled { opacity: 0.45; cursor: not-allowed; }
+/* "Salin laporan mouse": a quiet line under the Mouse tab and on the blocker */
+.page[data-page="mouse"] { grid-template-rows: 1fr auto; }
+.page[data-page="mouse"] > .report-line { grid-column: 1 / -1; margin: 0; padding: 10px 24px; border-top: 1px solid var(--line); text-align: center; }
+.report-line { font-size: 12px; color: var(--faint); }
+.report-line[hidden] { display: none; }
+.report-line .mouse-report { height: auto; padding: 2px 4px; border: 0; background: none; font-size: inherit; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.report-line .mouse-report:hover:not(:disabled) { color: var(--text); }
+.mouse-report:disabled { opacity: 0.5; cursor: default; }
+.modal textarea { width: 100%; height: 200px; margin: 0 0 18px; padding: 10px; box-sizing: border-box; resize: none; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); font: 11.5px/1.5 var(--mono); user-select: text; }

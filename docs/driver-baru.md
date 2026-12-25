@@ -26,7 +26,7 @@ dan `State`. Semua yang khas satu mouse ada di file drivernya.
   menerjemahkan sendiri ke byte mouse-nya.
 - Tetap untuk sementara: 6 stage DPI (`[u16; 6]`) dan 8 tombol (`[Button; 8]`, encoding 4 byte gaya YJX).
   Mouse dengan jumlah lain atau encoding tombol berbeda perlu langkah berikut di audit (Vec + enum `Action`).
-- Macro, autoclicker onboard, dan reset pabrik di `main.rs` masih memakai codec Spirit, jadi hanya aktif kalau
+- Macro, autoclicker onboard, dan reset pabrik di `commands/` masih memakai codec Spirit, jadi hanya aktif kalau
   `caps.macros` / `caps.onboard_autoclick` / `caps.reset` bernilai true.
 - Setting khas mouse (LOD, motion sync, angle snap, ripple, sleep, mode sensor, dst.) masuk `Settings.extras`
   (kunci → nilai wire) dan dijelaskan di `caps.extras` (label + pilihan). Panel "Sensor" di jendela muncul sendiri.
@@ -53,7 +53,7 @@ dan `State`. Semua yang khas satu mouse ada di file drivernya.
 - **Connect yang tidak diam.** Kalau PID-nya ada tapi driver tidak bisa memakainya (collection konfigurasi tidak
   ada, model CID/MID belum didukung, receiver ada tapi mouse tidak menjawab), isi alasannya ke `State.error` lalu
   kembalikan `Connect::Absent` (atau `Failed`), seperti `dell::scan_note`. Jangan kembalikan Absent tanpa alasan.
-  Aturan worker (`Worker::connect` di `device.rs`): error yang diubah sebuah driver dalam putaran connect tanpa mouse
+  Aturan worker (`Worker::connect` di `device/connect.rs`): error yang diubah sebuah driver dalam putaran connect tanpa mouse
   terbuka dianggap *error scan* milik driver itu. Error itu tetap tampil selama salah satu USB id driver itu masih
   tercolok (driver boleh melewati putaran, misalnya backoff 30 detik Dell, atau mengisinya lagi), dan hilang kalau
   id itu dicabut (atau dipegang app resmi), kalau ada mouse yang berhasil connect, atau kalau error lain

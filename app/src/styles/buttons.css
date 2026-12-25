@@ -1,0 +1,109 @@
+/* Tombol: a big drawing that stays in view, the list next to it */
+.page.btnmap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; min-height: 100%; }
+.bt-view { position: sticky; top: 0; display: grid; justify-items: center; gap: 18px; padding-top: 34px; }
+.bt-view .hint { margin: 0; text-align: center; }
+.bt-list { min-height: 100%; border-left: 1px solid var(--line); }
+.page.btnmap[inert] { opacity: 0.55; }
+#mouse-svg { width: 100%; height: clamp(200px, calc(100vh - 362px), 430px); display: block; overflow: visible; }
+.ms-svg .body { fill: url(#ms-shade); filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.28)); }
+/* the trail and the big drawing on the cover belong to the Wispmouse theme only */
+.ms-wisp, .wisp-bg { display: none; }
+.ms-svg .ms-s1 { stop-color: color-mix(in srgb, var(--m-part) 70%, var(--m-body)); }
+.ms-svg .ms-s2 { stop-color: color-mix(in srgb, var(--m-body) 88%, #000); }
+.ms-svg .ms-rim { fill: none; stroke: var(--m-edge); stroke-width: 1.3; pointer-events: none; }
+.ms-svg .ms-line { fill: none; stroke: var(--m-line); stroke-width: 0.9; stroke-linecap: round; pointer-events: none; }
+.ms-svg .part { fill: var(--m-part); stroke: var(--m-line); stroke-width: 0.9; cursor: pointer; transition: fill 0.15s, stroke 0.15s; }
+.ms-svg .locked-part { cursor: default; }
+.ms-svg .part.hl:not(.locked-part) { fill: color-mix(in srgb, var(--accent) 26%, var(--m-part)); stroke: var(--accent); }
+.ms-svg .ms-slot { fill: var(--bg); stroke: var(--m-line); stroke-width: 0.8; }
+.ms-svg .ms-wheel { stroke: var(--m-edge); }
+.ms-svg .ms-ribs { stroke: var(--m-edge); stroke-width: 0.9; stroke-linecap: round; pointer-events: none; }
+.ms-svg .ms-key { fill: var(--m-part); stroke: var(--m-line); stroke-width: 0.7; }
+.ms-svg .ms-ball { fill: var(--m-edge); stroke: var(--m-line); stroke-width: 0.8; }
+.ms-svg .ms-under { fill: transparent; stroke-dasharray: 2 1.6; stroke: var(--m-edge); }
+.ms-svg .ms-holes { fill: url(#ms-hex); pointer-events: none; }
+.ms-svg pattern path { fill: color-mix(in srgb, var(--bg) 70%, var(--m-body)); }
+.ms-svg .tags g { cursor: pointer; }
+.ms-svg .tags .lead { fill: none; stroke: var(--faint); stroke-width: 0.8; stroke-linejoin: round; transition: stroke 0.15s; pointer-events: none; }
+.ms-svg .tags .dot { fill: var(--dim); stroke: var(--m-body); stroke-width: 0.7; transition: fill 0.15s; pointer-events: none; }
+.ms-svg .tags .num { fill: var(--panel); stroke: var(--faint); stroke-width: 1; transition: fill 0.15s, stroke 0.15s; }
+.ms-svg .tags text { font: 700 9.5px var(--mono); fill: var(--dim); text-anchor: middle; pointer-events: none; }
+.ms-svg .tags g:hover .lead, .ms-svg .tags g.hl .lead { stroke: var(--accent); }
+.ms-svg .tags g.hl .dot, .ms-svg .tags g.hl .num { fill: var(--accent); stroke: var(--accent); }
+.ms-svg .tags g.hl text { fill: var(--accent-ink); }
+.ms-svg .cap { font: 600 7px var(--mono); letter-spacing: 0.3em; fill: var(--m-edge); text-anchor: middle; pointer-events: none; }
+#buttons .bname { white-space: nowrap; }
+.tag {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+  font: 700 9.5px var(--mono);
+  font-style: normal;
+  color: var(--dim);
+  vertical-align: 1px;
+}
+#buttons li.hl .bname { color: var(--text); }
+#buttons li.hl .tag { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* button action picker (custom so the menu can have two columns) */
+.bsel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 140px;
+  max-width: 220px;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.bsel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bsel i { font-style: normal; color: var(--faint); font-size: 11px; }
+.bsel:hover, .bsel.open { border-color: var(--faint); }
+.bsel.open { border-color: var(--accent); }
+#buttons li.hl .bsel { border-color: var(--accent); }
+.bmenu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.bmenu[hidden] { display: none; }
+.bm-col { display: flex; flex-direction: column; padding: 6px; min-width: 150px; max-height: calc(100vh - 18px); overflow-y: auto; }
+.bm-col > * { flex: none; }
+.bm-macro { border-left: 1px solid var(--line); background: rgba(var(--accent-rgb), 0.025); min-width: 170px; max-width: 260px; }
+.bm-col h6 { margin: 4px 8px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
+.bm-col button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bm-col button:hover { background: var(--hover); }
+.bm-col button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.bm-col button.on .tag { border-color: var(--accent-ink); color: var(--accent-ink); }
+.bm-col button small { margin-left: 6px; font-weight: 400; opacity: 0.75; }
+.bm-macro button { overflow: hidden; text-overflow: ellipsis; }

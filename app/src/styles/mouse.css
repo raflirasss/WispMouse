@@ -1,0 +1,120 @@
+/* the footer sends the draft: DPI & co. on the Mouse tab, and what the buttons do */
+body:not([data-tab="mouse"], [data-tab="buttons"]) .bar { display: none; }
+
+/* the level shown is the last known one: a small clock, and quieter bars */
+.readout .note.old::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.2' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='5'/%3E%3Cpath d='M6 3.2V6l1.8 1.2'/%3E%3C/svg%3E") center / contain no-repeat; }
+.cells.old:not([data-level="low"]) { opacity: 0.45; } /* a low battery stays as loud as ever */
+.readout .note { contain: inline-size; grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.cells[data-level="charge"] i.on { animation: charge 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * 0.08s); }
+@keyframes charge { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+#stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#stages li {
+  display: grid;
+  grid-template-columns: 44px 104px 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+#stages li.active { border-color: var(--line-2); background: var(--panel); }
+.num {
+  height: 32px;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  background: transparent;
+  font-family: var(--mono);
+  color: var(--dim);
+  cursor: pointer;
+}
+.num:hover { color: var(--text); border-color: var(--faint); }
+li.active .num { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+#stages input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#stages input:focus { outline: none; border-color: var(--accent); }
+#stages input.bad { border-color: var(--red); color: var(--red); }
+
+
+
+
+.side { display: flex; flex-direction: column; gap: 18px; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
+.seg button {
+  min-width: 72px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--mono);
+  cursor: pointer;
+}
+.seg button:last-child { border-right: 0; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--text); color: var(--bg); font-weight: 600; }
+
+
+.vol { gap: 10px; }
+.vol input[type="range"] { width: 140px; }
+.vol output { width: 36px; font: 12px var(--mono); color: var(--dim); text-align: right; }
+
+#buttons { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+#buttons li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 39px;
+  border-bottom: 1px solid var(--line);
+}
+.bname { color: var(--dim); }
+select {
+  min-width: 170px;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+}
+select:focus { outline: none; border-color: var(--accent); }
+
+.blocker {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  text-align: center;
+}
+.blocker[hidden] { display: none; }
+.blocker p { max-width: 380px; margin: 0; color: var(--dim); }
+/* driver extras (LOD, motion sync, ...): label left, choices right */
+.extras { display: flex; flex-direction: column; gap: 8px; }
+.extras .extra { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.extras .extra > span { color: var(--dim); }
+.extras .seg { flex: none; }
+.extras .seg:has(button:nth-child(4)) button { min-width: 0; padding: 0 9px; } /* 4 or 5 choices: next to a long name they ran out of the window */
+@media (max-width: 900px) { .extras .seg:has(button:nth-child(3)):not(:has(button:nth-child(4))) button { min-width: 56px; padding: 0 11px; } } /* 3 choices in the smallest window: room for the name on one line */
+.extras .extra .tip-hot { display: inline-block; } /* a name on two lines: the gap between them counts too */
+/* what the connected mouse cannot do (driver caps) is hidden, without touching other hidden logic */
+.cap-off { display: none !important; }
+/* unplugged: link to the Supported devices tab */
+.blocker .to-devices { border: 0; background: none; height: auto; padding: 2px 4px; color: var(--dim); font-size: 12.5px; }
+.blocker .to-devices:hover { color: var(--text); }
+.blocker .to-devices[hidden] { display: none; }
+.blocker .to-devices i { font-style: normal; display: inline-block; transition: transform 0.15s; }
+.blocker .to-devices:hover i { transform: translateX(3px); }

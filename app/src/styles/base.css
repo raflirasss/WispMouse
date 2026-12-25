@@ -1,0 +1,53 @@
+:root {
+  --bg: #121315;
+  --panel: #17181b;
+  --line: #26282c;
+  --line-2: #33363b;
+  --text: #e8e8e2;
+  --dim: #8b8e94;
+  --faint: #5a5d63;
+  --accent: #bef264;
+  --accent-ink: #1a2109;
+  --amber: #fbbf24;
+  --red: #f87171;
+  --cyan: #7dd3fc;
+  --green: #4ade80;
+  --accent-rgb: 190, 242, 100;
+  --m-body: #2b2e34;
+  --m-part: #373b42;
+  --m-line: #565b63;
+  --m-edge: #6a7079;
+  --sw-off: #3a3e45;
+  --hover: rgba(255, 255, 255, 0.06);
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+:root { --col: 1440px; --gx: max(0px, calc((100vw - var(--col)) / 2)); }
+* { box-sizing: border-box; }
+/* the window itself never scrolls (only #main does): hidden native selects and tooltips placed against the page can
+   otherwise make the whole window scroll and push the title bar out of view */
+html, body { height: 100%; margin: 0; overflow: clip; } /* clip, not hidden: scrollIntoView can still scroll a hidden one */
+body {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto; /* header, tabs, page, footer */
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 var(--sans);
+  user-select: none;
+}
+button, input, select { font: inherit; color: inherit; }
+h2 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+h2 small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--faint); }
+h2 output { margin-left: auto; font-family: var(--mono); letter-spacing: 0; color: var(--text); text-transform: none; }

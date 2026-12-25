@@ -1,4 +1,4 @@
-import { invoke } from "./api";
+import { invoke } from "./core/api";
 // English for the window. The UI is written in Indonesian; with English on, every text node and title/placeholder
 // is looked up in EN (exact text) or PATTERNS (texts with numbers/names in them). A MutationObserver keeps up with
 // parts that re-render, and only runs while English is on. Switching back restores the original texts.

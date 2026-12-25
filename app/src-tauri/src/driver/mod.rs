@@ -30,6 +30,7 @@ pub mod rexus;
 pub mod spiritpro8k;
 pub mod spiritpro8k_keys;
 pub mod steelseries;
+pub mod steelseries_rival700;
 pub mod vortex_ignix2;
 pub mod vortex_ignix2_keys;
 pub mod vortex_x3pro;
@@ -246,6 +247,11 @@ pub struct Onboard {
     pub light_on_save: bool,
     /// Name of each colour of a light without a colour per stage; empty = "Warna 1", "Warna 2".
     pub light_names: &'static [&'static str],
+    /// Width and height in pixels of the black and white screen on the mouse, whose picture can be changed
+    /// (`Driver::set_screen`); None = no such screen.
+    pub screen: Option<(u16, u16)>,
+    /// Not every profile in use can be told (`State.profile` None): `save_to_mouse` then writes the first one.
+    pub save_unknown_to_first: bool,
     /// Every setting is shown but none is ever written: `Driver::apply_settings` always refuses. Set together with
     /// `dpi_readonly`.
     pub read_only: bool,
@@ -288,6 +294,8 @@ pub const NO_ONBOARD: Onboard = Onboard {
     rate_on_save: false,
     light_on_save: false,
     light_names: &[],
+    screen: None,
+    save_unknown_to_first: false,
     read_only: false,
 };
 
@@ -781,11 +789,21 @@ pub trait Driver: Send {
     fn apply_light(&mut self, _cx: &Ctx, _new: &Light) -> Result<(), String> {
         Err("Mouse ini belum mendukung atur lampu.".into())
     }
+    /// The picture on the mouse's own screen (`Onboard::screen`): row by row, 8 pixels to a byte, the leftmost in the
+    /// highest bit, 1 = lit. Read only when the window asks for it. It is the user's own, so it goes into no report.
+    fn screen(&mut self, _cx: &Ctx) -> Result<Vec<u8>, String> {
+        Err(NO_SCREEN.into())
+    }
+    fn set_screen(&mut self, _cx: &Ctx, _new: &[u8]) -> Result<(), String> {
+        Err(NO_SCREEN.into())
+    }
     /// Switch to onboard profile `n` (1-based) and read everything again.
     fn set_profile(&mut self, _cx: &Ctx, _n: u8) -> Result<(), String> {
         Err("Mouse ini tidak punya profil onboard.".into())
     }
 }
+
+const NO_SCREEN: &str = "Mouse ini tidak punya layar yang gambarnya bisa diganti.";
 
 /// Checks `new` against the mouse's caps before anything is sent: DPI range/step, stage, rate index, debounce,
 /// and every extra value must be one of its listed options. `max_dpi` is the model's limit (firmware or caps).
@@ -910,6 +928,7 @@ pub fn all() -> Vec<Box<dyn Driver>> {
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME)),
         Box::new(steelseries::SteelSeries::new(&steelseries::PRIME_PLUS)),
         Box::new(steelseries::SteelSeries::new(&steelseries::AEROX3_GEN2)),
+        Box::new(steelseries_rival700::Rival700::default()),
         Box::new(holtek::redragon()),
         Box::new(holtek::venus()),
         Box::new(sinowealth::bank()),

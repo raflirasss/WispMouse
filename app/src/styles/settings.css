@@ -1,0 +1,85 @@
+/* settings in two columns (left: app + look & sound, right: popups, automatic, history); the page scrolls */
+.page[data-page="settings"]:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas: "left right";
+  align-items: stretch;
+}
+/* ---- Danger zone: last panel of the left column, a quiet red frame around its rows */
+.page[data-page="settings"] .s-danger { padding-bottom: 26px; }
+.s-danger h2 { color: color-mix(in srgb, var(--red) 70%, var(--dim)); }
+.s-danger .dz-list {
+  border: 1px solid color-mix(in srgb, var(--red) 28%, var(--line));
+  background: color-mix(in srgb, var(--red) 3.5%, transparent);
+  border-radius: 10px; padding: 0; overflow: hidden;
+}
+.page[data-page="settings"] .s-danger .dz-list li { padding: 9px 12px; border-bottom: 1px solid color-mix(in srgb, var(--red) 14%, var(--line)); }
+.page[data-page="settings"] .s-danger .dz-list li:last-child { border-bottom: 0; }
+.page[data-page="settings"] .s-danger .dz-btn {
+  min-width: 76px; color: var(--red); background: transparent;
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line-2));
+}
+.page[data-page="settings"] .s-danger .dz-btn:hover:not(:disabled) { background: var(--red); color: #1f0d0d; border-color: var(--red); }
+.s-danger li.flash { animation: dz-flash 1.4s ease-out; }
+@keyframes dz-flash { 0%, 40% { background: color-mix(in srgb, var(--red) 16%, transparent); } }
+.s-col { grid-area: left; display: flex; flex-direction: column; }
+.s-col.s-right { grid-area: right; border-left: 1px solid var(--line); }
+.s-col .panel + .panel { border-top: 1px solid var(--line); }
+.s-right .s-hist { flex: 1; border-top: 1px solid var(--line); }
+.s-right .s-hist .rows { margin: 0; }
+/* room to breathe (scrolling is fine here): taller rows, a gap between the name and its note, more space around sections */
+.page[data-page="settings"] .panel { padding-top: 18px; padding-bottom: 18px; }
+.page[data-page="settings"] h2 { margin-bottom: 10px; }
+.page[data-page="settings"] .opts li { min-height: 48px; padding: 8px 0; gap: 16px; }
+.page[data-page="settings"] .opts label small { margin-top: 3px; line-height: 1.4; }
+.s-pop, .s-ui, .s-auto { align-self: stretch; }
+.facts { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--line); }
+.facts li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.facts b { font-weight: 600; }
+.facts span { color: var(--dim); }
+
+.opts { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); max-width: 640px; }
+.opts li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.opts label { display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.opts small { color: var(--faint); font-size: 12px; }
+/* iOS-style switch for every checkbox */
+input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--sw-off);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 0.32s cubic-bezier(0.34, 1.4, 0.64, 1), width 0.18s ease;
+}
+input[type="checkbox"]:checked { background: var(--accent); box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.25); }
+input[type="checkbox"]:checked::after { transform: translateX(16px); background: #fff; }
+/* the knob stretches a little while pressed, like iOS */
+input[type="checkbox"]:active::after { width: 22px; }
+input[type="checkbox"]:checked:active::after { transform: translateX(12px); }
+input[type="checkbox"]:disabled { opacity: 0.4; cursor: default; }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chk input[type="checkbox"] { width: 30px; height: 18px; }
+.chk input[type="checkbox"]::after { width: 14px; height: 14px; }
+.chk input[type="checkbox"]:checked::after { transform: translateX(12px); }
+.chk input[type="checkbox"]:active::after { width: 17px; }
+.chk input[type="checkbox"]:checked:active::after { transform: translateX(9px); }
+
+.scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+.locked { margin: 8px 0 0; font-size: 12px; color: var(--faint); cursor: help; }

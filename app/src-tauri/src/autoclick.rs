@@ -1,7 +1,7 @@
 //! Software autoclicker (like OP Auto Clicker): a hotkey starts/stops clicks sent through Windows `SendInput`. With
 //! "Advance mode" it can also press a key, keep a button down, go along several points and start or stop on a timer.
 //! Nothing is sent to the mouse itself. Clicks that would land on Wispmouse's own window or tray menu are left out, so
-//! it never changes a setting (the window locks itself as well while this runs, src/aclock.ts).
+//! it never changes a setting (the window locks itself as well while this runs, app/src/pages/aclock.ts).
 //!
 //! The hotkey is read with `GetAsyncKeyState` (no keyboard/mouse hook, so no input delay). While idle the
 //! thread checks every 10 ms; while clicking, a high-resolution waitable timer keeps short intervals (down to

@@ -1,0 +1,71 @@
+/* ================================================================ themes (set on <html data-theme>) */
+[data-theme="ocean"] { --bg: #0e1319; --panel: #131a22; --line: #1f2a35; --line-2: #2b3846; --accent: #38bdf8; --accent-ink: #04202e; --accent-rgb: 56, 189, 248; --m-body: #222c38; --m-part: #2d3a49; }
+[data-theme="sakura"] { --bg: #151113; --panel: #1b1619; --line: #2d2429; --line-2: #3b3036; --text: #f3e8ee; --accent: #f9a8d4; --accent-ink: #3a0f26; --accent-rgb: 249, 168, 212; --m-body: #30272c; --m-part: #3d3238; }
+[data-theme="sunset"] { --bg: #15110e; --panel: #1b1612; --line: #2e251e; --line-2: #3d3128; --accent: #fb923c; --accent-ink: #331606; --accent-rgb: 251, 146, 60; --m-body: #312821; --m-part: #3e332a; }
+[data-theme="grape"] { --bg: #121019; --panel: #18151f; --line: #272233; --line-2: #352e44; --accent: #c084fc; --accent-ink: #26093f; --accent-rgb: 192, 132, 252; --m-body: #2a2537; --m-part: #362f46; }
+[data-theme="mint"] { --bg: #0e1412; --panel: #131a17; --line: #1f2b26; --line-2: #2a3a33; --accent: #34d399; --accent-ink: #032419; --accent-rgb: 52, 211, 153; --m-body: #22302a; --m-part: #2c3d36; }
+[data-theme="ruby"] { --bg: #150f11; --panel: #1b1416; --line: #2e2125; --line-2: #3d2c31; --accent: #fb7185; --accent-ink: #3b0711; --accent-rgb: 251, 113, 133; --m-body: #31252a; --m-part: #3e3036; }
+[data-theme="gold"] { --bg: #13120d; --panel: #191812; --line: #2b291e; --line-2: #3a3729; --accent: #facc15; --accent-ink: #2e2502; --accent-rgb: 250, 204, 21; --m-body: #2f2d22; --m-part: #3b392b; }
+[data-theme="neon"] { --bg: #08080f; --panel: #0e0e18; --line: #1c1c2e; --line-2: #2a2a42; --text: #eef0ff; --accent: #2dffc4; --accent-ink: #002b20; --accent-rgb: 45, 255, 196; --cyan: #ff6bf0; --m-body: #1a1a2c; --m-part: #25253c; }
+[data-theme="mono"] { --bg: #111111; --panel: #171717; --line: #262626; --line-2: #333333; --accent: #f5f5f5; --accent-ink: #111111; --accent-rgb: 245, 245, 245; --cyan: #a3a3a3; --amber: #d4d4d4; }
+/* light mode (Settings > Tampilan > Mode), on <html data-mode="light">: the same accent themes on a light base.
+   Accents are a deeper shade of the dark-mode colour so they read on white; lines and the mouse picture follow --bg. */
+:root[data-mode="light"] { /* :root, or the Light button in Settings (data-mode="light" too) would take these colours in dark mode */
+  color-scheme: light;
+  --bg: #f5f6f0; --panel: #ffffff;
+  --line: color-mix(in srgb, var(--bg) 91%, #000); --line-2: color-mix(in srgb, var(--bg) 84%, #000);
+  --text: #1c1c1a; --dim: #66655f; --faint: #a3a198;
+  --accent: #65a30d; --accent-ink: #ffffff; --accent-rgb: 101, 163, 13;
+  --amber: #b45309; --red: #dc2626; --cyan: #0284c7; --green: #166534;
+  --m-body: color-mix(in srgb, var(--bg) 94%, #000); --m-part: #ffffff; --m-line: #b9b6ac; --m-edge: #9c998f;
+  --sw-off: #d6d3ca; --hover: rgba(0, 0, 0, 0.05);
+}
+[data-mode="light"][data-theme="ocean"] { --bg: #f2f6fa; --accent: #0284c7; --accent-rgb: 2, 132, 199; --cyan: #0369a1; }
+[data-mode="light"][data-theme="sakura"] { --bg: #faf3f6; --accent: #db2777; --accent-rgb: 219, 39, 119; }
+[data-mode="light"][data-theme="sunset"] { --bg: #faf5f0; --accent: #ea580c; --accent-rgb: 234, 88, 12; }
+[data-mode="light"][data-theme="grape"] { --bg: #f6f3fa; --accent: #9333ea; --accent-rgb: 147, 51, 234; }
+[data-mode="light"][data-theme="mint"] { --bg: #f0f7f4; --accent: #059669; --accent-rgb: 5, 150, 105; }
+[data-mode="light"][data-theme="ruby"] { --bg: #faf2f3; --accent: #e11d48; --accent-rgb: 225, 29, 72; }
+[data-mode="light"][data-theme="gold"] { --bg: #f8f6ec; --accent: #a16207; --accent-rgb: 161, 98, 7; }
+[data-mode="light"][data-theme="neon"] { --bg: #f3f4fb; --accent: #0d9488; --accent-rgb: 13, 148, 136; --cyan: #c026d3; }
+[data-mode="light"][data-theme="mono"] { --bg: #f4f4f4; --accent: #171717; --accent-rgb: 23, 23, 23; --cyan: #525252; --amber: #404040; }
+html { transition: background-color 0.3s; }
+body, .panel, .bar, header, .tabs { transition: background-color 0.3s, color 0.3s, border-color 0.3s; }
+
+/* theme swatches */
+.page[data-page="settings"] .opts li.themes-row { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 0 12px; }
+.themes { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 3px; }
+/* compact swatches: just the dot, the name shows next to "Tema" (and as a tooltip) */
+.page[data-page="settings"] .themes .theme-sw { padding: 4px 0; border-color: transparent; background: none; }
+.themes .theme-sw span { display: none; }
+.page[data-page="settings"] .opts li.themes-row > label { flex-direction: row; align-items: baseline; }
+.page[data-page="settings"] .opts label #ui-theme-name { display: inline; margin: 0 0 0 6px; font-size: 12px; color: var(--accent); font-weight: 600; }
+/* history rows on one line: time · summary (cut off) · restore */
+.s-hist .rows li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; min-height: 0; }
+.s-hist .rows li > span:last-child { display: none; }
+.s-hist .rows .psum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.s-hist .rows button { height: 26px; }
+.page[data-page="settings"] .theme-sw {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  height: auto; padding: 6px 2px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  font-size: 10.5px; color: var(--dim);
+}
+.theme-sw i {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-ac) 50%);
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
+  transition: transform 0.25s cubic-bezier(0.34, 1.6, 0.64, 1);
+}
+.page[data-page="settings"] .theme-sw:hover { border-color: var(--line-2); color: var(--text); }
+.theme-sw:hover i { transform: rotate(-20deg) scale(1.08); }
+.page[data-page="settings"] .theme-sw.on { border-color: var(--accent); color: var(--text); background: rgba(var(--accent-rgb), 0.08); }
+.theme-sw.on i { transform: scale(1.12); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
+/* compact swatches have no card: the chosen / hovered / focused state is a round ring on the dot itself, never a box */
+.page[data-page="settings"] .themes .theme-sw,
+.page[data-page="settings"] .themes .theme-sw:hover,
+.page[data-page="settings"] .themes .theme-sw.on { border-color: transparent; background: none; outline: none; }
+.themes .theme-sw:focus-visible i { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--faint); }
+.themes .theme-sw.on:focus-visible i { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent); }
+#ui-pack { min-width: 160px; }
+#stages input[type="range"] { height: 22px; padding: 0; border: 0; background: transparent; --fill: var(--faint); }
+#stages li:hover input[type="range"] { --fill: var(--dim); }

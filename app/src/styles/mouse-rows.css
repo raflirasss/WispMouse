@@ -1,0 +1,25 @@
+/* polling: one row across the column, 4 to 8 rates fit without overflowing */
+#rate { display: flex; }
+#rate button { flex: 1; min-width: 0; padding: 0 4px; }
+/* debounce as fixed values (debounce_opts): one row like polling */
+#deb-opts { display: flex; }
+#deb-opts:empty { display: none; }
+#deb-opts button { flex: 1; min-width: 0; padding: 0 4px; }
+#deb-free[hidden] { display: none; }
+/* extras slider (Extra.kind = slider): label | slider | value */
+.extras .extra.slider { display: grid; grid-template-columns: 1fr 150px 52px; }
+.extras .extra.slider input { width: 100%; }
+.extras .extra.slider output { font-family: var(--mono); font-size: 12px; text-align: right; color: var(--text); }
+/* one DPI only (Logitech, Razer): value + slider, no stage number */
+#stages.single li { grid-template-columns: 104px 1fr; padding-left: 12px; }
+.bar .auto-apply:has(input:disabled) { opacity: 0.4; cursor: default; }
+#rate button:disabled { opacity: 0.35; cursor: default; }
+#rate button:disabled.on { opacity: 0.7; }
+#sd-list li.det { color: var(--dim); }
+/* tried on a real mouse */
+#sd-list li i.sd-ok, .sd-legend .sd-ok { padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); font: normal 700 10px var(--sans); letter-spacing: 0.05em; }
+.sd-legend { margin: 6px 0 4px; font-size: 12px; line-height: 1.7; color: var(--dim); }
+.sd-legend .sd-ok { margin-right: 4px; }
+/* mouse without an onboard clicker: only one mode, so no mode picker and no mode comparison */
+.modes:has(> .mode.cap-off), .panel:has(> .modes > .mode.cap-off) { display: none; }
+.procons:has(ul.cap-off) { display: none; }

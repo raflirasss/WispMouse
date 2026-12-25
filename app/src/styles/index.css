@@ -1,0 +1,35 @@
+/* The whole look of the window. The order counts: a later file wins over an earlier one,
+   so add a new file where it belongs and don't sort this list. */
+@import "./base.css";             /* colours, sizes, the window */
+@import "./header.css";           /* title strip, name, mouse picker */
+@import "./layout.css";           /* main area, tabs, readouts, panels */
+@import "./macro.css";            /* Macro */
+@import "./stats.css";            /* range filter, usage chart, time field */
+@import "./autoclick.css";        /* Autoclicker */
+@import "./settings.css";         /* Settings, danger zone, switches */
+@import "./buttons.css";          /* Tombol: drawing, list, action menu */
+@import "./mouse.css";            /* Mouse: stages, choices, extras */
+@import "./devices.css";          /* Supported devices */
+@import "./footer.css";           /* the row at the bottom */
+@import "./motion.css";           /* animations */
+@import "./themes.css";           /* accent themes, light mode, swatches */
+@import "./link.css";             /* dongle or cable pulled out / plugged in */
+@import "./settings-notify.css";  /* notification rows */
+@import "./key-capture.css";      /* the box that waits for a key */
+@import "./controls.css";         /* scrollbars, dropdowns, sliders */
+@import "./dialog.css";           /* confirm dialog, autoclicker lock */
+@import "./tooltip.css";          /* info box */
+@import "./stats-history.css";    /* period badge, double-click history */
+@import "./tour.css";             /* first-run tour */
+@import "./settings-history.css"; /* history limits, popup position */
+@import "./light.css";            /* Lampu */
+@import "./screen.css";           /* Layar */
+@import "./mouse-rows.css";       /* polling, debounce, one DPI only */
+@import "./cursor.css";           /* Kursor */
+@import "./variants.css";         /* what differs per mouse, small windows */
+@import "./update.css";           /* Update and the changelog */
+@import "./search.css";           /* search in Settings and devices */
+@import "./mouse-notes.css";      /* notes on the Mouse tab */
+@import "./report.css";           /* Laporan mouse */
+@import "./sens.css";             /* Sensitivitas */
+@import "./theme-wispmouse.css";  /* last: the Wispmouse theme, on top of all of it */

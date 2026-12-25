@@ -1,6 +1,6 @@
 # Custom cursor (Kursor tab): plan for the Rust side
 
-The UI in `app/src/cursor.ts` is done and runs on the mock (`app/src/mock.ts`). The Rust side is `app/src-tauri/src/cursor.rs`.
+The UI in `app/src/pages/cursor.ts` is done and runs on the mock (`app/src/preview/mock.ts`). The Rust side is `app/src-tauri/src/cursor.rs`.
 These are the decisions from the UI review (2026-12-15), so the backend matches what the window expects.
 Changes after the REA analysis of the installed "Custom Cursor" app (`docs/custom-cursor-analysis.md`) are marked **[changed 2026-12-15]**.
 

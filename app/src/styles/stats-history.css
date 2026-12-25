@@ -1,0 +1,13 @@
+/* ---- "vs previous period" badge in the Stats tiles */
+.tile b .delta { font-style: normal; font-size: 11px; font-weight: 600; margin-left: 6px; color: var(--faint); vertical-align: middle; }
+.tile b .delta.up { color: var(--accent); }
+.tile b .delta.down { color: var(--amber, #e0a040); }
+/* ---- double-click test history */
+.test-hist { margin-top: 14px; }
+.test-hist h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+.test-hist ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.test-hist li { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.test-hist li span, .test-hist li small { color: var(--faint); }
+.test-hist li.ok b { color: var(--accent); font-weight: 500; }
+.test-hist li.warn b { color: var(--amber, #e0a040); font-weight: 500; }
+.test-hist .trend { margin: 8px 0 0; font-size: 12px; color: var(--amber, #e0a040); }

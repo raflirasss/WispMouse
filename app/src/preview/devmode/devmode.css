@@ -1,0 +1,110 @@
+/* Dev panel of the browser preview (devmode/). Loaded only from the mock, so it is never part of a build. */
+.dv-open { position: fixed; top: 4px; right: 146px; z-index: 230; height: 24px; max-width: 260px; padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px dashed var(--line-2); border-radius: 6px; background: var(--panel); color: var(--dim); font-size: 11px; }
+.dv-open:hover { color: var(--text); border-color: var(--dim); }
+.dv-open b { color: var(--accent); font-weight: 700; letter-spacing: 0.06em; }
+.dv-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-panel { position: fixed; inset: 0 0 0 auto; z-index: 231; width: 312px; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(150px, 1fr) auto; background: var(--panel); border-left: 1px solid var(--line-2); color: var(--text); font-size: 12px; }
+.dv-shell body { display: block; background: #000; }
+.dv-frame { display: block; border: 0; transform-origin: 0 0; }
+.dv-panel button { height: 26px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--text); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.dv-panel button:hover:not(:disabled) { background: var(--hover); }
+.dv-panel button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.dv-panel button:disabled { opacity: 0.35; cursor: default; }
+.dv-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dv-head { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.dv-title { display: flex; align-items: center; gap: 6px; }
+.dv-title b { flex: 1; font-size: 13px; }
+.dv-title button { width: 26px; padding: 0; }
+.dv-now { min-width: 0; }
+.dv-now strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-now small { color: var(--dim); }
+.dv-head input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); user-select: text; }
+.dv-list { overflow: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.dv-list h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 7px 12px 5px; display: flex; justify-content: space-between; background: var(--panel); color: var(--dim); font-size: 11px; font-weight: 700; }
+.dv-list h4 i { font-style: normal; font-weight: 400; }
+.dv-item { position: relative; }
+.dv-list [data-i], .dv-list [data-pick] { display: flex; width: 100%; height: 25px; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 0; text-align: left; }
+.dv-list [data-add] { position: absolute; top: 0; right: 4px; width: 28px; height: 25px; padding: 0; border: 0; border-radius: 0; color: var(--dim); font-size: 15px; line-height: 1; opacity: 0; }
+.dv-item:hover [data-add], .dv-list [data-add]:focus-visible { opacity: 1; }
+.dv-list [data-add]:hover { color: var(--accent); }
+.dv-item:hover small, .dv-item:focus-within:has([data-add]:focus-visible) small { visibility: hidden; }
+.dv-list .on + [data-add], .dv-list .on + [data-add]:hover { color: var(--accent-ink); background: transparent; }
+.dv-list button span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.dv-list button small { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 10px; }
+.dv-list button.on small { color: inherit; }
+.dv-list p { margin: 12px; color: var(--dim); }
+.dv-ctl { max-height: 58vh; overflow: auto; scrollbar-width: thin; padding: 2px 12px 12px; border-top: 1px solid var(--line-2); }
+.dv-ctl h4 { margin: 10px 0 5px; display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; font-weight: 700; }
+.dv-ctl h4 { gap: 14px; }
+.dv-ctl output { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-family: var(--mono); font-weight: 400; }
+.dv-ctl [data-o="who"] { font-family: inherit; }
+.dv-units { display: grid; gap: 4px; margin-bottom: 6px; }
+.dv-unit { display: grid; grid-template-columns: 7px minmax(0, 1fr) 54px 30px 20px; align-items: center; gap: 3px 4px; padding: 5px 6px 6px 9px; border: 1px solid var(--line); border-radius: 7px; }
+.dv-unit::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); grid-row: 1 / 3; }
+.dv-unit.on { border-color: var(--accent); }
+.dv-unit.on::before { background: var(--accent); }
+.dv-unit.off::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dim); }
+.dv-unit[title] { cursor: pointer; }
+.dv-unit[title]:hover { border-color: var(--line-2); background: var(--hover); }
+.dv-unit small { grid-column: 2; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-unit small { grid-row: 2; font-size: 10.5px; color: var(--dim); }
+.dv-panel .dv-unit .nm { grid-row: 1; grid-column: 2 / 5; justify-self: start; max-width: 100%; height: 18px; display: flex; align-items: center; gap: 4px; padding: 0 4px; border: 0; border-radius: 4px; font-size: 11.5px; font-weight: 600; }
+.dv-panel .dv-unit .nm:focus-visible { outline-width: 1px; outline-offset: 0; }
+.dv-unit .nm span { overflow: hidden; text-overflow: ellipsis; }
+.dv-unit .nm::after { content: "▾"; flex: none; color: var(--dim); font-size: 10px; }
+.dv-panel .dv-unit .nm:hover { color: var(--accent); background: transparent; }
+.dv-pick { position: absolute; left: 8px; right: 8px; z-index: 2; height: min(420px, 70vh); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 7px; padding-top: 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.dv-pick[hidden] { display: none; }
+.dv-pick > b { padding: 0 12px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-pick input { margin: 0 10px; box-sizing: border-box; height: 28px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); user-select: text; }
+.dv-panel .dv-unit button { grid-row: 2; height: 21px; padding: 0; font-size: 11px; }
+.dv-unit :is([data-do="sleep"], [data-do="wake"]) { grid-column: 3; }
+.dv-unit :is([data-do="out"], [data-do="in"]) { grid-column: 4 / 6; }
+.dv-panel .dv-unit [data-do="gone"] { grid-row: 1; grid-column: 5; height: 18px; border: 0; color: var(--dim); font-size: 14px; line-height: 1; }
+.dv-panel .dv-unit [data-do="gone"]:hover { color: var(--red); }
+.dv-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.dv-row.c4 { grid-template-columns: repeat(4, 1fr); }
+.dv-row.c2 { grid-template-columns: repeat(2, 1fr); }
+.dv-row + .dv-row { margin-top: 5px; }
+.dv-row button { min-width: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; }
+.dv-ctl input[type="range"] { width: 100%; margin: 2px 0 6px; accent-color: var(--accent); }
+
+/* stand-in for the AUTO badge that indicator.rs draws */
+.dv-badge { --b-bg: #1a1d22; --b-edge: #434952; --b-muted: #a4abb5; --b-text: #e9ecf0; --b-accent: #7cc0ff; position: fixed; z-index: 228; box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 16px 0 14px; border: 1px solid var(--b-edge); border-radius: 8px; background: var(--b-bg); color: var(--b-text); opacity: 0.94; pointer-events: none; font: 600 12px/17px "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dv-badge[class*="top"] { top: 12px; }
+.dv-badge[class*="bottom"] { bottom: 12px; }
+.dv-badge[class*="left"] { left: 12px; }
+.dv-badge[class*="right"] { right: 12px; }
+.dv-badge.top, .dv-badge.bottom { left: 50%; translate: -50%; }
+.dv-badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--b-accent); animation: dv-pulse 1s linear infinite; }
+.dv-badge b { display: block; font-size: 13px; }
+.dv-badge em { margin-right: 8px; color: var(--b-accent); font-style: normal; }
+.dv-badge small { display: block; font-size: 12px; color: var(--b-muted); }
+@keyframes dv-pulse { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--b-accent) 65%, transparent); } to { box-shadow: 0 0 0 7px transparent; } }
+/* stand-in for the desktop popup that Rust's osd/ draws */
+.dv-osd { position: fixed; z-index: 229; box-sizing: border-box; display: flex; align-items: center; gap: 14px; min-width: 300px; max-width: 560px; height: 76px; padding: 0 20px; border: 1px solid var(--o-edge); border-radius: 8px; background: var(--o-bg); color: var(--o-text); pointer-events: none; opacity: 0; transform: translateY(var(--from)); transition: opacity 0.22s ease-out, transform 0.22s ease-out; }
+.dv-osd.in { opacity: var(--o-op); transform: none; }
+.dv-osd .o-bar { flex: none; width: 4px; height: 40px; border-radius: 2px; background: var(--c); }
+.dv-osd .o-txt { flex: 1; min-width: 0; display: grid; }
+.dv-osd .o-txt * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-osd small { color: var(--o-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.dv-osd b { font-size: 21px; line-height: 1.25; }
+.dv-osd em { color: color-mix(in srgb, var(--o-muted) 65%, var(--c)); font-size: 11px; font-style: normal; font-weight: 600; }
+.dv-osd.detail { height: 100px; }
+.dv-osd.detail .o-bar { height: 64px; }
+.dv-osd.large { zoom: 1.3; }
+.dv-osd.mini { zoom: 0.8; height: 65px; min-width: 150px; border-radius: 13px; }
+.dv-osd.mini small { display: none; }
+.dv-osd .o-dots { flex: none; display: flex; align-items: center; gap: 5px; }
+.dv-osd .o-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--o-dim); }
+.dv-osd .o-dots i.past { background: color-mix(in srgb, var(--o-dim) 65%, var(--c)); }
+.dv-osd .o-dots i.now { background: var(--c); scale: 1.55; }
+.dv-osd .o-bat { flex: none; position: relative; width: 40px; height: 20px; box-sizing: border-box; margin-right: 4px; padding: 2px; border: 2px solid var(--o-muted); border-radius: 5px; }
+.dv-osd .o-bat::after { content: ""; position: absolute; right: -5px; top: 5px; width: 3px; height: 6px; border-radius: 1px; background: var(--o-muted); }
+.dv-osd .o-bat i { display: block; height: 100%; border-radius: 2px; background: var(--c); }
+.dv-osd.warn .o-bat i { animation: dv-blink 1s infinite; }
+.dv-osd.charge .o-bat i { animation: dv-fill 0.6s ease-out, dv-blink 1.2s 0.6s infinite; }
+.dv-osd .o-plug { flex: none; width: 64px; height: 24px; fill: var(--c); }
+@keyframes dv-blink { 50% { opacity: 0.45; } }
+@keyframes dv-fill { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) { .dv-osd, .dv-osd * { animation: none !important; transition: none; } }

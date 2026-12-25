@@ -1,0 +1,147 @@
+/* The Wispmouse theme: the look of the website (wispmouse.rafliras.site) for this window. Pale blue air with dark ink,
+   charcoal with the same blue in the dark; thin lines, almost no shadow. Typeface and text sizes are those of every other theme. Everything here sits behind [data-theme="wispmouse"],
+   the other themes never see it. :where() adds no weight, so these rules win from the other files by coming later, and the
+   more specific exceptions in there keep working. */
+
+:root[data-theme="wispmouse"], :root[data-mode="light"][data-theme="wispmouse"] {
+  --bg: #e3eaf1; --panel: #f4f8fb; --field: #f4f8fb;
+  --line: #cdd5dc; --line-2: #7f8892; --track: #bbc3cb;
+  --text: #1b2733; --dim: #3f5067; --faint: #56677c;
+  --accent: #1f4e7d; --accent-ink: #f4f8fb; --accent-rgb: 31, 78, 125;
+  --main: #1b2733; --on-main: #f4f8fb; --main-hover: #1f4e7d; --edge: #1b2733; --knob: #f4f8fb; --knob-line: #1b2733; --logo: #1b2733;
+  --on-ink: #f4f8fb; --focus: #1f5fa8;
+  --amber: #8a5a00; --red: #a8322d; --cyan: #1f5fa8;
+  --m-body: #f4f8fb; --m-part: #f4f8fb; --m-line: #1b2733; --m-edge: #1b2733;
+  --wisp-body: rgb(255 255 255 / 0.92); --wisp-line: rgb(52 84 118 / 0.5);
+  --veil: rgb(15 27 42 / 0.42);
+  --sw-off: #94a0ad; --sw-on: #1f5fa8; --hover: rgb(27 39 51 / 0.07);
+  --shade: 0 1px 2px rgb(27 39 51 / 0.08), 0 14px 40px -12px rgb(27 39 51 / 0.28);
+}
+:root[data-mode="dark"][data-theme="wispmouse"] {
+  --bg: #121418; --panel: #1a1d22; --field: #1a1d22;
+  --line: #272b31; --line-2: #434952; --track: #363b43;
+  --text: #e9ecf0; --dim: #a4abb5; --faint: #878e99;
+  --accent: #7cc0ff; --accent-ink: #07192b; --accent-rgb: 124, 192, 255;
+  --main: #7cc0ff; --on-main: #07192b; --main-hover: #a3d3ff; --edge: #4d545f; --knob: #e9ecf0; --knob-line: #e9ecf0; --logo: #7cc0ff;
+  --on-ink: #121418; --focus: #a3d3ff;
+  --amber: #f2c14e; --red: #f28b82; --cyan: #7cc0ff;
+  --m-body: #1e2228; --m-part: #1e2228; --m-line: #c6ced8; --m-edge: #c6ced8;
+  --wisp-body: rgb(124 192 255 / 0.28); --wisp-line: rgb(190 222 252 / 0.36);
+  --veil: rgb(6 7 9 / 0.6);
+  --sw-off: #434952; --sw-on: #2f7fd6; --hover: rgb(255 255 255 / 0.06);
+  --shade: 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 46px -14px rgb(0 0 0 / 0.7);
+}
+
+:where([data-theme="wispmouse"]) {
+  /* ---------------------------------------------------------------- header */
+  & .brand { color: var(--text); }
+  & .brand svg { stroke: var(--logo); }
+  & .link[data-state="on"]::before { box-shadow: none; }
+  & .cells i { background: var(--track); }
+
+  /* ---------------------------------------------------------------- tabs: like the links in the website's header */
+  & .tabs button::after { left: 12px; right: 12px; bottom: 8px; height: 1px; border-radius: 0; background: currentColor; transition: transform 0.2s ease; }
+  & .tabs .gear::after { left: 9px; right: 9px; bottom: 3px; }
+  & .tabs .gear.on { color: var(--text); }
+  & .tabs .gear svg { stroke-width: 1.4; }
+  & .subtabs button.on { border-color: var(--text); background: none; }
+
+  /* ---------------------------------------------------------------- buttons: pills, the main one filled with ink */
+  & :is(.bar, .blocker) button, & .page[data-page="presets"] button, & .page[data-page="settings"] button, & .page[data-page="clicktest"] button,
+  & .page[data-page="macro"] button, & .page[data-page="autoclick"] button, & .page[data-page="light"] button, & .page[data-page="screen"] button, & .page[data-page="cursor"] button,
+  & .unk-note button, & .rec-bar button, & .modal-actions button, & .tour-card button { border-color: var(--line-2); border-radius: 999px; }
+  & :is(.bar, .blocker) button:hover:not(:disabled), & .page[data-page="presets"] button:hover:not(:disabled), & .page[data-page="settings"] button:hover:not(:disabled),
+  & .page[data-page="macro"] button:hover:not(:disabled), & .page[data-page="clicktest"] button:hover:not(:disabled), & .page[data-page="light"] button:hover:not(:disabled), & .page[data-page="screen"] button:hover:not(:disabled),
+  & .page[data-page="cursor"] button:hover:not(:disabled) { border-color: var(--text); }
+  & button.primary, & .page[data-page="macro"] button.primary, & .page[data-page="autoclick"] button.primary, & .page[data-page="light"] button.primary, & .page[data-page="screen"] button.primary,
+  & .page[data-page="cursor"] button.primary, & .rec-bar button.primary, & .modal-actions button.primary, & .tour-card button.primary,
+  & .page[data-page="settings"] #upd-get { background: var(--main); border-color: var(--main); color: var(--on-main); }
+  & button.primary:not(:disabled):hover, & .modal-actions button.primary:hover, & .page[data-page="settings"] #upd-get:hover:not(:disabled) { background: var(--main-hover); border-color: var(--main-hover); color: var(--on-main); box-shadow: none; }
+  & .modal-actions button.danger, & .page[data-page="macro"] button.danger:hover:not(:disabled), & .page[data-page="settings"] .s-danger .dz-btn:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: var(--on-ink); }
+  & .page .seg button { border-radius: 0; border-color: var(--track); }
+  & .more-menu button { border: 0; border-radius: 6px; }
+  & .upd { background: var(--main); color: var(--on-main); }
+  & body.dirty .primary:not(:disabled) { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2); }
+
+  /* ---------------------------------------------------------------- fields and choices: paper with a thin line */
+  & .seg { border-color: var(--line-2); border-radius: 8px; background: var(--field); }
+  & .seg button { border-color: var(--track); }
+  & .seg button.on { color: var(--on-ink); }
+  & :is(.csel, .bsel, select, .tpick-wrap, .num-in, .lt-hex, .sd-search input, .sn-f input, .cs-head input, .add input[type="text"], #mc-name, .modal textarea, .modal input) { background: var(--field); border-radius: 8px; }
+  & .page :is(input[type="number"], input[type="text"]) { background: var(--field); border-radius: 8px; }
+  & :is(#stages input:not([type="range"]), #profile-name) { background: var(--field); border-radius: 8px; }
+  & .num { background: var(--field); border-radius: 8px; }
+  & li.active .num, & #lt-stages li.active .lt-num { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 600; }
+  & #stages li { border-radius: 10px; }
+  & #stages li.active { border-color: var(--edge); }
+  & #stages li.active input:not([type="range"]) { background: var(--bg); }
+  & .stage-count button { border-radius: 50%; background: var(--field); }
+
+  /* switched off: quieter colours instead of see-through, so the words stay readable (4.5:1). !important because
+     the other files fade them per page and per id */
+  & :is(button, input[type="number"], input[type="text"]):disabled { opacity: 1 !important; color: var(--faint); border-color: var(--track); }
+  & :is(button.primary, button.primary:hover):disabled { background: var(--track) !important; border-color: var(--track) !important; color: var(--dim) !important; }
+  & .page .seg button:disabled:not(.on) { background: var(--bg); color: var(--faint); }
+  & .bar .auto-apply:has(input:disabled) { opacity: 1; color: var(--faint); }
+  & .page.btnmap[inert], & #stages[inert], & .panel.side[inert] .field { opacity: 0.8; }
+
+  /* keyboard focus: always the same ring */
+  & :focus-visible, & .csel:focus-visible, & input[type="checkbox"]:focus-visible, & .modal-actions button:focus-visible, & .tour-card button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  & :is(.cmenu, .bmenu, .more-menu, .tpick, .seg, .sd-brands) button:focus-visible, & .winctl button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  & .donate:focus-visible { outline-offset: -1px; }
+  & .themes .theme-sw:focus-visible i, & .themes .theme-sw.on:focus-visible i { outline: 2px solid var(--focus); outline-offset: 5px; }
+
+  & :is(select, textarea, input[type="number"], input[type="text"], input[type="search"]):focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+  & .set-search input:focus, & .lt-hex input:focus { box-shadow: none; }
+  & .set-search:focus-within, & .lt-hex:focus-within, & .tpick-wrap:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+
+  /* sliders: a hairline with a small round knob, drawn like the mouse */
+  & input[type="range"]::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(to right, var(--fill) 0 var(--p), var(--track) var(--p) 100%); }
+  & input[type="range"]:active::-webkit-slider-runnable-track { height: 3px; }
+  & input[type="range"]::-webkit-slider-thumb, & input[type="range"]:active::-webkit-slider-thumb { margin-top: -6.5px; background: var(--knob); border: 1px solid var(--knob-line); box-shadow: none; }
+  & input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--focus); }
+  /* switches: a white knob on a solid track, blue when on */
+  & input[type="checkbox"] { box-shadow: none; }
+  & input[type="checkbox"]::after { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); }
+  & input[type="checkbox"]:checked { background: var(--sw-on); box-shadow: none; }
+
+  /* ---------------------------------------------------------------- cards, menus, dialogs: paper with one ink line */
+  & .bar { background: var(--bg); }
+  & :is(.tile, .sn-side, .mode, .lt-preview, .cs-zoom, .cs-role) { border-color: var(--track); border-radius: 10px; }
+  & :is(.cmenu, .bmenu, .tpick, .lt-pop, .more-menu, .modal, .tour-card, .kbcap) { border-color: var(--edge); border-radius: 10px; box-shadow: var(--shade); }
+  & .tipbox { background: var(--panel); border-color: var(--edge); border-radius: 8px; box-shadow: var(--shade); backdrop-filter: none; }
+  & .modal-back, & .tour-dim, & .aclock { background: var(--veil); }
+  & .log-tag:not(.new), & .upd-bar { background: var(--track); }
+  & .log-tag:not(.new) { color: var(--text); }
+  & .cmenu button.on, & .bm-col button.on, & .tpick-col button.on { background: var(--main); color: var(--on-main); }
+  & .bm-col button.on .tag { border-color: var(--on-ink); color: var(--on-ink); }
+  & :is(.dot-on, .cs-on) { box-shadow: none; }
+
+  & .s-hist h2 { flex-wrap: wrap; row-gap: 8px; } /* its buttons go under the heading when there is no room */
+  & .s-hist h2 > span:first-child, & .s-hist h2 button { white-space: nowrap; }
+
+  /* ---------------------------------------------------------------- the mouse: a line drawing with its trail */
+  & .ms-svg .body { fill: var(--m-body); filter: none; }
+  & .ms-svg .ms-rim { stroke-width: 1.1; }
+  & .ms-svg :is(.ms-line, .part, .ms-slot, .ms-key, .ms-ribs) { stroke-width: 0.8; }
+  & .ms-svg .ms-slot { fill: var(--m-body); }
+  & .ms-svg .cap { display: none; }
+  & .ms-svg .tags .num { stroke: var(--text); fill: var(--bg); }
+  & .ms-svg .tags text { fill: var(--text); }
+  & .ms-svg .tags g.hl :is(.dot, .num) { fill: var(--text); stroke: var(--text); }
+  & .ms-svg .tags g.hl text { fill: var(--on-ink); }
+  & .ms-wisp, & .wisp-bg { display: block; pointer-events: none; }
+  & :is(.wisp-body, .wisp-lines) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  & .wisp-body { stroke: var(--wisp-body); stroke-width: 1.6; }
+  & .wisp-lines { stroke: var(--wisp-line); stroke-width: 0.7; }
+  & :is(.wisp-shell, .wisp-seams) { fill: var(--m-body); stroke: var(--m-line); stroke-width: 1.4; stroke-linecap: round; }
+  & .wisp-seams { fill: none; }
+  & .blocker { background: var(--bg); backdrop-filter: none; }
+  & .blocker > :not(.wisp-bg) { position: relative; }
+  & .wisp-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  & .blocker[data-why] .plug { display: none; }
+  & .blocker p:first-of-type { max-width: 440px; font-size: 19px; line-height: 1.35; color: var(--text); text-wrap: balance; }
+  & .bt-view { --mh: clamp(190px, calc(100vh - 415px), 380px); overflow: clip; gap: 0; }
+  & #mouse-svg { height: var(--mh); }
+  & .bt-view .hint { margin-top: calc(var(--mh) * 0.27); }
+}

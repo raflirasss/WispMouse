@@ -1,0 +1,6 @@
+/* ---- Settings > notifications: small % fields and the ▶ sample buttons */
+.page[data-page="settings"] .num-in.pct { width: 52px; text-align: right; }
+.page[data-page="settings"] .inline i { font-style: normal; color: var(--faint); font-size: 12px; margin: 0 4px 0 -2px; }
+.page[data-page="settings"] button.try { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; font-size: 10px; color: var(--dim); }
+.page[data-page="settings"] button.try:hover { color: var(--accent); border-color: var(--accent); }
+#osd-time + .csel, #crit-repeat + .csel { min-width: 150px; }

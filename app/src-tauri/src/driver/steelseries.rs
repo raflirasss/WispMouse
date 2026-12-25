@@ -235,7 +235,6 @@ const DETECT_IDS: &[Id] = &[
     (0x1390, false, "Heroes of the Storm Mouse"),
     (0x1392, false, "Rival Dota 2"),
     (0x1394, false, "Rival 300 CS:GO"),
-    (0x1700, false, "Rival 700"),
     (0x1702, false, "Rival 100"),
     (0x1704, false, "Rival 95 PC Bang"),
     (0x1706, false, "Rival 95"),
@@ -261,7 +260,6 @@ const DETECT_IDS: &[Id] = &[
     (0x1729, false, "Rival 110"),
     (0x172B, false, "Rival 650 Wireless"),
     (0x172E, false, "Rival 600 Dota 2"),
-    (0x1730, false, "Rival 710"),
     (0x1736, false, "Rival 310 PUBG"),
     (0x1800, false, "Sensei RAW Optical RGB"),
     (0x1810, false, "Rival 300S"),
@@ -294,7 +292,7 @@ const fn action(group: &'static str, label: &'static str, code: Button) -> Butto
 
 /// What GG offers for a six-button mouse (`sixButtonActions` + `mediaKeyActions`) that Wispmouse has a code for; single
 /// keys and combinations are captured in the window.
-static ACTIONS: &[ButtonAction] = &[
+pub(super) static ACTIONS: &[ButtonAction] = &[
     action("Mouse", "Klik kiri", [0x20, 1, 0, 0]),
     action("Mouse", "Klik kanan", [0x20, 2, 0, 0]),
     action("Mouse", "Klik tengah", [0x20, 4, 0, 0]),
@@ -459,9 +457,9 @@ pub static CAPS_DETECT: Caps = caps(
     0,
     usb_ids!(
         0x0472, 0x0475, 0x1356, 0x1358, 0x1361, 0x1362, 0x1369, 0x136B, 0x136D, 0x136F, 0x137C, 0x137E, 0x1380, 0x1384,
-        0x1386, 0x1388, 0x1390, 0x1392, 0x1394, 0x1700, 0x1702, 0x1704, 0x1706, 0x1707, 0x1708, 0x1709, 0x170A, 0x170B,
+        0x1386, 0x1388, 0x1390, 0x1392, 0x1394, 0x1702, 0x1704, 0x1706, 0x1707, 0x1708, 0x1709, 0x170A, 0x170B,
         0x170C, 0x170E, 0x1710, 0x1712, 0x1714, 0x1716, 0x1718, 0x171A, 0x171C, 0x171E, 0x1720, 0x1722, 0x1724, 0x1726,
-        0x1729, 0x172B, 0x172E, 0x1730, 0x1736, 0x1800, 0x1810, 0x1814, 0x1816, 0x1824, 0x1826, 0x1830, 0x1832, 0x1834,
+        0x1729, 0x172B, 0x172E, 0x1736, 0x1800, 0x1810, 0x1814, 0x1816, 0x1824, 0x1826, 0x1830, 0x1832, 0x1834,
         0x1836, 0x183C, 0x183E, 0x184C, 0x184D, 0x1850, 0x1870, 0x1872, 0x1880, 0x1882
     ),
 );
@@ -1041,7 +1039,7 @@ pub fn parse_battery(proto: Proto, dongle: bool, r: &[u8]) -> Option<Battery> {
 }
 
 /// Why a plugged-in SteelSeries id of this model is not opened: no vendor collection 0xFFC0 / 1 on it.
-fn no_config_note(name: &str, pids: &[u16]) -> String {
+pub(super) fn no_config_note(name: &str, pids: &[u16]) -> String {
     let ids: Vec<String> = pids.iter().map(|p| format!("{VID:04X}:{p:04X}")).collect();
     format!("{name} terdeteksi ({}), tapi interface konfigurasinya tidak ditemukan", ids.join(", "))
 }

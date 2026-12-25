@@ -87,7 +87,7 @@ never from guesses.
 | **Fantech** | Helios II, Helios II Pro, Helios II Pro S, Aria II, Aria II Pro, Aria E, Blake S, Blake Wireless, Kanata S, Crypto Wireless |
 | **Razer** | Viper V4 Pro, Viper V4 HyperSpeed, Viper V3 Pro, Viper V3 HyperSpeed, Viper Mini, DeathAdder V4 Pro, DeathAdder V4 HyperSpeed, Basilisk V4 Pro |
 | **Logitech** | PRO X Superlight, G PRO Wireless and G703, with their onboard memory |
-| **SteelSeries** | Prime, Prime+, Prime Neo Noir, Prime Rainbow Six, Aerox 3 Wireless Gen 2 |
+| **SteelSeries** | Rival 700, Rival 710, Prime, Prime+, Prime Neo Noir, Prime Rainbow Six, Aerox 3 Wireless Gen 2 |
 | **VortexSeries / Inno** | Ignix F1 V2, F3 V2, F5 V2, F7 V2, F7 PRO V2, R1 V2, Ignix Xtreme, Inno X1, Inno X3 Pro |
 | **Rexus** | Daxa Air II, Air III, Air IV, Air IV Gen 2, Air Mini (wireless) |
 | **Noir** | M1 Nex, M1 Lite, E1, S1 |
@@ -216,13 +216,21 @@ Installed copies find the new version within a few hours and offer **Restart & u
 ## Project layout
 
 ```
-app/src-tauri/src/driver/   one driver per mouse family (protocol, whitelist, tests)
-app/src-tauri/src/device.rs HID worker: reconnects, command queue, battery checks
-app/src-tauri/src/tray.rs   tray icon (numbers drawn in code), tooltip, menu
-app/src-tauri/src/update.rs auto update
-app/src-tauri/src/main.rs   commands for the window, autostart, single instance
-app/src/                    settings window (TypeScript, no framework)
-docs/                       protocol notes and the driver guide
+app/src-tauri/src/driver/    one driver per mouse family (protocol, whitelist, tests)
+app/src-tauri/src/device/    HID worker (with device.rs): reconnects, command queue, battery checks
+app/src-tauri/src/watch/     popups, battery saver, reminders, rules per app
+app/src-tauri/src/commands/  what the window can ask for
+app/src-tauri/src/startup.rs what happens once, when the app starts
+app/src-tauri/src/tray.rs    tray icon (numbers drawn in code), tooltip, menu
+app/src-tauri/src/update.rs  auto update
+app/src/                     settings window (TypeScript, no framework), starts in main.ts
+app/src/core/                state, limits of the mouse, types, calls to Rust
+app/src/mouse/ buttons/      the Mouse and Buttons tabs, header and footer
+app/src/pages/               the other tabs, one file each
+app/src/widgets/             dialogs, dropdowns, tooltips, sounds
+app/src/styles/              the look, listed in index.css (the order counts)
+app/src/preview/             made-up mice for the browser preview, never in a build
+docs/                        protocol notes and the driver guide
 ```
 
 ## License

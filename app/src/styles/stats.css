@@ -1,0 +1,61 @@
+/* ---- range filter (Stats / Battery) and the usage column chart */
+h2 .seg.range { margin-left: auto; }
+h2 .seg.range button { min-width: 0; height: 26px; padding: 0 10px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+.cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; align-items: end; height: 150px; padding-bottom: 18px; position: relative; }
+.cols .col { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; cursor: default; }
+.cols .col i { display: block; width: 100%; border-radius: 3px 3px 1px 1px; background: rgba(var(--accent-rgb), 0.45); transition: height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s; }
+.cols .col.top i { background: var(--accent); }
+.cols .col i:hover { background: var(--accent); }
+.cols .col span { position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); font: 10px var(--mono); color: var(--faint); white-space: nowrap; }
+.cols::after { content: ""; position: absolute; left: 0; right: 0; bottom: 18px; border-top: 1px solid var(--line); }
+.bars .empty { color: var(--faint); margin: 0; }
+
+.tester { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+.pad {
+  display: grid;
+  place-content: center;
+  height: 150px;
+  border: 1px dashed var(--line-2);
+  border-radius: 8px;
+  text-align: center;
+  color: var(--dim);
+  cursor: pointer;
+}
+.pad small { color: var(--faint); }
+.pad.hit { animation: hit 0.25s ease-out; }
+@keyframes hit { from { background: rgba(var(--accent-rgb), 0.15); border-color: var(--accent); } to { background: transparent; } }
+.result .tiles { margin-top: 0; }
+.verdict { margin: 12px 0; font-size: 13px; color: var(--dim); }
+.verdict[data-kind="ok"] { color: var(--accent); }
+.verdict[data-kind="warn"] { color: var(--amber); }
+.inline { display: flex; align-items: center; gap: 12px; }
+/* time field + our own clock button in one box (the browser's grey picker is replaced, see timepick.ts) */
+.tpick-wrap { display: inline-flex; align-items: center; height: 32px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 5px; transition: border-color 0.18s, box-shadow 0.18s; }
+.tpick-wrap:hover { border-color: var(--faint); }
+.tpick-wrap:focus-within, .tpick-wrap:has(.tpick-btn.open) { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.inline .tpick-wrap input[type="time"] { height: 30px; padding: 0 2px 0 8px; background: none; border: 0; box-shadow: none; outline: none; color: var(--text); color-scheme: dark; }
+.tpick-wrap input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+.tpick-wrap input[type="time"]::-webkit-datetime-edit-hour-field:focus, .tpick-wrap input[type="time"]::-webkit-datetime-edit-minute-field:focus { background: rgba(var(--accent-rgb), 0.25); color: var(--text); border-radius: 3px; }
+/* id-level selector so the Settings row button style (padding 0 14px, border, 32px) can't push the icon off centre */
+.tpick-wrap > button.tpick-btn { display: grid; place-items: center; box-sizing: border-box; width: 30px; height: 30px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0 4px 4px 0; background: none; box-shadow: none; transform: none; color: var(--faint); cursor: pointer; transition: color 0.15s; }
+.page .tpick-wrap > button.tpick-btn:hover, .page .tpick-wrap > button.tpick-btn:active { background: none; border: 0; transform: none; }
+.tpick-btn svg { display: block; }
+.tpick-btn:hover, .tpick-btn.open { color: var(--accent); }
+.tpick-btn:focus-visible { outline: none; color: var(--accent); }
+.tpick {
+  position: fixed; z-index: 60; display: flex; align-items: stretch; gap: 2px; padding: 5px;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: pop-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: top right;
+}
+.tpick[hidden] { display: none !important; }
+.tpick-col {
+  display: flex; flex-direction: column; gap: 2px; height: 210px; overflow-y: auto; scrollbar-width: none;
+  /* no scrollbar; the ends fade out so it reads as a list that scrolls */
+  mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent);
+}
+.tpick-col::-webkit-scrollbar { display: none; }
+.tpick-col button { width: 46px; flex: none; padding: 6px 0; border: 0; border-radius: 5px; background: none; color: var(--text); font: 13px var(--mono); cursor: pointer; transition: background-color 0.12s; }
+.tpick-col button:hover { background: var(--hover); }
+.tpick-col button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.tpick-sep { align-self: center; color: var(--faint); font: 600 13px var(--mono); }
+#undo-list li { grid-template-columns: 120px 1fr auto 0; }
