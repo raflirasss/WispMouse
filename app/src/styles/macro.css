@@ -68,3 +68,16 @@
 .tile small { font-size: 11.5px; color: var(--faint); min-height: 1em; }
 
 .bars { display: grid; gap: 4px; margin-top: 14px; }
+/* macros this PC plays itself (pctrigger.ts): the same page, another list and a trigger instead of a mouse button */
+.page[data-page="macro"]:not(.pc) .pc-only, .page[data-page="macro"].pc :is(#mc-button, .csel[data-for="mc-button"], #mc-bind) { display: none; }
+#mc-where { display: flex; margin: 0 12px 14px 0; }
+#mc-where[hidden] { display: none; }
+#mc-where button { flex: 1; padding: 0 6px; }
+#mc-where button.on { background: var(--text); color: var(--bg); }
+.page.pc #mc-pc-row { display: flex; align-items: center; gap: 8px; margin: 10px 12px 2px 0; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 13px; cursor: pointer; }
+#mc-pc-row:has(:checked) { border-color: var(--accent); }
+#mc-pc-what { padding: 6px 12px 0 8px; }
+.mc-slots kbd { padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px; font: 11px var(--mono); }
+#mc-key-note { margin: 8px 0 0; font-size: 12px; }
+#mc-key-note.warn { color: var(--amber); }
+.page[data-page="macro"].pc #mc-key { flex: none; }

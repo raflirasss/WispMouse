@@ -31,5 +31,6 @@
 @import "./search.css";           /* search in Settings and devices */
 @import "./mouse-notes.css";      /* notes on the Mouse tab */
 @import "./report.css";           /* Laporan mouse */
+@import "./mousetest.css";        /* Tes mouse; after report.css, whose drawing it uses */
 @import "./sens.css";             /* Sensitivitas */
 @import "./theme-wispmouse.css";  /* last: the Wispmouse theme, on top of all of it */

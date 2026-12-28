@@ -4,6 +4,7 @@
 // is never covered by the blocker. Nothing runs while idle: Windows draws the cursor once it is applied.
 import { $, clone, esc } from "../core/dom";
 import type { CursorImg, CursorRole, CursorSet, CursorState } from "../core/types";
+import { tr } from "../i18n";
 import { ask } from "../widgets/dialog";
 
 
@@ -43,6 +44,8 @@ let loaded = false;
 let busy = false;
 
 const savedSet = (id: string) => state.sets.find((s) => s.id === id) ?? null;
+/** Name as shown: Wispmouse's own sets have one in each language, the user's sets keep what was typed. */
+const shownName = (s: CursorSet) => (s.builtin ? tr(s.name) : s.name);
 /** Same content, whatever order the roles come back in from Rust. */
 const key = (s: CursorSet | null) => (s ? JSON.stringify([s.name, ROLES.map((r) => s.roles[r.key] ?? null)]) : "");
 const dirty = () => !!draft && !draft.builtin && key(draft) !== key(savedSet(draft.id));
@@ -156,7 +159,7 @@ function renderEditor() {
   const ro = !!draft.builtin;
   const name = $<HTMLInputElement>("cs-name");
   name.readOnly = ro;
-  if (document.activeElement !== name) name.value = draft.name;
+  if (document.activeElement !== name) name.value = shownName(draft);
   $("cs-ro").hidden = !ro;
 
   $("cs-roles").innerHTML = ROLES.map((r) => {
@@ -238,7 +241,7 @@ async function onClick(e: Event) {
       if (!(await leave())) return;
       return newSet({}, `Set ${state.sets.filter((s) => !s.builtin).length + 1}`);
     case "cs-copy":
-      if (draft) newSet(clone(draft.roles), `${draft.name} (salinan)`);
+      if (draft) newSet(clone(draft.roles), `${shownName(draft)} ${tr("(salinan)")}`);
       return;
     case "cs-pick":
       return $<HTMLInputElement>("cs-file").click();
@@ -355,7 +358,7 @@ async function apply() {
   if (!st) return;
   state = st;
   render();
-  d.say(`"${set.name}" dipakai di Windows.`, "ok");
+  d.say(`"${shownName(set)}" dipakai di Windows.`, "ok");
 }
 
 /** Trash icon on a set in the list; it does not have to be the open one. */

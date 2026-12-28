@@ -1,5 +1,8 @@
 /* ================================================================ motion
-   CSS only (no JS loop), so it costs nothing while idle. Off via Pengaturan or the OS "reduce motion" setting. */
+   CSS only (no JS loop). Off via Pengaturan or the OS "reduce motion" setting.
+   What stays on screen moves a few times and then rests: one endless animation, however small, redraws the window at every
+   frame of the monitor (the stage number alone took a full CPU core at 200 Hz, 2026-12-28). Endless only where somebody is
+   doing something just then (recording, the report guide, picking a key) or where the movement is what is shown (light). */
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -26,7 +29,7 @@ button.primary:not(:disabled):hover { box-shadow: 0 0 14px rgba(var(--accent-rgb
 .tile, .mode, #mc-list li { transition: border-color 0.2s, background-color 0.2s, transform 0.2s; }
 .tile:hover { transform: translateY(-2px); border-color: var(--line-2); }
 .bump { display: inline-block; animation: bump 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.badge.on, li.active .num { animation: pulse 1.6s ease-in-out infinite; }
+.badge.on, li.active .num { animation: pulse 1.6s ease-in-out 2; }
 .msg { transition: opacity 0.25s, color 0.25s; }
 .msg:empty { opacity: 0; }
 select, input[type="number"], input[type="text"], input[type="time"], .bsel { transition: border-color 0.18s, box-shadow 0.18s; }

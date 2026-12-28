@@ -3,6 +3,7 @@ import { $, esc } from "../core/dom";
 import { layerOn, storedView } from "../core/draft";
 import { buttonsOnSave, caps, limits } from "../core/limits";
 import { type Edit, app } from "../core/state";
+import type { Button } from "../core/types";
 import { BUTTON_NAMES, actionLabel, remappable, sameButton, unreadable } from "./actions";
 import { drawMouse } from "./drawing";
 import { G_SHIFT } from "./menu";
@@ -31,6 +32,10 @@ export function renderButtons(v: Edit) {
       return `<li data-slot="${i}">${name}<button class="bsel" data-btn="${i}" title="${esc(what)}"><span>${esc(actionLabel(b))}</span><i>▾</i></button></li>`;
     })
     .join("");
+
+  // keys the mouse presses itself, while Windows does not run its keyboard
+  const types = (b: Button) => b[0] === 0x10 || (b[0] === 0x70 && !!app.prefs?.macros?.[b[1]]?.events.some((e) => e.kind === "key"));
+  $("bt-blocked").hidden = !app.dev?.keys_blocked || !!caps()?.buttons_on_pc || !slots.some((i) => types(shown[i]));
 
   const locked = v.buttons.map((b, i) => [i, b] as const).filter(([i]) => !slots.includes(i) && names[i] && !(i > 5 && caps()?.button_actions?.length)); // there the wheel slots are only filler
   drawMouse(names, slots, own.length > 0);

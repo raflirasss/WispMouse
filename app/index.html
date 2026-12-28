@@ -17,8 +17,8 @@
         <button class="upd" id="upd" hidden title="Versi baru Wispmouse sudah diunduh. Klik untuk restart dan memasangnya.">Update</button>
       </div>
       <div class="winctl">
-        <button id="wc-min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></button>
-        <button id="wc-max" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" /></svg></button>
+        <button id="wc-min" title="Minimalkan" aria-label="Minimalkan"><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></button>
+        <button id="wc-max" title="Maksimalkan" aria-label="Maksimalkan"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" /></svg></button>
         <button id="wc-close" title="Tutup (app tetap jalan di tray)" aria-label="Tutup"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button>
       </div>
       <div class="ident">
@@ -63,13 +63,13 @@
     <!-- pages of the open group (data-in); a group with a single page shows no row. New tools go here, not in the row above -->
     <nav class="subtabs" id="subtabs" hidden>
       <button data-tab="buttons" data-in="buttons" data-cap="buttons">Fungsi tombol</button>
-      <button data-tab="macro" data-in="buttons" data-cap="macros">Macro</button>
+      <button data-tab="macro" data-in="buttons">Macro</button>
       <button data-tab="battery" data-in="stats" data-cap="battery">Baterai</button>
       <button data-tab="stats" data-in="stats">Pemakaian</button>
       <button data-tab="autoclick" data-in="tools">Autoclicker <i class="dot-on ac-dot" hidden></i></button>
       <button data-tab="sens" data-in="tools">Sensitivitas</button>
       <button data-tab="cursor" data-in="tools">Kursor</button>
-      <button data-tab="clicktest" data-in="tools">Tes klik</button>
+      <button data-tab="clicktest" data-in="tools">Tes mouse</button>
     </nav>
     </div>
 
@@ -90,7 +90,7 @@
           <p class="hint" id="volatile-note" hidden>Di mouse ini setting mungkin kembali ke awal setelah mouse dimatikan atau dicabut.</p>
           <p class="hint" id="ro-note" hidden>Mouse ini baru bisa dibaca: settingnya tampil, tapi belum bisa diubah dari Wispmouse.</p>
           <div class="unk-note onb-note" id="onb-note" hidden>
-            <p id="onb-text">Stage ini tersimpan di profil mouse. Klik nomor untuk pindah stage. Untuk mengubah angka DPI, pilih Mode profil "Dari PC".</p>
+            <p><b id="onb-title" hidden>Fitur mouse ini belum tampil semua.</b> <span id="onb-text">Stage ini tersimpan di profil mouse. Klik nomor untuk pindah stage. Untuk mengubah angka DPI, pilih Mode profil "Dari PC".</span></p>
             <button id="to-pc-dpi">Atur DPI dari PC</button>
             <button id="to-memory" hidden>Pakai memori mouse</button>
           </div>
@@ -129,7 +129,8 @@
             <div class="extras" id="extras"></div>
           </div>
         </section>
-        <p class="report-line"><span>Ada fitur yang kurang?</span> <button class="mouse-report">Salin laporan mouse</button></p>
+        <p class="report-line" id="works-line"><span>Ada fitur yang kurang?</span> <button class="mouse-report">Salin laporan mouse</button></p>
+        <p class="report-line" id="works-ask" hidden><span>Semua fitur jalan di mouse ini?</span> <b id="works-name" data-no-tr></b><button id="works-yes">Ya, lancar</button><button id="works-no">Ada masalah</button><button id="works-x" title="Jangan tanya lagi" aria-label="Jangan tanya lagi">✕</button></p>
 
       </div>
 
@@ -143,6 +144,7 @@
         <section class="panel bt-list">
           <div id="layer-row" hidden><div class="seg" id="layer"><button data-layer="0">Utama</button><button data-layer="1">G-Shift</button></div></div>
           <p class="hint" id="layer-note" hidden></p>
+          <div class="unk-note keys-note" id="bt-blocked" hidden><p><b>Keyboard mouse ini tidak aktif di Windows.</b> <span>Macro dan tombol yang menekan tombol keyboard tidak akan mengetik di PC ini. Biasanya karena diblokir lewat pengaturan Windows. Klik mouse tidak terpengaruh.</span></p></div>
           <ul id="buttons"></ul>
           <p class="locked" id="locked"></p>
           <p class="locked" id="pc-note" hidden>Berlaku selama Wispmouse berjalan</p>
@@ -153,9 +155,11 @@
         <section class="panel">
           <h2>Preset <small>simpan setting mouse sekarang, pasang lagi kapan saja (juga dari menu tray)</small></h2>
           <ul class="rows" id="presets"></ul>
-          <div class="add">
+          <div class="add pairs">
             <input type="text" id="preset-name" maxlength="32" placeholder="Nama preset, misalnya Gaming" />
             <button id="preset-save">Simpan setting sekarang</button>
+            <input type="text" id="preset-code" maxlength="8000" spellcheck="false" autocomplete="off" placeholder="Tempel kode preset dari teman" />
+            <button id="preset-paste">Tambahkan dari kode</button>
           </div>
         </section>
 
@@ -185,7 +189,7 @@
           <h2 data-tip-from="#charge-note">Cara ngecas yang terdeteksi</h2>
           <ul class="facts">
             <li><b>Kabel Type-C ke laptop</b><span>langsung terdeteksi dari kabelnya</span></li>
-            <li><b>Charging dock</b><span>dari sinyal mouse saat ditaruh atau diangkat</span></li>
+            <li><b>Dock pengisi daya</b><span>dari sinyal mouse saat ditaruh atau diangkat</span></li>
             <li><b>Charger HP / power bank</b><span>sama seperti dock</span></li>
           </ul>
           <p class="hint tip-src" id="charge-note">
@@ -255,13 +259,13 @@
             <li id="ac-badge-row"><label for="ac-indicator">Tanda AUTO di layar<small>Kotak kecil selama autoclicker jalan: yang diklik, jumlah klik, lamanya, dan cara berhenti. Kalau tempatnya dipakai popup notifikasi, tandanya pindah ke sebelahnya</small></label>
               <span class="inline"><select id="ac-badge-pos" data-screens><option value="top-left">Kiri atas</option><option value="top">Atas tengah</option><option value="top-right">Kanan atas</option><option value="bottom-left">Kiri bawah</option><option value="bottom">Bawah tengah</option><option value="bottom-right">Kanan bawah</option></select><input type="checkbox" id="ac-indicator" /></span></li>
             <li class="span ac-badge-note" id="ac-badge-note" hidden></li>
-            <li class="span"><label for="ac-adv">Advance mode<small>Beberapa titik klik, tombol keyboard, tahan terus, timer, dan lainnya. Saat mati, semua yang ada di dalamnya tidak dipakai</small></label><input type="checkbox" id="ac-adv" /></li>
+            <li class="span"><label for="ac-adv">Mode lanjutan<small>Beberapa titik klik, tombol keyboard, tahan terus, timer, dan lainnya. Saat mati, semua yang ada di dalamnya tidak dipakai</small></label><input type="checkbox" id="ac-adv" /></li>
           </ul>
           <div class="ac-more" id="ac-more" inert>
             <ul class="opts wide two">
               <li><label>Yang ditekan</label><span class="inline"><button id="ac-key" class="keycap" hidden>E</button><div class="seg" id="ac-what"><button data-v="0">Mouse</button><button data-v="1">Keyboard</button></div></span></li>
               <li><label>Cara tekan<small>Tahan terus: ditekan sekali dan tidak dilepas sampai autoclicker berhenti</small></label><div class="seg" id="ac-keep"><button data-v="0">Berulang</button><button data-v="1">Tahan terus</button></div></li>
-              <li data-na="key keep"><label>Jenis klik</label><div class="seg" id="ac-double"><button data-v="0">Single</button><button data-v="1">Double</button></div></li>
+              <li data-na="key keep"><label>Jenis klik</label><div class="seg" id="ac-double"><button data-v="0">Tunggal</button><button data-v="1">Ganda</button></div></li>
               <li data-na="keep"><label>Jeda acak<small>± ms, supaya tidak terlalu rata</small></label><span class="inline"><input type="number" id="ac-jitter" min="0" max="10000" class="num-in" /><i>ms</i></span></li>
               <li><label>Mulai setelah<small>jeda dari hotkey sampai klik pertama</small></label><span class="inline"><input type="number" id="ac-delay" min="0" max="3600" class="num-in" /><i>dtk</i></span></li>
               <li><label>Berhenti setelah<small>berhenti sendiri setelah selama ini. 0 = tidak dibatasi</small></label><span class="inline time-in"><input type="number" id="ac-lim-m" min="0" max="1440" /><i>mnt</i><input type="number" id="ac-lim-s" min="0" max="59" /><i>dtk</i></span></li>
@@ -299,12 +303,18 @@
 
       <div class="page" data-page="macro" hidden>
         <aside class="mc-slots">
-          <h2>Slot macro <small>disimpan di mouse</small></h2>
+          <div class="seg" id="mc-where"><button data-v="mouse">Di mouse</button><button data-v="pc">Lewat PC</button></div>
+          <h2>Slot macro <small id="mc-kept">disimpan di mouse</small></h2>
+          <label class="chk pc-only" id="mc-pc-row"><input type="checkbox" id="mc-pc-on" /> Nyalakan macro lewat PC</label>
+          <p class="hint pc-only" id="mc-pc-what">Bisa di semua mouse, selama Wispmouse berjalan.</p>
           <ul id="mc-list"></ul>
+          <p class="hint pc-only">Berhenti sendiri di VALORANT, CS2, Fortnite, Apex Legends, PUBG, dan Rainbow Six, juga selama jendela Wispmouse di depan.</p>
+          <p class="hint pc-only">Macro tidak mau berhenti? <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Esc</kbd></p>
           <p class="hint" id="mc-ac-slot"></p>
           <p class="hint" id="mc-note" hidden></p>
         </aside>
         <section class="mc-edit">
+          <div class="unk-note keys-note" id="mc-blocked" hidden><p><b>Keyboard mouse ini tidak aktif di Windows.</b> <span>Macro dan tombol yang menekan tombol keyboard tidak akan mengetik di PC ini. Biasanya karena diblokir lewat pengaturan Windows. Klik mouse tidak terpengaruh.</span> <span>Supaya tetap bisa mengetik, pakai Lewat PC.</span></p><button id="mc-to-pc">Lewat PC</button></div>
           <div class="mc-head">
             <input id="mc-name" type="text" maxlength="24" placeholder="Nama macro" />
             <span class="mc-count" id="mc-count"></span>
@@ -326,7 +336,8 @@
           </div>
           <ol id="mc-events" class="mc-events"></ol>
           <div class="mc-bind">
-            <span class="lbl">Pasang ke tombol</span>
+            <span class="lbl" id="mc-bind-lbl">Pasang ke tombol</span>
+            <button id="mc-key" class="keycap pc-only">Pilih tombol…</button>
             <select id="mc-button"></select>
             <select id="mc-mode">
               <option value="c1">Putar sekali per tekan</option>
@@ -338,6 +349,7 @@
             <input type="number" id="mc-times" class="num-in" min="2" max="255" value="3" title="berapa kali" />
             <button id="mc-bind">Pasang</button>
           </div>
+          <p class="hint pc-only" id="mc-key-note"></p>
           <div class="ac-actions">
             <span class="hint" id="mc-dirty"></span>
             <label class="chk auto-save" title="Perubahan langsung disimpan setelah jeda singkat"><input type="checkbox" class="auto-toggle" /> Simpan otomatis</label><button id="mc-revert" class="ghost">Batalkan perubahan</button>
@@ -419,10 +431,27 @@
       </div>
 
       <div class="page" data-page="clicktest" hidden>
-        <section class="panel">
+        <nav class="tests" id="tests" aria-label="Pilih tes"></nav>
+        <!-- in the place of the cards while "Cek semua" walks through the tests -->
+        <div class="test-run" id="test-run" hidden>
+          <ol id="run-steps"></ol>
+          <div class="run-row"><b id="run-now" aria-live="polite"></b><button id="run-stop">Berhenti</button><button id="run-next"></button></div>
+        </div>
+        <section class="panel" data-test="buttons">
+          <h2>Tes tombol <small>tekan tiap tombol di dalam kotak, bagiannya ikut menyala</small></h2>
+          <div class="tester">
+            <div class="keys-stage" id="keys-stage"></div>
+            <div class="result">
+              <ul class="keys-list" id="keys-list"></ul>
+              <p class="verdict" id="keys-verdict" role="status"></p>
+              <button id="keys-reset" class="ghost-btn">Ulangi tes</button>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-test="double" hidden>
           <h2>Tes double-click <small>klik berkali-kali di kotak, normal saja seperti biasa</small></h2>
           <div class="tester">
-            <div class="pad" id="pad">Klik di sini<br /><small>kiri, kanan, atau tengah</small></div>
+            <div class="pad" id="pad"><b>Klik di sini</b><small>kiri, kanan, atau tengah</small></div>
             <div class="result">
               <div class="tiles" id="test-tiles"></div>
               <p class="verdict" id="verdict"></p>
@@ -430,6 +459,65 @@
               <div class="test-hist" id="test-hist"></div>
             </div>
           </div>
+        </section>
+        <section class="panel" data-test="hold" hidden>
+          <h2>Tes tahan klik <small>klik yang lepas sendiri bikin drag putus dan tembakan berhenti</small></h2>
+          <div class="tester">
+            <div class="pad" id="hold-pad"></div>
+            <div class="result">
+              <div class="tiles" id="hold-tiles"></div>
+              <p class="verdict" id="hold-verdict" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-test="scroll" hidden>
+          <h2>Tes scroll <small>scroll yang aus suka loncat ke arah sebaliknya</small></h2>
+          <div class="tester">
+            <button class="pad" id="scroll-pad"></button>
+            <div class="result">
+              <div class="tiles" id="scroll-tiles"></div>
+              <div class="scroll-steps" id="scroll-steps" aria-hidden="true"></div>
+              <p class="verdict" id="scroll-verdict" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-test="poll" hidden>
+          <h2>Tes polling rate <small>berapa laporan per detik yang benar-benar sampai ke PC ini</small></h2>
+          <div class="tester">
+            <button class="pad" id="poll-pad"></button>
+            <div class="result">
+              <div class="tiles" id="poll-tiles"></div>
+              <div class="poll-chart" id="poll-chart" aria-hidden="true"></div>
+              <p class="verdict" id="poll-verdict" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-test="dpi" hidden>
+          <h2>Tes DPI asli <small>butuh penggaris</small><span class="seg range" id="dpi-cm" role="group" aria-label="Jarak geser"></span></h2>
+          <div class="tester">
+            <button class="pad" id="dpi-pad"></button>
+            <div class="result">
+              <div class="tiles" id="dpi-tiles"></div>
+              <p class="verdict" id="dpi-verdict" role="status"></p>
+              <ol class="how"><li>Taruh penggaris di samping mouse, lalu sejajarkan sisi mouse dengan angka 0.</li><li>Klik kotak di kiri, lalu geser mouse lurus sejauh jarak yang dipilih.</li><li>Berhenti tepat di angkanya, lalu klik lagi.</li></ol>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-test="speed" hidden>
+          <h2>Tes kecepatan klik <small>berapa klik per detik yang bisa kamu capai</small><span class="seg range" id="speed-secs" role="group" aria-label="Lama tes"></span></h2>
+          <div class="tester">
+            <div class="pad" id="speed-pad"></div>
+            <div class="result">
+              <div class="tiles" id="speed-tiles"></div>
+              <p class="verdict" id="speed-verdict" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-test="all" hidden>
+          <h2>Cek semua <small>enam tes berurutan, hasilnya jadi satu ringkasan</small></h2>
+          <p class="verdict" id="all-verdict" role="status"></p>
+          <ul class="all-list" id="all-list"></ul>
+          <div class="ac-actions"><button id="all-copy" class="ghost">Salin hasil</button><button id="all-start" class="primary"></button></div>
         </section>
       </div>
 
@@ -541,6 +629,7 @@
             </li>
             <li><label>Tur singkat<small>keliling semua fitur yang didukung mouse-mu, langkah demi langkah</small></label><span class="tour-wrap" id="tour-wrap"><button id="tour-again" disabled>Tampilkan lagi</button></span></li>
             <li><label data-find="lapor report bug tidak terdeteksi not detected rekam record recorder gagal fail masalah problem tes tombol">Laporan mouse<small>panduan singkat untuk melaporkan mouse yang tidak terdeteksi atau bermasalah; hasilnya kamu kirim sendiri ke pembuat Wispmouse</small></label><button class="mouse-report">Salin laporan mouse</button></li>
+            <li id="works-row" hidden><label data-find="supported label stable konfirmasi confirm works lancar">Mouse ini jalan lancar?<small>bantu mouse-mu dapat label SUPPORTED: laporan singkat disalin, kamu yang mengirimnya ke pembuat Wispmouse</small></label><button id="works-copy">Kabari pembuatnya</button></li>
             <li><label>Perangkat didukung<small>semua mouse yang dikenali Wispmouse, per merek</small></label><button data-tab="devices" class="go-devices">Lihat daftar <i>→</i></button></li>
           </ul>
         </section>
@@ -576,11 +665,11 @@
           <h2>Otomatis</h2>
           <ul class="opts">
             <li data-cap="saver"><label for="saver">Hemat baterai<small>di 20%: 1000 → 500 Hz sampai dicas (kecuali profil game)</small></label><input type="checkbox" id="saver" /></li>
-            <li><label for="stats-on">Hitung klik &amp; jarak<small>dari salinan input Windows, tanpa delay</small></label><input type="checkbox" id="stats-on" /></li>
+            <li><label for="stats-on">Hitung klik &amp; jarak<small>dari salinan input Windows, tanpa jeda</small></label><input type="checkbox" id="stats-on" /></li>
           </ul>
         </section>
         <section class="panel s-danger" id="danger-zone">
-          <h2>Danger zone <small>selalu minta konfirmasi dulu</small></h2>
+          <h2>Zona bahaya <small>selalu minta konfirmasi dulu</small></h2>
           <ul class="opts dz-list">
             <li id="dz-mouse" data-cap="reset"><label>Reset mouse ke bawaan pabrik<small>DPI, polling, debounce, scroll &amp; tombol. Bisa dikembalikan dari Riwayat.</small></label><button class="dz-btn" data-danger="mouse">Reset</button></li>
             <li><label>Reset pengaturan app<small>preset, macro &amp; mouse tidak disentuh</small></label><button class="dz-btn" data-danger="app">Reset</button></li>
@@ -595,7 +684,7 @@
           <ul class="opts">
             <li><label><span id="upd-head">Sudah versi terbaru</span><small id="upd-sub"></small></label><button id="upd-check">Cek update</button></li>
             <li id="upd-get-row" class="upd-get" hidden><label><span id="upd-get-head"></span><small id="upd-get-sub"></small><span class="upd-bar" id="upd-bar" hidden></span></label><button id="upd-get" class="primary">Restart &amp; update</button></li>
-            <li id="upd-auto-row" hidden><label for="upd-auto">Update otomatis<small>versi baru diunduh di background dan dipasang sendiri saat Wispmouse dibuka lagi; mati = hanya dicek</small></label><input type="checkbox" id="upd-auto" /></li>
+            <li id="upd-auto-row" hidden><label for="upd-auto">Update otomatis<small>versi baru diunduh di latar belakang dan dipasang sendiri saat Wispmouse dibuka lagi; mati = hanya dicek</small></label><input type="checkbox" id="upd-auto" /></li>
             <li id="upd-pop-row" hidden><label for="upd-pop">Popup update<small>muncul sekali tiap ada versi baru</small></label><input type="checkbox" id="upd-pop" /></li>
             <li id="upd-every-row" hidden><label for="upd-every">Cek otomatis<small>versi baru langsung muncul di sini tanpa buka ulang app</small></label>
               <select id="upd-every"><option value="0">Mati</option><option value="1">Tiap jam</option><option value="6">Tiap 6 jam</option><option value="24">Tiap hari</option></select>
@@ -617,7 +706,7 @@
             <li><label for="osd-style">Gaya<small>mini: angkanya saja · besar: lebih mudah dilihat · detail: tambah satu baris info (stage &amp; polling, sisa baterai, …)</small></label>
               <span class="inline"><select id="osd-style"><option value="mini">Mini</option><option value="normal">Normal</option><option value="large">Besar</option><option value="detail">Detail</option></select><button class="try" data-preview="dpi" title="Tampilkan contoh">▶</button></span>
             </li>
-            <li><label for="osd-opacity">Opacity<small>makin kecil makin tembus pandang</small></label>
+            <li><label for="osd-opacity">Kepekatan<small>makin kecil makin tembus pandang</small></label>
               <span class="inline vol"><input type="range" id="osd-opacity" min="40" max="100" step="5" /><output id="osd-opacity-out">96%</output></span>
             </li>
             <li><label for="osd-time">Lama tampil</label>
@@ -688,7 +777,7 @@
           <div class="more-menu" id="more-menu" role="menu" hidden>
             <button id="import" role="menuitem">Impor dari file</button>
             <button id="export" role="menuitem">Ekspor ke file</button>
-            <button id="to-reset" role="menuitem" data-cap="reset" title="Buka Danger zone di Pengaturan">Reset ke bawaan <i>→</i></button>
+            <button id="to-reset" role="menuitem" data-cap="reset" title="Buka Zona bahaya di Pengaturan">Reset ke bawaan <i>→</i></button>
           </div>
         </div>
         <button id="save-perm" hidden title="Simpan setting yang sekarang ada di mouse supaya tetap ada setelah mouse dimatikan">Simpan permanen <i class="beta">beta</i></button>

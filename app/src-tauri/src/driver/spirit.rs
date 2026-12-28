@@ -48,7 +48,7 @@ const SPIRIT_ONBOARD: super::Onboard = super::Onboard {
     macro_slots: 9, // slot 10 is the onboard autoclicker
     macro_min_events: 1,
     macro_max_events: p::MACRO_MAX_EVENTS as u8,
-    macro_max_delay: 255,
+    macro_max_delay: p::MACRO_DELAY_MAX,
     macro_modes: &[p::MACRO_MODE_COUNT, p::MACRO_MODE_HOLD, p::MACRO_MODE_TOGGLE],
     macro_max_count: 255,
     macro_whole_pool: true,
@@ -179,6 +179,16 @@ impl Spirit {
             return Err(super::OTHER_PROFILE.into());
         }
         Ok((block, cur))
+    }
+
+    /// The mouse itself answers: a dongle whose mouse sleeps only gives placeholders, which are no settings.
+    fn awake(&mut self, cx: &Ctx) -> Result<(), String> {
+        let r = self.ask(cx, &p::req_settings()).map_err(|e| Self::reply_err(e, "baca setting"))?;
+        p::parse_settings(&r)?;
+        if !cx.state().responding {
+            cx.update(|s| s.responding = true);
+        }
+        Ok(())
     }
 
     /// `xfer`, asked once more when no reply came: for reads, and for writes that may go out twice.
@@ -447,8 +457,10 @@ impl Driver for Spirit {
         }
     }
 
-    /// The Hub writes each chunk and waits 30 ms, without waiting for a reply; then the commit frame.
-    /// Anything the mouse sends meanwhile (echoes, notifications) is drained and handled as usual.
+    /// The Hub writes each chunk and waits 30 ms; then the commit frame. The official exe also waits for the mouse's
+    /// answer and sends a frame again without one (`protocol::send_macro`). Over the cable every answer was seen to be a
+    /// whole copy; over the dongle none was seen yet, so there an upload without such answers still counts, as long as
+    /// the mouse is awake before and after it.
     fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
         let slots: Vec<_> = slots.iter().map(|m| m.as_ref().map(|m| m.events.clone()).unwrap_or_default()).collect();
         let (pool, used) = p::build_macro_pool(&slots)?;
@@ -456,18 +468,18 @@ impl Driver for Spirit {
         if frames.iter().any(|f| !p::allowed(f)) {
             return Err("frame macro tidak valid".into());
         }
-        for f in frames {
-            let Some(dev) = self.dev.as_mut() else { return Err("Mouse tidak terhubung.".into()) };
-            let mut out = [0u8; 65];
-            out[1..].copy_from_slice(&f);
-            if let Err(e) = dev.write(&out) {
-                self.drop_device(cx, format!("koneksi terputus: {e}"));
-                return Err(format!("upload macro: {e}"));
-            }
+        self.awake(cx)?;
+        let proven = cx.state().mode.as_deref() == Some(MODE_CABLE);
+        p::send_macro(&frames, proven, |f, _| {
+            let answered = match self.xfer(cx, f) {
+                Ok(r) => p::macro_answered(f, &r),
+                Err(XErr::NoReply) => false,
+                Err(XErr::Io(e)) => return Err(format!("upload macro: {e}")),
+            };
             std::thread::sleep(Duration::from_millis(30));
-            self.pump(cx);
-        }
-        Ok(())
+            Ok(answered)
+        })?;
+        self.awake(cx).map_err(|e| format!("macro mungkin belum tersimpan, simpan lagi: {e}"))
     }
 }
 

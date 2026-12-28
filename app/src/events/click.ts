@@ -14,10 +14,10 @@ import { savePermanent } from "../mouse/save";
 import { refresh, switchProfile } from "../mouse/switch";
 import { renderDevices } from "../pages/devices";
 import { loadUndo, restoreUndo } from "../pages/history";
-import { loadApps, renderPresets, setRules } from "../pages/presets";
+import { loadApps, pastePreset, renderPresets, setRules, sharePreset } from "../pages/presets";
 import { dangerZone } from "../pages/settings";
 import { startTour } from "../pages/tour";
-import { renderBatteryView, renderUsageView, resetTest } from "../pages/usage";
+import { renderBatteryView, renderUsageView } from "../pages/usage";
 import { ask } from "../widgets/dialog";
 import { saveUi, ui } from "../widgets/sound";
 
@@ -47,6 +47,8 @@ export function initClicks() {
     if (t.dataset.profile) return void switchProfile(Number(t.dataset.profile));
     if (t.dataset.presetApply) return applyPreset(t.dataset.presetApply);
     if (t.dataset.presetDel) return deletePreset(t.dataset.presetDel);
+    if (t.dataset.presetShare) return void sharePreset(t.dataset.presetShare);
+    if (t.id === "preset-paste") return void pastePreset();
     if (t.dataset.ruleDel) return void setRules(app.prefs!.rules.filter((_, i) => i !== Number(t.dataset.ruleDel)));
     if (t.dataset.range) return pickRange(t.dataset.for!, t.dataset.range);
     if (t.id === "tour-again" && !(t as HTMLButtonElement).disabled) return void startTour(showTab);
@@ -58,7 +60,6 @@ export function initClicks() {
     if (t.id === "rule-reload") return void loadApps();
     if (t.dataset.undo) return void restoreUndo(Number(t.dataset.undo));
     if (t.id === "undo") return void restoreUndo(0);
-    if (t.id === "test-reset") return void resetTest();
     if (t.id === "rule-add") return addRule();
     settingClick(t);
   });

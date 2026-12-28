@@ -49,12 +49,12 @@
   /* ---------------------------------------------------------------- buttons: pills, the main one filled with ink */
   & :is(.bar, .blocker) button, & .page[data-page="presets"] button, & .page[data-page="settings"] button, & .page[data-page="clicktest"] button,
   & .page[data-page="macro"] button, & .page[data-page="autoclick"] button, & .page[data-page="light"] button, & .page[data-page="screen"] button, & .page[data-page="cursor"] button,
-  & .unk-note button, & .rec-bar button, & .modal-actions button, & .tour-card button { border-color: var(--line-2); border-radius: 999px; }
+  & .unk-note button, & .rec-bar button, & .modal-actions button, & .tour-card button, & #works-ask button, & .log-old { border-color: var(--line-2); border-radius: 999px; }
   & :is(.bar, .blocker) button:hover:not(:disabled), & .page[data-page="presets"] button:hover:not(:disabled), & .page[data-page="settings"] button:hover:not(:disabled),
   & .page[data-page="macro"] button:hover:not(:disabled), & .page[data-page="clicktest"] button:hover:not(:disabled), & .page[data-page="light"] button:hover:not(:disabled), & .page[data-page="screen"] button:hover:not(:disabled),
   & .page[data-page="cursor"] button:hover:not(:disabled) { border-color: var(--text); }
   & button.primary, & .page[data-page="macro"] button.primary, & .page[data-page="autoclick"] button.primary, & .page[data-page="light"] button.primary, & .page[data-page="screen"] button.primary,
-  & .page[data-page="cursor"] button.primary, & .rec-bar button.primary, & .modal-actions button.primary, & .tour-card button.primary,
+  & .page[data-page="cursor"] button.primary, & .page[data-page="clicktest"] button.primary, & .rec-bar button.primary, & .modal-actions button.primary, & .tour-card button.primary,
   & .page[data-page="settings"] #upd-get { background: var(--main); border-color: var(--main); color: var(--on-main); }
   & button.primary:not(:disabled):hover, & .modal-actions button.primary:hover, & .page[data-page="settings"] #upd-get:hover:not(:disabled) { background: var(--main-hover); border-color: var(--main-hover); color: var(--on-main); box-shadow: none; }
   & .modal-actions button.danger, & .page[data-page="macro"] button.danger:hover:not(:disabled), & .page[data-page="settings"] .s-danger .dz-btn:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: var(--on-ink); }
@@ -67,7 +67,7 @@
   & .seg { border-color: var(--line-2); border-radius: 8px; background: var(--field); }
   & .seg button { border-color: var(--track); }
   & .seg button.on { color: var(--on-ink); }
-  & :is(.csel, .bsel, select, .tpick-wrap, .num-in, .lt-hex, .sd-search input, .sn-f input, .cs-head input, .add input[type="text"], #mc-name, .modal textarea, .modal input) { background: var(--field); border-radius: 8px; }
+  & :is(.csel, .bsel, select, .tpick-wrap, .num-in, .lt-hex, .sd-search input, .sn-f input, .cs-head input, .add input[type="text"], #mc-name, .modal textarea, .modal input:not([type="checkbox"])) { background: var(--field); border-radius: 8px; }
   & .page :is(input[type="number"], input[type="text"]) { background: var(--field); border-radius: 8px; }
   & :is(#stages input:not([type="range"]), #profile-name) { background: var(--field); border-radius: 8px; }
   & .num { background: var(--field); border-radius: 8px; }
@@ -109,6 +109,7 @@
   & .bar { background: var(--bg); }
   & :is(.tile, .sn-side, .mode, .lt-preview, .cs-zoom, .cs-role) { border-color: var(--track); border-radius: 10px; }
   & :is(.cmenu, .bmenu, .tpick, .lt-pop, .more-menu, .modal, .tour-card, .kbcap) { border-color: var(--edge); border-radius: 10px; box-shadow: var(--shade); }
+  & .page[data-page="clicktest"] :is(.pad, .tests button) { border-radius: 10px; }
   & .tipbox { background: var(--panel); border-color: var(--edge); border-radius: 8px; box-shadow: var(--shade); backdrop-filter: none; }
   & .modal-back, & .tour-dim, & .aclock { background: var(--veil); }
   & .log-tag:not(.new), & .upd-bar { background: var(--track); }

@@ -329,6 +329,8 @@ document.addEventListener(
 );
 document.addEventListener("keydown", (e) => e.key === "Escape" && closePicker());
 window.addEventListener("blur", closePicker);
+// the preview never ends by itself: it only moves while the window is in use
+for (const e of ["blur", "focus"]) window.addEventListener(e, () => $("lt-preview").classList.toggle("away", e === "blur"));
 document.addEventListener("scroll", (e) => !pop.contains(e.target as Node) && closePicker(), true);
 
 export function initLight(d: Deps) {

@@ -129,7 +129,9 @@ impl Worker {
         // asked again: a driver may know only now which variant it opened (no light, fewer buttons)
         let c = self.drivers[i].caps();
         let unknown = !self.drivers[i].model_known();
+        let keys_blocked = crate::hid::keyboard_blocked(&crate::hid::units_in_use());
         self.cx.update(|s| {
+            s.keys_blocked = keys_blocked;
             s.set_caps(c, new);
             s.unknown_model = unknown;
             s.official_app = false; // this mouse is not held by an official app

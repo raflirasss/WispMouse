@@ -121,8 +121,8 @@ fn status_line(st: &State) -> String {
     }
     // the driver's reason (a mouse it sees but cannot use, a write that failed) instead of a silent state
     let err = st.error.as_deref().map(|e| {
-        let e = e.trim();
-        if e.chars().count() > ERROR_CHARS { format!("{}…", e.chars().take(ERROR_CHARS - 1).collect::<String>()) } else { e.to_string() }
+        let e = crate::i18n::message(e.trim()).unwrap_or_else(|| t("Ada masalah, buka Wispmouse").into());
+        if e.chars().count() > ERROR_CHARS { format!("{}…", e.chars().take(ERROR_CHARS - 1).collect::<String>()) } else { e }
     });
     if !st.connected {
         return err.unwrap_or_else(|| t("Mouse tidak terhubung").into());
@@ -463,6 +463,13 @@ mod tests {
 
     #[test]
     fn status_line_shows_the_error() {
+        let _alone = crate::i18n::LANG_IN_TESTS.lock();
+        crate::i18n::set("en");
+        let gone = State { connected: false, error: Some("koneksi terputus: membaca device gagal (kode 1167)".into()), ..Default::default() };
+        assert_eq!(status_line(&gone), "connection lost: reading the device failed (code 1167)");
+        let odd = State { connected: false, error: Some("pesan yang tidak ada di daftar".into()), ..Default::default() };
+        assert_eq!(status_line(&odd), "Something is wrong, open Wispmouse");
+        crate::i18n::set("id");
         let st = State { connected: false, error: Some("Receiver Dell ditemukan, tapi mouse tidak terbaca".into()), ..Default::default() };
         assert_eq!(status_line(&st), "Receiver Dell ditemukan, tapi mouse tidak terbaca");
         let st = State { error: Some("debounce maksimal 20 ms".into()), ..mouse() };

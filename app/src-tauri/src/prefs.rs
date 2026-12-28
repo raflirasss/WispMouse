@@ -155,6 +155,8 @@ pub struct Prefs {
     pub macros_by: std::collections::BTreeMap<String, Vec<Option<Macro>>>,
     /// Macro slots the user agreed to overwrite, by caps id: for mice whose old macros cannot be read (`macro_readable`).
     pub macro_slots_ok: std::collections::BTreeMap<String, Vec<u8>>,
+    /// Macros this PC plays itself, for any mouse.
+    pub pc_macros: crate::pcmacro::Config,
 }
 
 impl Prefs {
@@ -276,6 +278,7 @@ impl Default for Prefs {
             macros: Vec::new(),
             macros_by: Default::default(),
             macro_slots_ok: Default::default(),
+            pc_macros: Default::default(),
         }
     }
 }

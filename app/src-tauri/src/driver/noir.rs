@@ -1073,20 +1073,22 @@ impl Driver for NoirYjx {
     }
 
     /// setMacro: the whole memory in chunks, then the commit. Like the page, each frame waits for an answer at most
-    /// 500 ms and goes on without one. Nothing can be read back; a settings read after it shows the mouse still listens.
+    /// 500 ms; a mouse that does answer gets a lost frame again (`protocol::send_macro`). Nothing can be read back; a
+    /// settings read after it shows the mouse still listens.
     fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
         let slots: Vec<_> = slots.iter().map(|m| m.as_ref().map(|m| m.events.clone()).unwrap_or_default()).collect();
         let frames = req_macros(&macro_pool(&slots)?);
         self.read_settings(READ_TRIES).map_err(|e| format!("baca setting gagal: {e}"))?;
-        for f in frames {
-            if let Err(e) = self.send(&f) {
+        let sent = protocol::send_macro(&frames, false, |f, _| {
+            if let Err(e) = self.send(f) {
                 self.drop_device(cx, format!("koneksi terputus: {e}"));
                 return Err(format!("upload macro: {e}"));
             }
-            let _ = self.reply(f[1], REPLY_TIMEOUT);
-        }
+            Ok(self.reply(f[1], REPLY_TIMEOUT).is_ok())
+        });
         let r = self.read_settings(READ_TRIES);
         self.emit_stage(cx);
+        sent?;
         r.map(|_| ()).map_err(|e| format!("macro mungkin belum tersimpan, simpan lagi: {e}"))
     }
 }
@@ -1630,6 +1632,10 @@ mod tests {
                     if std::mem::take(&mut self.garble) {
                         self.buttons[2] = [1, 2, 3, 4];
                     }
+                }
+                MACRO_WR | MACRO_COMMIT => {
+                    self.reply = Some(*f);
+                    self.reply.as_mut().unwrap()[0] = 0xAA;
                 }
                 _ => {}
             }

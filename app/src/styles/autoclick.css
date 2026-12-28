@@ -102,13 +102,16 @@ body.no-motion .procons summary::before { transition: none; }
 .page button.ghost:hover { color: var(--red); }
 
 .chart { height: 156px; }
-.chart svg { width: 100%; height: 100%; }
+.chart .plot { position: relative; height: 128px; margin: 9px 20px 0 34px; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .chart .empty { color: var(--faint); }
-.chart .grid { stroke: var(--line); stroke-width: 1; }
-.chart .ax { fill: var(--faint); font: 11px var(--mono); }
+.chart .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .ax { position: absolute; color: var(--faint); font: 11px/1 var(--mono); white-space: nowrap; }
+.chart .level { right: 100%; margin-right: 8px; transform: translateY(-50%); }
+.chart .time { top: 100%; margin-top: 8px; transform: translateX(-50%); }
 .chart .band { fill: rgba(125, 211, 252, 0.12); }
 .chart .line { fill: none; stroke: var(--text); stroke-width: 1.75; vector-effect: non-scaling-stroke; }
-.chart .dot { fill: var(--accent); }
+.chart .dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--accent); }
 .hint { color: var(--faint); font-size: 12.5px; max-width: 640px; }
 
 .readouts[data-state="sleep"] .val, .readouts[data-state="off"] .val { color: var(--faint); }

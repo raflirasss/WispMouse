@@ -87,6 +87,8 @@ const BTN_CK: usize = 36;
 const BTN_TRIES: usize = 3;
 /// Pause after WR_BTN and after each macro frame.
 const WRITE_PAUSE: Duration = Duration::from_millis(30);
+/// Longest wait for the answer to a macro frame.
+const MACRO_WAIT: Duration = Duration::from_millis(500);
 /// Wispmouse play mode: until any button is pressed (compx_keys::MACRO_MODE_ANY).
 const MACRO_MODE_ANY: u8 = 4;
 
@@ -918,6 +920,11 @@ impl Yjx {
     /// `request` waiting at most `wait` for the reply.
     fn request_with(&mut self, f: &Frame, expect: impl Fn(&[u8]) -> bool, wait: Duration) -> Result<Frame, String> {
         self.send(f)?;
+        self.reply(f, expect, wait)
+    }
+
+    /// Waits for the answer to `f`.
+    fn reply(&mut self, f: &Frame, expect: impl Fn(&[u8]) -> bool, wait: Duration) -> Result<Frame, String> {
         #[cfg(test)]
         if let Some(sim) = self.sim.as_mut() {
             return sim.reply.take().filter(|r| r[1] == f[1] && expect(r)).ok_or("mouse tidak merespon".into());
@@ -1288,21 +1295,25 @@ impl Driver for Yjx {
         res
     }
 
-    /// The Hub's `writeMacros`: the whole pool in chunks, 30 ms after each, then the commit. Nothing is answered and
-    /// the pool cannot be read back; a settings read before and after only shows that the mouse was listening.
+    /// The Hub's `writeMacros`: the whole pool in chunks, 30 ms after each, then the commit. The Hub waits for no answer;
+    /// a mouse that gives one (the Spirit, on the same chip, does) gets a lost frame again (`protocol::send_macro`). The
+    /// pool cannot be read back; a settings read before and after shows that the mouse was listening.
     fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
         let slots: Vec<_> = slots.iter().map(|m| m.as_ref().map(|m| m.events.clone()).unwrap_or_default()).collect();
         let (pool, used) = protocol::build_macro_pool(&slots)?;
         self.fresh_block(cx)?;
-        for f in protocol::req_macro_upload(&pool, used) {
-            if let Err(e) = self.send(&f) {
+        let sent = protocol::send_macro(&protocol::req_macro_upload(&pool, used), false, |f, silent| {
+            if let Err(e) = self.send(f) {
                 self.drop_device(cx, format!("koneksi terputus: {e}"));
                 return Err(format!("upload macro: {e}"));
             }
+            let answered = !silent && self.reply(f, |_| true, MACRO_WAIT).is_ok();
             sleep(WRITE_PAUSE);
-        }
+            Ok(answered)
+        });
         let r = self.read_settings();
         self.emit_stage(cx);
+        sent?;
         r.map(|_| ()).map_err(|e| format!("macro mungkin belum tersimpan, simpan lagi: {e}"))
     }
 
@@ -1410,6 +1421,11 @@ mod tests {
                 }
                 HELLO => data[4] = 80,
                 _ => {}
+            }
+            if [BULK_WR, COMMIT].contains(&f[1]) {
+                let mut r = *f;
+                r[0] = 0xAA;
+                self.reply = Some(r);
             }
             if !write {
                 let mut r = [0u8; LEN];

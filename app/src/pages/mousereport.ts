@@ -8,6 +8,7 @@ import { invoke, listen } from "../core/api";
 import { mouseSvg, type Part, type Tag } from "../buttons/mouseshape";
 import type { Shape } from "../buttons/shapes";
 import { play } from "../widgets/sound";
+import { numLocale, tr } from "../i18n";
 import type { DevState } from "../core/types";
 
 /** One button to try. `sends`: what Windows gets from it ("dpi" = only the driver hears it, null = it has another function now). */
@@ -37,6 +38,20 @@ const SAID: Record<Mark, string> = { ok: "ok", deaf: "DITEKAN, TIDAK TERBACA", n
 const SLOW_MS = 6000;
 
 const fold = (s: string) => s.trim().replace(/\s+/g, " ");
+
+/**
+ * The report in the language of the window: Rust writes it in Indonesian, line by line (replay.rs reads both).
+ * The recorded traffic is long and mostly bytes, so there only the words around them are looked up.
+ */
+const inLang = (text: string) =>
+  numLocale() === "id-ID" ? text : text.split("\n").map((l) => {
+    if (!/^\d+ (==|\w+ K\d)/.test(l)) return tr(l);
+    return l
+      .replace(/== (.+) ==$/, (_, what) => `== ${tr(what)} ==`)
+      .replace(/ -> GAGAL: (.+?)( x\d+)?$/, (_, why, times = "") => ` -> FAILED: ${tr(why)}${times}`)
+      .replace(/ -> kosong(?= x\d+$|$)/, " -> empty")
+      .replace(/\[disembunyikan, (\d+) byte\]/g, "[hidden, $1 bytes]");
+  }).join("\n");
 let app: App;
 /** The DPI in use, to notice the DPI button by what it does. */
 let dpiNow = "";
@@ -313,7 +328,7 @@ async function finish(read = () => invoke<string>("record_stop")) {
   const at = step;
   let text = "";
   try {
-    text = await read();
+    text = inLang(await read());
   } catch (e) {
     if (at === step) hide(), fail(e);
   }
@@ -332,8 +347,8 @@ function result(text: string) {
   const q = <T extends HTMLElement>(s: string) => b.querySelector<T>(s)!;
   const what = q<HTMLInputElement>("input"), box = q<HTMLTextAreaElement>("textarea"), note = q(".rec-note"), main = q(".primary");
   const fill = () => {
-    const told = [trouble && `Bermasalah: ${trouble}`, fold(what.value) && `Cerita: ${fold(what.value)}`].filter(Boolean).join("\n");
-    box.value = [told, tested, text].filter(Boolean).join("\n\n");
+    const told = [trouble && tr(`Bermasalah: ${trouble}`), fold(what.value) && `${tr("Cerita")}: ${fold(what.value)}`].filter(Boolean).join("\n");
+    box.value = [told, inLang(tested), text].filter(Boolean).join("\n\n");
   };
   const tell = (s: string, bad = false) => ((note.textContent = s), note.classList.toggle("bad", bad));
   /** Ready to copy, or copied: then the way into the chat plays. */
@@ -380,6 +395,8 @@ function result(text: string) {
   });
   what.focus();
 }
+
+export const startReport = () => start();
 
 export function initReport(a: App) {
   app = a;

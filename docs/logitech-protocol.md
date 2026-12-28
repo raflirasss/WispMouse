@@ -534,3 +534,13 @@ bukan bacaan. Saat dicas, status 1 atau 2 = penuh.
 Belum dicoba di mouse asli oleh aplikasi ini. OpenMouse sudah menulis dan mengembalikan DPI, nama, dan polling di satu G703 asli.
 
 Sumber: OpenMouse @da38edb (record lampu, letaknya, byte polling, uji tulis G703). Fakta saja: libratbag, Solaar, Piper.
+
+### Mode PC (laporan teman 2026-12-27, G PRO Wireless, Wispmouse 1.0.13)
+
+Mouse yang ditinggal G HUB dalam mode PC (getOnboardMode = 2) menjawab getCurrentProfile `00 00`: tidak ada profil yang jalan.
+Memorinya tetap terbaca (directory: 5 profil, hanya profil 1 aktif). Laporan mouse dulu membaca sektor 0 (directory) sebagai
+profil; sekarang membaca profil aktif pertama dari directory, dan menulis apakah G HUB (`lghub.exe`, `lghub_agent.exe`) berjalan.
+
+Di mode PC jendela hanya punya satu DPI dan polling; tombol, macro, lampu, profil, dan stage tampil sesudah "Pakai memori mouse"
+(setOnboardMode 1). Kalau sesudah itu mouse masih menjawab profil 0, profil aktif pertama dipilih (fn 3, `start_profile`).
+Belum dicoba di mouse asli.

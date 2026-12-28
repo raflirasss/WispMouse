@@ -178,7 +178,45 @@ fn macro_pool_matches_hub_encoding() {
     let k = |code| MacroEvent { kind: MacroKind::Key, code, down: true, delay: 0 };
     assert_eq!(event_type(&k(225)), 0x41);
     assert_eq!(event_type(&k(4)), 0x42);
+    // the wait is u16 LE; none before another event becomes 2 ms, none at the end stays
+    let slow = MacroEvent { delay: 300, ..k(4) };
+    let (pool, _) = build_macro_pool(&[vec![slow, k(4), MacroEvent { down: false, ..k(4) }]]).unwrap();
+    assert_eq!(&pool[64..76], &[0x2C, 1, 0x42, 4, 2, 0, 0x42, 4, 0, 0, 0x82, 4]);
+    assert!(build_macro_pool(&[vec![MacroEvent { delay: MACRO_DELAY_MAX + 1, ..slow }]]).is_err());
     assert!(build_macro_pool(&[vec![k(4); 201]]).is_err());
+}
+
+/// A frame without an answer goes out again; an upload that did not arrive is an error, unless the mouse never answers.
+#[test]
+fn macro_frames_go_out_again() {
+    let (pool, used) = build_macro_pool(&[autoclick_macro(1, 20)]).unwrap();
+    let frames = req_macro_upload(&pool, used);
+    let echo = |f: &Frame| { let mut r = *f; (r[0], r[3]) = (0xAA, 0x77); r };
+    // the mouse's answers: a whole copy; one with a hole is not an answer
+    assert!(frames.iter().all(|f| macro_answered(f, &echo(f))));
+    let mut torn = echo(&frames[0]);
+    torn[10] ^= 1;
+    assert!(!macro_answered(&frames[0], &torn) && !macro_answered(&frames[1], &echo(&frames[0])) && !macro_answered(&frames[0], &[]));
+
+    // which sends get no answer -> (result, what was sent)
+    let run = |proven: bool, lost: &dyn Fn(usize) -> bool| {
+        let mut sent = Vec::new();
+        let r = send_macro(&frames, proven, |f, _| {
+            sent.push(frames.iter().position(|x| x == f).unwrap());
+            Ok(!lost(sent.len() - 1))
+        });
+        (r.is_ok(), sent)
+    };
+    let all: Vec<usize> = (0..frames.len()).collect();
+    assert_eq!(all.len(), 3);
+    assert_eq!(run(true, &|_| false), (true, all.clone()));
+    assert_eq!(run(true, &|n| n == 1), (true, vec![0, 1, 1, 2]), "one lost on the way");
+    assert_eq!(run(true, &|n| n >= 1), (false, vec![0, 1, 1, 1]), "gone half way");
+    assert_eq!(run(true, &|_| true), (false, vec![0, 0, 0]), "asleep");
+    assert_eq!(run(false, &|n| n >= 1), (false, vec![0, 1, 1, 1]), "it does answer, and went away");
+    assert_eq!(run(false, &|_| true), (true, vec![0, 0, 0, 1, 2]), "never answers: as before");
+    // a broken connection stops at once
+    assert_eq!(send_macro(&frames, true, |_, _| Err("putus".into())), Err("putus".into()));
 }
 
 #[test]

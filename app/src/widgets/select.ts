@@ -23,7 +23,9 @@ const screen = (v: string) => `<b class="scr" data-p="${v}"><i></i></b>`;
 function sync(sel: HTMLSelectElement) {
   const b = buttons.get(sel);
   if (!b) return;
-  b.querySelector("span")!.textContent = label(sel);
+  const text = b.querySelector("span")!;
+  text.toggleAttribute("data-no-tr", !!sel.selectedOptions[0]?.matches("[data-no-tr]")); // a name the user typed
+  text.textContent = label(sel);
   if (sel.hasAttribute("data-screens")) b.querySelector(".scr")!.setAttribute("data-p", sel.value);
   b.disabled = sel.disabled;
   b.title = sel.title;
@@ -64,7 +66,7 @@ function open(sel: HTMLSelectElement) {
   // one that can't be chosen but says why (title) stays pointable, so its tooltip can show
   const off = (o: HTMLOptionElement) => (!o.disabled ? "" : o.title ? `aria-disabled="true" data-tip="${o.title}"` : "disabled");
   const item = (o: HTMLOptionElement) =>
-    `<button type="button" role="option" data-v="${encodeURIComponent(o.value)}" class="${o.selected ? "on" : ""}" ${off(o)} ${o.hidden ? "hidden" : ""}>${screens ? screen(o.value) : ""}<span>${o.innerHTML}</span></button>`;
+    `<button type="button" role="option" data-v="${encodeURIComponent(o.value)}" class="${o.selected ? "on" : ""}" ${off(o)} ${o.hidden ? "hidden" : ""}>${screens ? screen(o.value) : ""}<span ${o.matches("[data-no-tr]") ? "data-no-tr" : ""}>${o.innerHTML}</span></button>`;
   menu.classList.toggle("screens", screens);
   menu.innerHTML = [...sel.children]
     .map((c) =>

@@ -49,7 +49,7 @@ pub fn copy(text: &str, owner: isize) -> Result<(), String> {
 }
 
 pub fn file_name() -> String {
-    format!("wispmouse-laporan-{}.txt", crate::history::now())
+    format!("wispmouse-{}-{}.txt", if crate::i18n::is_en() { "report" } else { "laporan" }, crate::history::now())
 }
 
 /// `scrub` with this computer's names.

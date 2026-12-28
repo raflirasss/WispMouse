@@ -12,7 +12,7 @@ const RESTORE_ICON = '<svg viewBox="0 0 10 10"><rect x="0.5" y="2.5" width="7" h
 const syncMax = async () => {
   const m = await win.isMaximized();
   $("wc-max").innerHTML = m ? RESTORE_ICON : MAX_ICON;
-  $("wc-max").title = m ? "Restore" : "Maximize";
+  $("wc-max").title = m ? "Pulihkan" : "Maksimalkan";
   document.body.classList.toggle("maximized", m);
 };
 

@@ -5,7 +5,7 @@ body:not([data-tab="mouse"], [data-tab="buttons"]) .bar { display: none; }
 .readout .note.old::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.2' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='5'/%3E%3Cpath d='M6 3.2V6l1.8 1.2'/%3E%3C/svg%3E") center / contain no-repeat; }
 .cells.old:not([data-level="low"]) { opacity: 0.45; } /* a low battery stays as loud as ever */
 .readout .note { contain: inline-size; grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: 2px; }
-.cells[data-level="charge"] i.on { animation: charge 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * 0.08s); }
+.cells[data-level="charge"] i.on { animation: charge 1.6s ease-in-out 2.5; animation-delay: calc(var(--i) * 0.08s); }
 @keyframes charge { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 
 #stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

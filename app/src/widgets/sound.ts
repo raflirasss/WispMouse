@@ -12,7 +12,7 @@ import { type Lang } from "../i18n";
 const KEY = "spirit-ui";
 /** How loud each kind of sound is, 0..1 (0 = off), on top of the main volume. */
 export type Mix = { click: number; toggle: number; slide: number; dialog: number; notif: number };
-type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode; look?: number; sens?: Partial<Sens>; sub?: Record<string, string> };
+type Cfg = { sound: boolean; slideSound?: boolean; volume: number; mix?: Partial<Mix>; pack: string; motion: boolean; autoApply: boolean; theme: string; lang: Lang; langSet: boolean; statsRange: string; batRange: string; tourDone: boolean; seenVersion?: string; mode: Mode; look?: number; sens?: Partial<Sens>; sub?: Record<string, string>; /** the Macro tab shows the macros of this PC */ macroPc?: boolean; /** per model: the day it was first seen, 0 = the question of works.ts is answered */ works?: Record<string, number> };
 /** Fields of the Sensitivitas tab as typed (sens.ts); empty DPI / FOV = from the mouse / the game's default. */
 export type Sens = { from: string; to: string; sens: string; dpiA: string; dpiB: string; fovA: string; fovB: string };
 export type Mode = "dark" | "light" | "system";

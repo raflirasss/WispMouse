@@ -237,11 +237,12 @@ pub static CLICKS: AtomicU32 = AtomicU32::new(0);
 static DOWN: Mutex<u16> = Mutex::new(0);
 static QUIT: AtomicBool = AtomicBool::new(false);
 
-fn down(vk: u16) -> bool {
+pub(crate) fn down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) as u16 & 0x8000 != 0 }
 }
 
-fn emergency() -> bool {
+/// Ctrl+Alt+Esc
+pub(crate) fn emergency() -> bool {
     down(VK_CONTROL) && down(VK_MENU) && down(VK_ESCAPE)
 }
 
@@ -250,7 +251,7 @@ fn locked() -> bool {
 }
 
 /// One of Wispmouse's own windows. Its popups and the AUTO badge let clicks through (WS_EX_TRANSPARENT), so they don't count.
-fn is_own(top: HWND) -> bool {
+pub(crate) fn is_own(top: HWND) -> bool {
     let mut pid = 0u32;
     unsafe {
         GetWindowThreadProcessId(top, &mut pid);

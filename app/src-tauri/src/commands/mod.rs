@@ -25,7 +25,7 @@ pub type AutoCfg = Arc<Mutex<autoclick::Config>>;
 
 /// Every command the window may call. A command missing here does not exist for the window.
 pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    use crate::{cursor, update};
+    use crate::{cursor, mousetest, update};
     tauri::generate_handler![
         mouse::get_state,
         mouse::supported_mice,
@@ -51,12 +51,15 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         reports::record_state,
         reports::record_save,
         reports::report_copy,
+        mousetest::mouse_test_start,
+        mousetest::mouse_test_stop,
         popups::test_osd_sound,
         popups::set_notify_cfg,
         mouse::reset_mouse,
         backup::export_app_settings,
         backup::import_app_settings,
         settings::open_donate,
+        settings::open_old_version,
         backup::reset_app,
         backup::clear_data,
         presets::delete_presets,
@@ -64,6 +67,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         settings::set_lang,
         popups::set_notify,
         presets::save_preset,
+        presets::add_preset,
         presets::delete_preset,
         presets::apply_preset,
         presets::set_rules,
@@ -87,6 +91,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         mouse::set_mouse_screen,
         macros::save_macros,
         macros::bind_macro,
+        macros::set_pc_macros,
         cursor::cursor_state,
         cursor::cursor_import,
         cursor::cursor_save,

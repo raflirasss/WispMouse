@@ -8,6 +8,20 @@
 .upd-bar[hidden] { display: none; }
 #upd-get[hidden], .s-upd li[hidden] { display: none; }
 
+/* "Install the new version now?": what it changes, scrolling inside the dialog so the buttons stay in view */
+.modal:has(> .upd-new) { width: min(520px, 100%); max-height: calc(100vh - 48px); box-sizing: border-box; display: flex; flex-direction: column; }
+.modal:has(> .upd-new) > :not(.upd-new) { flex: none; }
+.modal:has(> .upd-new) > p { font-size: 12.5px; text-wrap: balance; }
+.upd-new { flex: 0 1 auto; min-height: 0; margin: 2px 0 14px; display: flex; flex-direction: column; gap: 12px; }
+.upd-from { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 8px; font: 13px var(--mono); color: var(--dim); }
+.upd-from i { font-style: normal; color: var(--faint); }
+.upd-from b { font-weight: 600; color: var(--accent); }
+.upd-from small { font: 12px var(--sans); color: var(--faint); }
+.upd-what { min-height: 0; max-height: 270px; overflow-y: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: left; }
+.upd-what > .log-g:first-child { margin-top: 0; }
+.upd-what li:last-child { margin-bottom: 0; }
+.upd-what > :is(.log-text, .log-none) { margin: 0; }
+
 /* changelog dialog: versions on the left, what changed on the right */
 .modal.log { width: min(760px, 100%); height: min(560px, 100%); padding: 0; text-align: left; display: flex; flex-direction: column; overflow: hidden; }
 .log-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 12px 20px; border-bottom: 1px solid var(--line); }
@@ -25,6 +39,8 @@
 .log-tag.new { background: var(--accent); color: var(--accent-ink); }
 .log-main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 22px 22px; }
 .log-main > h3 { margin: 0; font: 600 18px var(--mono); display: flex; align-items: center; gap: 8px; }
+.log-old { margin-left: auto; height: 28px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--dim); font: 500 12px var(--sans); cursor: pointer; }
+.log-old:hover { border-color: var(--faint); color: var(--text); }
 .log-date { margin: 2px 0 14px; font-size: 12px; color: var(--faint); }
 .log-g { margin-top: 14px; }
 .log-g h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }

@@ -393,6 +393,17 @@ fn blank(sector: &[u8]) -> bool {
     sector.iter().all(|&b| b == 0) || sector.iter().enumerate().all(|(i, &b)| b == 0xFF || (i == n - 1 && b == 0))
 }
 
+/// The profiles in the directory (sector 0): [sector MSB, sector LSB, enabled, 0] each, ended by FFFF or 0000.
+fn listed_profiles(directory: &[u8]) -> Vec<(u16, bool)> {
+    let entries = directory.chunks_exact(4).map(|e| (u16::from_be_bytes([e[0], e[1]]), e[2] == 1));
+    entries.take_while(|&(s, _)| s != 0 && s != 0xFFFF).collect()
+}
+
+/// G HUB runs (its window or the agent behind it): it puts the mouse back into PC mode.
+fn ghub_runs() -> bool {
+    crate::winutil::processes().iter().any(|n| ["lghub.exe", "lghub_agent.exe"].iter().any(|g| n.eq_ignore_ascii_case(g)))
+}
+
 /// What the window's edit is tied to: the profile's sector, its content and which profiles are enabled.
 fn draft_rev(sector: u16, profile: &[u8], directory: &[(u16, bool)]) -> u32 {
     let mut seen = profile[..profile.len().saturating_sub(2)].to_vec();
@@ -1947,10 +1958,8 @@ impl Logitech {
         if !STAGE_FORMATS.contains(&format) || !(0x80..=1024).contains(&size) {
             return Ok(Err(format!("format belum didukung ({what})")));
         }
-        // the directory: [sector MSB, sector LSB, enabled, 0] per profile, ended by FFFF or 0000
         let Some(dir) = self.read_memory(cx, 0, 32)? else { return Ok(Err(format!("fn 5 memoryRead directory ditolak ({what})"))) };
-        let entries = dir.chunks_exact(4).map(|e| (u16::from_be_bytes([e[0], e[1]]), e[2] == 1));
-        self.directory = entries.take_while(|&(s, _)| s != 0 && s != 0xFFFF).collect();
+        self.directory = listed_profiles(&dir);
         (self.count, self.macro_format) = (info[3], info[2]);
         let listed = self.directory.iter().any(|&(s, _)| s == sector);
         if !listed {
@@ -2016,6 +2025,16 @@ impl Logitech {
         let r = self.call(cx, self.feats.profiles, 3, &[0, sector]);
         self.feats.choose = None;
         r.map(|_| ())
+    }
+
+    /// In PC mode the mouse says that it runs profile 0, which is none. If it still says so in onboard mode, it gets its
+    /// first enabled profile. True = asked for one.
+    fn start_profile(&mut self, cx: &Ctx) -> bool {
+        if !self.writable() || self.profile.as_ref().is_none_or(|p| p.0 != 0) {
+            return false;
+        }
+        let first = self.directory.iter().find(|d| d.1).map(|d| d.0.to_be_bytes());
+        first.is_some_and(|[hi, low]| hi == 0 && self.choose(cx, low).is_ok())
     }
 
     /// Writes one user profile sector. The whitelist lets the memory functions through only for it, only while this runs.
@@ -3175,7 +3194,7 @@ impl Logitech {
             return Ok(());
         }
         if let Some(p) = self.report_read(cx, out, "0x8100 getOnboardMode", fi, 2, &[])? {
-            out.push(format!("Mode: {} (1 = onboard, 2 = PC)", p[0]));
+            out.push(format!("Mode: {} (1 = onboard, 2 = PC), G HUB berjalan: {}", p[0], if ghub_runs() { "ya" } else { "tidak" }));
         }
         let info = self.report_read(cx, out, "0x8100 getInfo", fi, 0, &[])?;
         let size = info.as_ref().map(|p| u16::from_be_bytes([p[7], p[8]]) as usize);
@@ -3197,8 +3216,16 @@ impl Logitech {
             dir.extend_from_slice(&p[..16]);
         }
         out.push(format!("Directory: {}", bytes(&dir)));
+        // in PC mode no profile runs (0): the first enabled one is shown, it is the one the mouse goes back to
+        if sector == Some(0) {
+            let listed = listed_profiles(&dir);
+            sector = listed.iter().find(|p| p.1).or(listed.first()).map(|p| p.0);
+            if let Some(s) = sector {
+                out.push(format!("Tidak ada profil yang sedang dipakai, jadi yang dibaca profil 0x{s:04X} dari memori"));
+            }
+        }
         let (Some(size), Some([0, low @ ..])) = (size.filter(|s| (0x80..=1024).contains(s)), sector.map(u16::to_be_bytes)) else {
-            out.push("Sektor profil aktif: tidak dibaca (ukuran atau nomor sektor tidak dikenal)".into());
+            out.push("Sektor profil: tidak dibaca (ukuran atau nomor sektor tidak dikenal)".into());
             return Ok(());
         };
         let low = low[0];
@@ -3209,7 +3236,7 @@ impl Logitech {
             let [hi, lo] = (from as u16).to_be_bytes();
             let what = format!("Sektor profil, byte 0x{from:03X}");
             let Some(p) = self.report_read(cx, out, &what, fi, 5, &[0, low, hi, lo])? else {
-                out.push("Sektor profil aktif: tidak lengkap".into());
+                out.push("Sektor profil: tidak lengkap".into());
                 return Ok(());
             };
             data[from..from + 16].copy_from_slice(&p[..16]);
@@ -3219,7 +3246,7 @@ impl Logitech {
         let crc = if ok { "cocok" } else { "TIDAK cocok" };
         let format = info.map(|p| p[1]).filter(|f| STAGE_FORMATS.contains(f));
         let shown = if format.is_some() { size } else { size.min(PROFILE_NAME.start) };
-        out.push(format!("Sektor profil aktif, {size} byte, CRC {crc} (dicek sebelum disensor). Nama profil (byte 0xA0..0xCF) diganti \"..\":"));
+        out.push(format!("Sektor profil, {size} byte, CRC {crc} (dicek sebelum disensor). Nama profil (byte 0xA0..0xCF) diganti \"..\":"));
         if shown < size {
             out.push(format!("Format profil tidak dikenal: letak namanya tidak diketahui, hanya byte 0x000..0x{:03X} yang ditulis, sisanya tidak disertakan.", shown - 1));
         }
@@ -3578,6 +3605,9 @@ impl Driver for Logitech {
         let want = extra_changes(self.caps(), &new, &cur)?;
         let wrote = self.write_settings(cx, &new, &cur, &want);
         let mut after = self.read_settings(cx);
+        if wrote.is_ok() && want.contains(&(X_PROFILE, MODE_ONBOARD)) && self.start_profile(cx) {
+            after = self.read_settings(cx);
+        }
         if let (Some((dpi, count, stage)), Some(a), true) = (stage_back, &after, wrote.is_ok()) {
             if self.staged && (a.dpi, a.dpi_count) == (dpi, count) && a.active_stage != stage {
                 let slot = self.profile.as_ref().and_then(|(_, s)| s.get(stage.saturating_sub(1) as usize)).map(|(s, _)| *s);
@@ -4511,6 +4541,39 @@ mod tests {
             edit(&mut lg, &c, |s| (s.rate_idx, s.dpi[0]) = (2, 1250)).unwrap();
             let s = c.state().settings.unwrap();
             assert_eq!((s.rate_idx, s.dpi[0]), (2, 1250));
+        }
+    }
+
+    /// A friend's G PRO Wireless in PC mode, as G HUB left it (report of 2026-12-27): no profile runs, only profile 1 is
+    /// enabled. One switch brings all of its features back, also when the mouse goes on saying "profile 0".
+    #[test]
+    fn g_pro_wireless_in_pc_mode_gets_everything_back_with_its_memory() {
+        for stuck in [false, true] {
+            let (mut lg, _) = friend(true);
+            let f = lg.fake.as_mut().unwrap();
+            (f.mode, f.current) = (MODE_HOST, if stuck { 0 } else { 1 });
+            (lg.profile, lg.directory, lg.raw, lg.format, lg.buttons) = (None, Vec::new(), Vec::new(), 0, 0);
+            let c = cx();
+            lg.read_all(&c);
+            let st = c.state();
+            let caps = st.caps.unwrap();
+            assert_eq!((st.settings.unwrap().dpi_count, st.stored.is_none(), st.error), (1, true, None));
+            assert!(!caps.buttons && !caps.macros && !caps.onboard.stages_on_save && caps.onboard.lighting.is_none());
+            // the report shows profile 1, not the directory
+            let text = lg.report(&c);
+            for want in ["Mode: 2 (1 = onboard, 2 = PC), G HUB berjalan: ", "Profil aktif: 0x0000", "yang dibaca profil 0x0001", "CRC cocok", "  000: 01 01 00 90 01 20 03", "Stage (slot, DPI): [(0, 400), (1, 800), (2, 1600), (3, 3200), (4, 6400)]"] {
+                assert!(text.contains(want), "{want}\n{text}");
+            }
+            assert!(writes(&mut lg).is_empty());
+
+            edit(&mut lg, &c, |s| s.extras.extend([(X_PROFILE.to_string(), MODE_ONBOARD as u16)])).unwrap();
+            let st = c.state();
+            let (s, caps) = (st.settings.unwrap(), st.caps.unwrap());
+            let o = &caps.onboard;
+            assert_eq!((s.dpi_count, st.profile, st.error), (5, Some(1), None), "{stuck}");
+            assert!(caps.buttons && caps.macros && o.save_permanent && o.stages_on_save && o.buttons_on_save && o.rate_on_save && o.light_on_save);
+            assert_eq!((o.remappable.len(), o.profiles, st.light.is_some()), (8, 5, true));
+            assert_eq!(st.stored.unwrap().enabled, [true, false, false, false, false]);
         }
     }
 
@@ -5822,7 +5885,7 @@ mod tests {
                     self.stage = self.memory(p[1])[1]; // a loaded profile starts on its default stage
                     vec![]
                 }
-                (11, 4) => vec![0, self.current],
+                (11, 4) => vec![0, if self.mode == MODE_HOST { 0 } else { self.current }],
                 (11, 5) => {
                     let at = u16::from_be_bytes([p[2], p[3]]) as usize;
                     self.memory(p[1])[at..at + 16].to_vec()

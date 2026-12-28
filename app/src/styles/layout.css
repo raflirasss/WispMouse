@@ -12,6 +12,7 @@ body[data-tab="settings"] > .blocker, body[data-tab="devices"] > .blocker, body[
 body[data-tab="stats"] > .blocker[data-why="detected"],
 body[data-tab="clicktest"] > .blocker[data-why="detected"],
 body[data-tab="autoclick"] > .blocker[data-why="detected"],
+body[data-tab="macro"] > .blocker[data-why="detected"],
 body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
 .page[hidden] { display: none !important; } /* beats the display: grid of the mouse page */
 .page[data-page="mouse"] {
@@ -81,7 +82,7 @@ body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
   border-bottom: 1px solid var(--line);
 }
 .rows li.empty { display: block; padding: 12px 0; color: var(--faint); }
-.rows li.preset { grid-template-columns: 1fr auto auto; padding: 8px 0; }
+.rows li.preset { grid-template-columns: 1fr auto auto auto; padding: 8px 0; }
 .pinfo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pinfo .pname small { font-weight: 400; color: var(--faint); }
 .pinfo .chips { margin-top: 0; }
@@ -100,6 +101,12 @@ body[data-tab="battery"] > .blocker[data-why="detected"] { display: none; }
   border-radius: 6px;
 }
 .add input:focus { outline: none; border-color: var(--accent); }
+.add.pairs { display: grid; grid-template-columns: 1fr auto; } /* both buttons equally wide */
+/* a pasted preset, before it is added */
+.code-new { display: grid; gap: 4px; margin: 14px 0; padding: 12px; border: 1px solid var(--line-2); border-radius: 8px; text-align: left; }
+.code-new b { font-size: 14px; overflow-wrap: anywhere; }
+.code-new small { font-size: 12px; color: var(--dim); }
+.code-new .chips { margin-top: 6px; }
 .add select { flex: 1; min-width: 220px; height: 32px; }
 .page[data-page="presets"] button,
 .page[data-page="settings"] button,

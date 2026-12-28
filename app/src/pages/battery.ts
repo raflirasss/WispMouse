@@ -99,15 +99,18 @@ export function batteryStats(s: BatteryInfo["samples"]) {
   return { perDay: secs >= DAY ? drop / (secs / DAY) : null, perHour: secs >= 3600 ? drop / (secs / 3600) : null, charges, lastCharge };
 }
 
-/** Battery line over the chosen range as plain SVG; charging periods are shaded. */
+/**
+ * Battery line over the chosen range; charging periods are shaded. Only the lines stretch with the window:
+ * the labels and the dot are HTML over them, placed by percentage, so they keep their shape at any width.
+ */
 export function renderBattery(el: HTMLElement, info: BatteryInfo, spanSecs = 7 * DAY) {
-  const W = 860;
-  const H = 220;
-  const pad = { l: 36, r: 12, t: 12, b: 26 };
+  const W = 1000; // both sides of the plot in its own units, whatever its size on screen
   const now = Date.now() / 1000;
   const t0 = now - spanSecs;
-  const x = (t: number) => pad.l + ((t - t0) / (now - t0)) * (W - pad.l - pad.r);
-  const y = (p: number) => pad.t + (1 - p / 100) * (H - pad.t - pad.b);
+  const x = (t: number) => ((t - t0) / (now - t0)) * W;
+  const y = (p: number) => (1 - p / 100) * W;
+  const left = (t: number) => `left:${(x(t) / W) * 100}%`;
+  const top = (p: number) => `top:${100 - p}%`;
 
   const s = info.samples.filter((v) => v.t >= t0);
   if (!s.length) {
@@ -115,21 +118,20 @@ export function renderBattery(el: HTMLElement, info: BatteryInfo, spanSecs = 7 *
     return;
   }
 
-  const bands = chargingTimes(s).map(([from, to]) => `<rect class="band" x="${x(from)}" y="${pad.t}" width="${Math.max(2, x(to) - x(from))}" height="${H - pad.t - pad.b}"/>`);
-  const paths = levelLines(s, x, y);
-
-  const grid = [0, 20, 50, 100]
-    .map((p) => `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(p)}" y2="${y(p)}"/><text class="ax" x="${pad.l - 6}" y="${y(p) + 4}" text-anchor="end">${p}</text>`)
-    .join("");
-  const ticks = timeTicks(now, spanSecs);
-  const days = ticks.map(({ t, label }) => `<text class="ax" x="${x(t)}" y="${H - 6}" text-anchor="middle">${label}</text>`).join("");
+  const bands = chargingTimes(s).map(([from, to]) => `<rect class="band" x="${x(from)}" y="0" width="${Math.max(2, x(to) - x(from))}" height="${W}"/>`);
+  const levels = [0, 20, 50, 100];
   const last = [...s].reverse().find((v) => v.p != null);
 
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Riwayat baterai">
-    ${bands.join("")}${grid}${days}
-    ${paths.map((p) => `<path class="line" d="${p}"/>`).join("")}
-    ${last ? `<circle class="dot" cx="${x(last.t)}" cy="${y(last.p!)}" r="3.5"/>` : ""}
-  </svg>`;
+  el.innerHTML = `<div class="plot">
+    <svg viewBox="0 0 ${W} ${W}" preserveAspectRatio="none" role="img" aria-label="Riwayat baterai">
+      ${bands.join("")}
+      ${levels.map((p) => `<line class="grid" x1="0" x2="${W}" y1="${y(p)}" y2="${y(p)}"/>`).join("")}
+      ${levelLines(s, x, y).map((d) => `<path class="line" d="${d}"/>`).join("")}
+    </svg>
+    ${levels.map((p) => `<span class="ax level" style="${top(p)}">${p}</span>`).join("")}
+    ${timeTicks(now, spanSecs).map(({ t, label }) => `<span class="ax time" style="${left(t)}">${label}</span>`).join("")}
+    ${last ? `<i class="dot" style="${left(last.t)};${top(last.p!)}"></i>` : ""}
+  </div>`;
 }
 
 /** When the battery was charging: [start, end] of each time. */

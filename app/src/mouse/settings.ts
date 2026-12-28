@@ -7,7 +7,7 @@ import { type Extra, type Settings } from "../core/types";
 import { EXPLAIN } from "../data/explain";
 import { paintRange } from "../widgets/sound";
 import { hzTip } from "./header";
-import { memoryMouse, memoryUnused, pcMode, shownExtras } from "./modes";
+import { memoryMouse, memoryUnused, memoryUnusedText, pcMode, shownExtras } from "./modes";
 import { dpiToPos } from "./sliders";
 
 let lastExtras = "";
@@ -46,11 +46,13 @@ export function renderStages(s: Settings) {
   const onb = pcMode() != null; // the reason and the way out are in #onb-note
   const away = memoryUnused();
   $("onb-note").hidden = !onb && !away;
+  $("onb-note").classList.toggle("away", away);
+  $("onb-title").hidden = !away;
   $("to-pc-dpi").hidden = !onb || onSave;
   $("to-memory").hidden = !away;
   $<HTMLButtonElement>("to-memory").disabled = app.busy || !live();
   const onbText = away
-    ? "Mouse sedang diatur dari PC, jadi stage di memorinya tidak dipakai"
+    ? memoryUnusedText()
     : onSave
     ? "Stage DPI disimpan di memori mouse. Ubah angkanya, lalu tekan Simpan permanen."
     : 'Stage ini tersimpan di profil mouse. Klik nomor untuk pindah stage. Untuk mengubah angka DPI, pilih Mode profil "Dari PC".';

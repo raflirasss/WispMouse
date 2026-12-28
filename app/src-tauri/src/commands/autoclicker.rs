@@ -13,6 +13,7 @@ use crate::{autoclick, indicator, osd, protocol};
 #[tauri::command]
 pub fn set_autoclick(app: AppHandle, cfg: autoclick::Config) -> Result<PrefsView, String> {
     cfg.validate()?;
+    app.state::<Store>().get().pc_macros.clash(&cfg)?;
     *app.state::<AutoCfg>().lock().unwrap() = cfg.clone();
     app.state::<Store>().update(|p| p.autoclick = cfg);
     Ok(prefs_view(&app))

@@ -38,6 +38,8 @@
 @keyframes lt-blink { 0% { opacity: var(--b); } 50% { opacity: 0.05; } }
 @keyframes lt-rainbow { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
 body.no-motion .lt-preview *, body.no-motion .lt-preview { animation: none !important; }
+/* another window is in front: the effect waits, see motion.css */
+.lt-preview.away, .lt-preview.away * { animation-play-state: paused !important; }
 
 .lt-opts { max-width: none; }
 .lt-opts small { font-size: 11.5px; color: var(--faint); }

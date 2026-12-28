@@ -4,10 +4,11 @@ use tauri::{AppHandle, Manager};
 
 use super::blocking;
 use super::mouse::need;
+use super::settings::{prefs_view, PrefsView};
 use crate::device::{self, Cmd, Handle};
 use crate::prefs::{self, Store};
 use crate::protocol::{self, Button};
-use crate::driver;
+use crate::{driver, pcmacro};
 
 /// Macro slot used by the onboard autoclicker (the last of the 10).
 pub const ONBOARD_SLOT: u8 = 9;
@@ -249,6 +250,16 @@ pub async fn bind_macro(app: AppHandle, button: usize, slot: u8, mode: u8, count
         dev.call_on(profile, device::CALL, move |r| Cmd::ApplyButtons(buttons, None, r))
     })
     .await
+}
+
+/// The macros this PC plays itself (pcmacro.rs), all at once. At work right away; the mouse is not involved.
+#[tauri::command]
+pub fn set_pc_macros(app: AppHandle, cfg: pcmacro::Config) -> Result<PrefsView, String> {
+    cfg.validate()?;
+    cfg.clash(&app.state::<Store>().get().autoclick)?;
+    pcmacro::configure(cfg.clone());
+    app.state::<Store>().update(|p| p.pc_macros = cfg);
+    Ok(prefs_view(&app))
 }
 
 #[cfg(test)]

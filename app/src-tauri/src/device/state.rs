@@ -36,6 +36,8 @@ pub struct State {
     pub stored: Option<driver::Stored>,
     /// The mouse came in by its protocol family and its model is not in the driver's list: only basic settings.
     pub unknown_model: bool,
+    /// Windows does not run this mouse's own keyboard (`hid::keyboard_blocked`): its key macros type nothing.
+    pub keys_blocked: bool,
     /// The mice to choose from; empty while there is only one (`device/mice.rs`).
     pub mice: Vec<Mouse>,
     /// Counts up when another of them is taken into use: two mice can have the same driver and model.

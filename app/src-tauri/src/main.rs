@@ -10,6 +10,8 @@ mod history;
 mod i18n;
 mod indicator;
 mod osd;
+mod mousetest;
+mod pcmacro;
 mod prefs;
 mod protocol;
 mod rec;
@@ -82,6 +84,7 @@ fn main() {
         RunEvent::ExitRequested { api, code, .. } if code.is_none() => api.prevent_exit(),
         RunEvent::Exit => {
             autoclick::quit();
+            pcmacro::quit();
             app.state::<Arc<stats::Stats>>().save()
         }
         _ => {}

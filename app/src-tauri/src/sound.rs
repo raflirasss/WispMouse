@@ -1,10 +1,11 @@
 //! Short sounds for the popups, synthesized in memory (no audio files).
 //!
-//! The audio never sleeps: while popup sounds are on, one small thread keeps a waveOut stream open and feeds it
-//! 23 ms blocks (an inaudible tone when nothing plays), so the audio device (Bluetooth / USB headsets) never goes to
-//! sleep and a sound can start right away. Sounds are mixed into that stream, so they never cut each other off.
-//! Turning popup sounds off in Settings closes the stream (then the device may sleep). Costs a little CPU, no extra
-//! RAM to speak of.
+//! The audio never sleeps: while popup sounds are on, one small thread keeps a waveOut stream open that plays an
+//! inaudible tone when nothing else does, so the audio device (Bluetooth / USB headsets) never goes to sleep and a sound can
+//! start right away. While nothing plays, that is one wave that Windows itself repeats (`Out::rest`), so the thread sleeps:
+//! feeding the tone in 23 ms blocks took twice the CPU, three quarters of all the app used while idle. Sounds are mixed into
+//! 23 ms blocks of the same stream, so they never cut each other off. Turning popup sounds off in Settings closes the stream
+//! (then the device may sleep).
 //!
 //! - DPI: two quick notes; the higher the stage, the higher the pitch
 //! - polling / preset / info: one soft tick
@@ -15,16 +16,17 @@
 
 use std::collections::HashMap;
 use std::f32::consts::TAU;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::Media::Audio::{
-    waveOutClose, waveOutOpen, waveOutPrepareHeader, waveOutReset, waveOutUnprepareHeader, waveOutWrite, CALLBACK_EVENT,
-    HWAVEOUT, WAVEFORMATEX, WAVEHDR, WAVE_MAPPER, WHDR_DONE,
+    waveOutBreakLoop, waveOutClose, waveOutGetPosition, waveOutOpen, waveOutPrepareHeader, waveOutReset, waveOutUnprepareHeader,
+    waveOutWrite, CALLBACK_EVENT, HWAVEOUT, WAVEFORMATEX, WAVEHDR, WAVE_MAPPER, WHDR_BEGINLOOP, WHDR_DONE, WHDR_ENDLOOP,
 };
+use windows_sys::Win32::Media::{MMTIME, TIME_SAMPLES};
 use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use crate::osd::{Kind, Meter, Msg};
@@ -41,6 +43,10 @@ const BLOCK: usize = 512;
 const BLOCKS: usize = 4;
 /// While nothing plays, reopen the stream now and then, so it follows a newly connected default audio device.
 const REOPEN_IDLE: Duration = Duration::from_secs(60);
+/// The stream rests this long after the last sound: a row of quick clicks stays in one go.
+const REST_AFTER: Duration = Duration::from_secs(1);
+/// While it rests nothing is written, so this often it is asked whether it still plays (the device may be gone).
+const LOOK_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Key {
@@ -128,8 +134,19 @@ struct Out {
     event: HANDLE,
     hdrs: Vec<Box<WAVEHDR>>,
     bufs: Vec<Vec<f32>>,
+    /// One whole wave of the tone, repeated while the stream rests.
+    wave: Vec<f32>,
+    wave_hdr: Box<WAVEHDR>,
+    /// Where the tone is in its wave, so it runs on smoothly from block to block.
+    tone: usize,
+    /// Nothing is fed: the wave repeats by itself.
+    resting: bool,
+    /// Samples played at the last look.
+    played: u32,
     opened: Instant,
 }
+
+const HDR: u32 = std::mem::size_of::<WAVEHDR>() as u32;
 
 impl Out {
     fn open() -> Option<Out> {
@@ -152,23 +169,53 @@ impl Out {
                 CloseHandle(event);
                 return None;
             }
-            let mut out = Out { hwo, event, hdrs: Vec::new(), bufs: vec![vec![0f32; BLOCK]; BLOCKS], opened: Instant::now() };
-            for i in 0..BLOCKS {
+            let prepared = |buf: &mut Vec<f32>| {
                 let mut h: Box<WAVEHDR> = Box::new(std::mem::zeroed());
-                h.lpData = out.bufs[i].as_mut_ptr() as *mut u8;
-                h.dwBufferLength = (BLOCK * 4) as u32;
-                waveOutPrepareHeader(hwo, &mut *h, std::mem::size_of::<WAVEHDR>() as u32);
-                out.hdrs.push(h);
-            }
-            TONE_AT.store(0, Ordering::Relaxed); // the tone starts at zero too: no tick
-            // start with silence in every block
-            for h in out.hdrs.iter_mut() {
-                if waveOutWrite(hwo, &mut **h, std::mem::size_of::<WAVEHDR>() as u32) != 0 {
-                    return None; // Drop closes it
-                }
-            }
-            Some(out)
+                h.lpData = buf.as_mut_ptr() as *mut u8;
+                h.dwBufferLength = (buf.len() * 4) as u32;
+                waveOutPrepareHeader(hwo, &mut *h, HDR);
+                h.dwFlags |= WHDR_DONE; // free to fill
+                h
+            };
+            let mut bufs = vec![vec![0f32; BLOCK]; BLOCKS];
+            let mut wave = vec![0f32; TONE_LEN];
+            let hdrs = bufs.iter_mut().map(prepared).collect();
+            let wave_hdr = prepared(&mut wave);
+            // the tone starts at zero: no tick
+            let mut out = Out { hwo, event, hdrs, bufs, wave, wave_hdr, tone: 0, resting: false, played: 0, opened: Instant::now() };
+            out.rest().then_some(out) // Drop closes it
         }
+    }
+
+    /// Hand the tone over to Windows: after what is queued, one wave of it repeats until `wake`. False = not
+    /// now: the wave is still leaving the last rest, or the device went away (`feed` notices that).
+    fn rest(&mut self) -> bool {
+        if self.wave_hdr.dwFlags & WHDR_DONE == 0 {
+            return false;
+        }
+        mix(&mut Vec::new(), &mut self.wave, 0, &mut self.tone); // a whole wave: the tone is where it was afterwards
+        self.wave_hdr.dwFlags |= WHDR_BEGINLOOP | WHDR_ENDLOOP;
+        self.wave_hdr.dwLoops = u32::MAX;
+        self.resting = unsafe { waveOutWrite(self.hwo, &mut *self.wave_hdr, HDR) } == 0;
+        self.resting
+    }
+
+    /// Leave the rest at the end of the wave that plays now (at most 55 ms); what was fed follows it without a gap. Windows
+    /// ignores this while blocks from before the rest still play, so it is asked until the wave is done.
+    fn wake(&mut self) {
+        self.resting = false;
+        if self.wave_hdr.dwFlags & WHDR_DONE == 0 {
+            unsafe { waveOutBreakLoop(self.hwo) };
+        }
+    }
+
+    /// The device still plays: it is further than at the last look.
+    fn plays(&mut self) -> bool {
+        let mut t: MMTIME = unsafe { std::mem::zeroed() };
+        t.wType = TIME_SAMPLES;
+        let ok = unsafe { waveOutGetPosition(self.hwo, &mut t, std::mem::size_of::<MMTIME>() as u32) } == 0;
+        let now = unsafe { t.u.sample };
+        ok && std::mem::replace(&mut self.played, now) != now
     }
 
     /// Refill every finished block with the next slice of the mix. False when the device went away.
@@ -177,9 +224,9 @@ impl Out {
             if self.hdrs[i].dwFlags & WHDR_DONE == 0 {
                 continue;
             }
-            mix(voices, &mut self.bufs[i], VOLUME.load(Ordering::Relaxed));
+            mix(voices, &mut self.bufs[i], VOLUME.load(Ordering::Relaxed), &mut self.tone);
             let h = &mut *self.hdrs[i];
-            if unsafe { waveOutWrite(self.hwo, h, std::mem::size_of::<WAVEHDR>() as u32) } != 0 {
+            if unsafe { waveOutWrite(self.hwo, h, HDR) } != 0 {
                 return false;
             }
         }
@@ -193,18 +240,19 @@ impl Out {
         while Instant::now() < end {
             if !faded {
                 if let Some(i) = (0..BLOCKS).find(|&i| self.hdrs[i].dwFlags & WHDR_DONE != 0) {
-                    mix(&mut Vec::new(), &mut self.bufs[i], 0);
+                    mix(&mut Vec::new(), &mut self.bufs[i], 0, &mut self.tone);
                     for (j, s) in self.bufs[i].iter_mut().enumerate() {
                         *s *= 1.0 - (j + 1) as f32 / BLOCK as f32;
                     }
-                    if unsafe { waveOutWrite(self.hwo, &mut *self.hdrs[i], std::mem::size_of::<WAVEHDR>() as u32) } != 0 {
+                    if unsafe { waveOutWrite(self.hwo, &mut *self.hdrs[i], HDR) } != 0 {
                         return;
                     }
                     faded = true;
                 }
-            } else if self.hdrs.iter().all(|h| h.dwFlags & WHDR_DONE != 0) {
+            } else if self.hdrs.iter().chain([&self.wave_hdr]).all(|h| h.dwFlags & WHDR_DONE != 0) {
                 return;
             }
+            self.wake();
             self.wait(30);
         }
     }
@@ -220,8 +268,8 @@ impl Drop for Out {
     fn drop(&mut self) {
         unsafe {
             waveOutReset(self.hwo);
-            for h in self.hdrs.iter_mut() {
-                waveOutUnprepareHeader(self.hwo, &mut **h, std::mem::size_of::<WAVEHDR>() as u32);
+            for h in self.hdrs.iter_mut().chain([&mut self.wave_hdr]) {
+                waveOutUnprepareHeader(self.hwo, &mut **h, HDR);
             }
             waveOutClose(self.hwo);
             CloseHandle(self.event);
@@ -238,16 +286,14 @@ struct Voice {
 /// The keep-awake tone: 18 Hz at about -77 dB. Too low for the ear, but never all zeros.
 const TONE_LEN: usize = 1225; // samples in one wave: 22050 / 18
 const TONE_PEAK: f32 = 2e-4;
-/// Where the tone is in its wave, so it runs on smoothly from block to block.
-static TONE_AT: AtomicUsize = AtomicUsize::new(0);
 
 /// Add up what is playing into one block, dropping finished sounds. Under it runs the keep-awake tone: many audio
 /// devices power themselves down after a moment of pure digital silence and then swallow the start of the next
 /// sound. (White noise did the same job, but could be heard as a hiss on sensitive headphones.) `vol` (0..=100 %)
-/// scales the sounds only, so the tone stays the same at any volume.
-fn mix(voices: &mut Vec<Voice>, buf: &mut [f32], vol: u8) {
+/// scales the sounds only, so the tone stays the same at any volume. `tone_at`: where the tone is in its wave.
+fn mix(voices: &mut Vec<Voice>, buf: &mut [f32], vol: u8, tone_at: &mut usize) {
     let vol = vol.min(100) as i32;
-    let at = TONE_AT.load(Ordering::Relaxed);
+    let at = *tone_at;
     for (j, o) in buf.iter_mut().enumerate() {
         let tone = TONE_PEAK * (TAU * ((at + j) % TONE_LEN) as f32 / TONE_LEN as f32).sin();
         let mut sum = 0i32;
@@ -258,7 +304,7 @@ fn mix(voices: &mut Vec<Voice>, buf: &mut [f32], vol: u8) {
         }
         *o = ((sum * vol / 100) as f32 / 32768.0 + tone).clamp(-1.0, 1.0);
     }
-    TONE_AT.store((at + buf.len()) % TONE_LEN, Ordering::Relaxed);
+    *tone_at = (at + buf.len()) % TONE_LEN;
     for v in voices.iter_mut() {
         v.pos += buf.len();
     }
@@ -271,22 +317,22 @@ fn run(rx: Receiver<Cmd>) {
     let mut out: Option<Out> = None;
     let mut want = false;
     let mut retry_at = Instant::now();
+    let mut last_sound = Instant::now();
     loop {
-        // take commands: block while closed, otherwise just look
-        let next = if out.is_some() {
-            match rx.try_recv() {
-                Ok(c) => Some(c),
-                Err(std::sync::mpsc::TryRecvError::Empty) => None,
-                Err(_) => return,
-            }
-        } else {
-            let wait = if want { Duration::from_millis(1000) } else { Duration::from_secs(3600) };
-            match rx.recv_timeout(wait) {
-                Ok(c) => Some(c),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(_) => return,
-            }
+        // take commands: just look while a sound plays, else sleep until one comes
+        let sleep = match &out {
+            Some(o) if !o.resting => Duration::ZERO,
+            Some(_) => LOOK_EVERY,
+            None if !voices.is_empty() => retry_at.saturating_duration_since(Instant::now()),
+            None if want => Duration::from_millis(1000),
+            None => Duration::from_secs(3600),
         };
+        let next = match rx.recv_timeout(sleep) {
+            Ok(c) => Some(c),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(_) => return,
+        };
+        let looked = next.is_none();
         match next {
             Some(Cmd::Power(on)) => {
                 want = on;
@@ -312,16 +358,28 @@ fn run(rx: Receiver<Cmd>) {
             out = Out::open();
             if out.is_none() {
                 retry_at = Instant::now() + Duration::from_secs(2); // no audio device right now: try again later
+                voices.clear(); // a sound that is seconds late is worse than none
             }
         }
         let Some(o) = out.as_mut() else { continue };
+        if voices.is_empty() && o.resting {
+            if o.opened.elapsed() >= REOPEN_IDLE {
+                o.fade_out();
+                out = None; // quietly reopen to follow the current default device
+            } else if looked && !o.plays() {
+                out = None; // it stopped without a word: reopen
+            }
+            continue;
+        }
+        if !voices.is_empty() {
+            last_sound = Instant::now();
+        }
         if !o.feed(&mut voices) {
             out = None; // device removed / changed: reopen on the next round
             continue;
         }
-        if voices.is_empty() && o.opened.elapsed() >= REOPEN_IDLE {
-            o.fade_out();
-            out = None; // quietly reopen to follow the current default device
+        o.wake();
+        if voices.is_empty() && last_sound.elapsed() >= REST_AFTER && o.rest() {
             continue;
         }
         o.wait(30);
@@ -395,12 +453,12 @@ mod tests {
     fn mixer_plays_out_and_ticks_replace_each_other() {
         let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; 600]), pos: 0 }];
         let mut buf = vec![0f32; BLOCK];
-        mix(&mut voices, &mut buf, 100);
+        mix(&mut voices, &mut buf, 100, &mut 0);
         assert!(buf.iter().all(|&s| (993.0..=1007.0).contains(&step(s)))); // the sound plus the tiny keep-awake tone
-        mix(&mut voices, &mut buf, 100);
+        mix(&mut voices, &mut buf, 100, &mut 0);
         assert!(voices.is_empty() && step(buf[87]) > 990.0 && step(buf[88]).abs() <= 7.0); // 88 samples left, then only the tone
         // "silence" is never all zeros (that is what lets devices doze off), but stays inaudible
-        mix(&mut voices, &mut buf, 100);
+        mix(&mut voices, &mut buf, 100, &mut 0);
         assert!(buf.iter().any(|&s| s != 0.0) && buf.iter().all(|&s| step(s).abs() <= 7.0));
         assert!(Key::Dpi(2).is_tick() && !Key::Charge.is_tick());
     }
@@ -409,13 +467,58 @@ mod tests {
     fn volume_scales_sounds_but_not_the_tone() {
         let mut buf = vec![0f32; BLOCK];
         let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; BLOCK]), pos: 0 }];
-        mix(&mut voices, &mut buf, 25);
+        mix(&mut voices, &mut buf, 25, &mut 0);
         assert!(buf.iter().all(|&s| (243.0..=257.0).contains(&step(s)))); // a quarter of the sound, tone unchanged
         let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; BLOCK]), pos: 0 }];
-        mix(&mut voices, &mut buf, 0);
+        mix(&mut voices, &mut buf, 0, &mut 0);
         assert!(buf.iter().any(|&s| s != 0.0) && buf.iter().all(|&s| step(s).abs() <= 7.0)); // muted: only the keep-awake tone
         let mut voices = vec![Voice { key: Key::Full, pcm: Arc::new(vec![1000; BLOCK]), pos: 0 }];
-        mix(&mut voices, &mut buf, 250); // out of range counts as 100 %
+        mix(&mut voices, &mut buf, 250, &mut 0); // out of range counts as 100 %
         assert!(buf.iter().all(|&s| (993.0..=1007.0).contains(&step(s))));
+    }
+
+    #[test]
+    fn the_resting_wave_goes_on_without_a_jump() {
+        let (mut block, mut wave, mut at) = (vec![0f32; BLOCK], vec![0f32; TONE_LEN], 0);
+        for _ in 0..5 {
+            mix(&mut Vec::new(), &mut block, 100, &mut at);
+            let before = at;
+            mix(&mut Vec::new(), &mut wave, 0, &mut at);
+            assert_eq!(at, before); // however often it repeats, the next block starts where the wave ended
+            let step = TONE_PEAK * TAU / TONE_LEN as f32 * 1.01; // the most the tone moves in one sample
+            assert!((block[BLOCK - 1] - wave[0]).abs() <= step && (wave[TONE_LEN - 1] - wave[0]).abs() <= step);
+            mix(&mut Vec::new(), &mut block, 100, &mut at);
+            assert!((wave[TONE_LEN - 1] - block[0]).abs() <= step);
+        }
+    }
+
+    /// The real audio device, with sounds that are silent themselves. By hand: `cargo test --locked -- the_stream_rests --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn the_stream_rests_for_real() {
+        let mut o = Out::open().expect("no audio device");
+        let done = |o: &Out| o.wave_hdr.dwFlags & WHDR_DONE != 0;
+        for pause in [700, 20, 0, 60, 110, 300, 5] {
+            std::thread::sleep(Duration::from_millis(pause));
+            assert!(o.resting && !done(&o));
+            let from = Instant::now();
+            let mut voices = vec![Voice { key: Key::Info, pcm: Arc::new(vec![0; 2400]), pos: 0 }];
+            while !voices.is_empty() || !done(&o) {
+                assert!(o.feed(&mut voices));
+                o.wake();
+                o.wait(30);
+                assert!(from.elapsed() < Duration::from_secs(2), "the wave goes on forever");
+            }
+            println!("after {pause} ms of rest: the wave let go and the sound was handed over in {} ms", from.elapsed().as_millis());
+            assert!(o.rest()); // at once, with its blocks still playing: the hardest case
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(o.plays());
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(o.plays());
+        let from = Instant::now();
+        o.fade_out();
+        println!("faded out in {} ms", from.elapsed().as_millis());
+        assert!(from.elapsed() < Duration::from_millis(390) && done(&o));
     }
 }

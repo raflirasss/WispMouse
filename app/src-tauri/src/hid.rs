@@ -11,9 +11,10 @@ use crate::rec;
 use crate::replay;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
-    SetupDiGetDeviceInterfaceDetailW, CR_SUCCESS, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA,
-    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
+    CM_Get_DevNode_Status, CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
+    SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW, SetupDiGetDeviceRegistryPropertyW,
+    CR_SUCCESS, DIGCF_ALLCLASSES, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DN_HAS_PROBLEM, SPDRP_HARDWAREID,
+    SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
 };
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HidD_FreePreparsedData, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_GetProductString, HidD_SetFeature, HidP_GetCaps, HIDP_CAPS,
@@ -86,6 +87,53 @@ unsafe fn unit_of_node(node: u32) -> Option<String> {
     let p = up(node)?;
     let name = id(p)?;
     if name.contains("&mi_") { id(up(p)?) } else { Some(name) }
+}
+
+/// These devices (`unit_of`) have a keyboard, but Windows runs none of theirs: held back by a device-install policy, or its
+/// driver failed. Keys the mouse presses itself (macros, a button set to a key) then go nowhere. Nothing is opened.
+pub fn keyboard_blocked(units: &[String]) -> bool {
+    #[cfg(test)]
+    if replay::paths().is_some() {
+        return false;
+    }
+    !units.is_empty() && none_works(&keyboards(units))
+}
+
+/// `works` per keyboard: there is one, and none of them works.
+fn none_works(works: &[bool]) -> bool {
+    !works.is_empty() && !works.contains(&true)
+}
+
+/// The keyboards of `units` as Windows sees them, also those without a driver: whether each one works.
+fn keyboards(units: &[String]) -> Vec<bool> {
+    let mut out = Vec::new();
+    unsafe {
+        let set = SetupDiGetClassDevsW(null(), wide("HID").as_ptr(), null_mut(), DIGCF_PRESENT | DIGCF_ALLCLASSES);
+        if set as isize == INVALID_HANDLE_VALUE as isize {
+            return out;
+        }
+        for i in 0.. {
+            let mut node: SP_DEVINFO_DATA = std::mem::zeroed();
+            node.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+            if SetupDiEnumDeviceInfo(set, i, &mut node) == 0 {
+                break;
+            }
+            let mut buf = [0u16; 1024];
+            let size = std::mem::size_of_val(&buf) as u32;
+            if SetupDiGetDeviceRegistryPropertyW(set, &node, SPDRP_HARDWAREID, null_mut(), buf.as_mut_ptr().cast(), size, null_mut()) == 0
+                || !String::from_utf16_lossy(&buf).contains("HID_DEVICE_SYSTEM_KEYBOARD")
+                || !unit_of_node(node.DevInst).is_some_and(|u| units.contains(&u))
+            {
+                continue;
+            }
+            let (mut status, mut problem) = (0, 0);
+            if CM_Get_DevNode_Status(&mut status, &mut problem, node.DevInst, 0) == CR_SUCCESS {
+                out.push(status & DN_HAS_PROBLEM == 0);
+            }
+        }
+        SetupDiDestroyDeviceInfoList(set);
+    }
+    out
 }
 
 /// Paths of HID interfaces whose path contains all of `needles` (lower-case), of the devices drivers may see (`see`).
@@ -700,6 +748,24 @@ impl Drop for Device {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_keyboard_is_only_blocked_when_none_works() {
+        assert!(none_works(&[false]) && none_works(&[false, false]));
+        // no keyboard at all is not a blocked one, and one that works is enough
+        assert!(!none_works(&[]) && !none_works(&[true]) && !none_works(&[false, true]));
+        assert!(!keyboard_blocked(&[]));
+    }
+
+    /// The mice plugged in here: whether Windows runs their keyboard. Run by hand:
+    /// `cargo test keyboards_here -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn keyboards_here() {
+        for p in all_paths().iter().filter(|p| p.contains("&col01") || p.contains("&mi_00#")) {
+            println!("{:04X?} {:?}", path_ids(p), keyboards(&[unit_of(p)]));
+        }
+    }
 
     /// The counts Windows gives for the 90 data bytes of a Razer mouse (91 with the zero in front) and for reports with an ID.
     #[test]

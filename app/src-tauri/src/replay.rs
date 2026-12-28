@@ -149,7 +149,26 @@ fn hid(n: u32, vid: u16, pid: u16, mi: Option<u8>, col: Option<u8>, c: Collectio
 
 // ---------------------------------------------------------------- reading a recording
 
+/// A report copied with the window in English (`inLang` in mousereport.ts): what is read here as Rust wrote it.
+fn as_written(text: &str) -> String {
+    const WORDS: [(&str, &str); 11] = [
+        ("== Recording of the mouse traffic ==", rec::HEAD),
+        (" -> FAILED: ", " -> GAGAL: "),
+        (" -> empty", " -> kosong"),
+        ("[hidden, ", "[disembunyikan, "),
+        ("opening the device failed (code ", "membuka device gagal (kode "),
+        ("writing to the device failed (code ", "menulis ke device gagal (kode "),
+        ("reading the device failed (code ", "membaca device gagal (kode "),
+        ("waiting for the device failed (code ", "menunggu device gagal (kode "),
+        ("set feature failed (code ", "set feature gagal (kode "),
+        ("get feature failed (code ", "get feature gagal (kode "),
+        ("get input failed (code ", "get input gagal (kode "),
+    ];
+    WORDS.iter().fold(text.into(), |t, (en, id)| t.replace(en, id))
+}
+
 fn parse(text: &str) -> Result<(Vec<Hid>, Source), String> {
+    let text = &as_written(text);
     let (_, body) = text.split_once(rec::HEAD).ok_or("tidak ada bagian rekaman")?;
     let n = next();
     let mut hids: Vec<Hid> = Vec::new();
@@ -691,6 +710,13 @@ mod tests {
         d.set_feature(0, &data).unwrap();
         assert_eq!(d.get_feature(0).unwrap().len(), 65);
         drop(r);
+    }
+
+    #[test]
+    fn reads_a_report_copied_in_english() {
+        let en = "== Recording of the mouse traffic ==\n6 x K2 open -> FAILED: opening the device failed (code 5)\n12 x K1 read -> empty x3\n40 x K1 write 01 [01 09][hidden, 2 bytes] -> ok";
+        let id = format!("{}\n6 x K2 open -> GAGAL: membuka device gagal (kode 5)\n12 x K1 read -> kosong x3\n40 x K1 write 01 [01 09][disembunyikan, 2 bytes] -> ok", rec::HEAD);
+        assert_eq!(as_written(en), id);
     }
 
     #[test]

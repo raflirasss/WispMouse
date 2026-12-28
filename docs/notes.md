@@ -359,9 +359,25 @@ dengan rust-lang.org).
 - Dikonfirmasi user: deteksi dock jalan (angka biru di tray). Charging lewat **charger HP** juga terdeteksi lewat
   notifikasi yang sama. Untuk semua mode tanpa kabel ke PC, dongle tetap harus tercolok di laptop.
 
+### Macro lewat PC (1.0.14, `pcmacro.rs`, halaman `pages/macro.ts` + `pages/pctrigger.ts`)
+
+Wispmouse memutar macro sendiri dengan `SendInput`; tidak ada yang dikirim ke mouse. Jadi bisa di mouse tanpa memori macro,
+dan di mouse yang keyboard-nya tidak dijalankan Windows (`keys_blocked`). Disimpan di `prefs.pc_macros` (satu daftar untuk
+semua mouse, 10 slot, 500 event, jeda sampai 60 detik), bawaan mati.
+
+- Pemicu keyboard dibaca dengan `GetAsyncKeyState` dan tetap menjalankan fungsinya. Tombol tengah dan samping ditahan oleh
+  hook `WH_MOUSE_LL` di thread sendiri; hook hanya ada selama tombol mouse jadi pemicu dan macro boleh jalan. Klik buatan
+  program (`LLMHF_INJECTED`) dibiarkan lewat, termasuk Back/Forward Dell yang diambil alih Wispmouse: itu tidak bisa jadi pemicu.
+- Istirahat (tidak memutar, tidak menahan tombol): jendela Wispmouse di depan, layar terkunci, program yang namanya tidak
+  bisa dibaca, dan game di `REST_IN` (aturannya melarang macro). Tambah game di sana dan di teks halaman Macro.
+- Berhenti: pemicu (dilepas atau ditekan lagi), Ctrl+Alt+Esc, pengaturan berubah, aplikasi ditutup. Semua tombol yang masih
+  tertekan selalu dilepas; kalau Windows menolak (layar terkunci) dicoba lagi sampai berhasil.
+- Batas Windows: aplikasi yang jalan sebagai administrator tidak menerima input dari Wispmouse biasa.
+- Tes dengan tombol sungguhan (F23/F24): `cargo test pc_macro_for_real -- --ignored --nocapture`.
+
 ### Macro onboard Spirit [TERBUKTI dari kode resmi Hub `useDevices-BdE2awtr.js`, BELUM diuji di device]
 Dibaca ulang 2026-12-14 (statis, Hub tidak dihubungkan ke mouse). Macro disimpan **di mouse**: 10 slot, maks 200
-event per slot, jeda 0–255 ms per event.
+event per slot, jeda 0–255 ms per event (batas Hub; exe menulis u16, lihat di bawah).
 - **Pool** 4224 byte. `pool[slot*2..+2]` = offset u16 LE awal slot; data mulai di offset 64.
   Tiap event 4 byte: `[delay_ms, 0, type, code]`. `type`: KEY_MOD=1 (code 224–231), KEY=2 (HID usage), MOUSE=3
   (code 1 kiri, 2 kanan, 4 tengah, 8 mundur, 16 maju), WHEEL=4; `|0x40` = down (press), `|0x80` = event terakhir
@@ -388,6 +404,27 @@ event per slot, jeda 0–255 ms per event.
     di device. Tetap ditahan (aturan keselamatan no. 1).
 - Urutan `writeAll` Hub: macro (upload + commit) → `0x09` per profil → `0x0F` → `0x22` → `0x23`.
 - App resmi juga menyimpan macro di SQLite lokalnya (`t_key_macro_data`), bukan dibaca dari mouse.
+- **Macro tersimpan tapi tidak mengetik di PC user (2026-12-27).** Tombol 4 di Spirit 3315 asli terbaca `[0x70, 0, 1, 0]`, jadi
+  simpan dan pasang sampai ke mouse. Tombol keyboard dari mouse keluar lewat keyboard HID miliknya sendiri (MI_01 Col01), dan di
+  PC itu Windows tidak menjalankannya: kebijakan `DenyDeviceIDs` dari 2026-12-15 (obat bocoran Win+[ / Win+]), kode masalah 28.
+  Remap ke tombol keyboard kena juga. Klik mouse lewat MI_00 Col01, jadi seharusnya tidak kena (belum dicoba).
+  Sejak 1.0.14 app mengeceknya tiap kali mouse dibuka (`hid::keyboard_blocked` -> `State.keys_blocked`) dan memberi tahu di
+  halaman Macro dan Fungsi tombol. Memutar macro di mouse asli **tetap belum terbukti untuk driver mana pun**.
+- **Upload macro dijawab mouse (TERBUKTI, diuji di Spirit 3315 asli lewat kabel, 2026-12-27).** Tiap frame `0D` dibalas `AA 0D 00 <sum>`
+  + salinan utuh byte 4..63, commit `10` dibalas `AA 10 A5 00` + nol, semuanya dalam 2 ms. Dicoba dua cara dengan isi yang sama:
+  cara Hub (`d[3]=0`, commit `22`) dan cara exe (`d[3]` = jumlah byte 4..63), jawabannya identik: byte pengecek **tidak dicek** mouse
+  (cocok dengan catatan rs7-linux). Tabel tombol dan setting tidak berubah.
+- **Exe resmi** (program utama di dalam `Press Play SPIRIT Gaming Mouse-V1.2.2.exe`, sha256 `ae5fdd43…`, dibaca statis): fungsi kirim `0x43bb50` menunggu
+  jawaban `AA` sampai 1 detik dan mengirim ulang (total 3 kali). Pembuat pool `0x42ad20..0x42b04b`: jeda **u16 LE** (bukan 1 byte),
+  jeda 0 di antara event diganti 10 ms, modifier = usage E0..E7 dengan type 1 (`0x43e2b0`), commit `0x42b2a6` payload nol.
+  Jadi format kita sama dengan exe. Bedanya: sampai 1.0.13 app tidak menunggu jawaban, sehingga potongan yang hilang di jalan
+  (dongle) tidak ketahuan dan app tetap bilang "tersimpan". Sejak 1.0.14 `protocol::send_macro` menunggu, mengirim ulang, dan
+  melapor kalau gagal, untuk semua mouse chip ini (Spirit, NOVA Ergo v2, ATLAS Lite, Noir, AJAZZ). Di empat yang terakhir jawaban
+  belum pernah dilihat, dan di Spirit lewat dongle juga belum: kalau frame pertama tidak dijawab sama sekali, app lanjut seperti
+  dulu (mouse tetap harus menjawab baca setting sebelum dan sesudahnya). Jeda Spirit sekarang sampai 16000 ms.
+- Format macro yang dibandingkan lagi dengan sumber resmi / terbuka dan **cocok** (2026-12-27): Logitech (opcode dan record tombol
+  sama dengan libratbag `hidpp20.h`), Compx / ATK / VXE, Rexus dan Inno, AJAZZ AJ199 Max (sama dengan proyek aj199), Rival 700/710,
+  Razer. Mouse-mouse itu membaca balik macro yang ditulis atau menunggu jawaban.
 
 ### Enumerasi HID lambat (2026-12-14)
 - Di laptop user, `hid.enumerate()` tanpa filter butuh **60 detik**. Ada device yang lambat ditanya namanya.
@@ -404,3 +441,10 @@ event per slot, jeda 0–255 ms per event.
 - Read setting: RS7 kirim payload `2F 01 01 00 00`, Hub kirim `2E`. Pakai versi Hub.
 - Checksum: RS7 sum(d[4:64]), Hub sum(d[4:54]). Pakai versi Hub.
 - Offset DPI/polling/scroll/debounce sama persis.
+
+### Beban CPU (diukur 2026-12-28, 1.0.13 lawan 1.0.14) [TERBUKTI di PC ini, monitor 200 Hz]
+- Jendela terbuka dan diam: 1.0.13 makan sekitar satu core penuh (proses GPU 55 % + renderer 48 %). Sebabnya satu animasi tanpa akhir, denyut di nomor stage DPI aktif: satu animasi `infinite` memaksa jendela digambar ulang di setiap frame monitor. Versi "GPU saja" (opacity di `::after`) tetap 49 %. Tanpa animasi yang jalan: 1 %.
+- Aturan: yang diam di layar bergerak beberapa kali lalu berhenti. `infinite` hanya untuk saat user sedang melakukan sesuatu (rekam macro, panduan laporan, pilih tombol) dan pratinjau lampu, yang berhenti saat jendela lain di depan.
+- Di tray, mouse diam: tiga perempat CPU dipakai nada penjaga audio (thread `sound` + thread winmm), bukan pembaca mouse. Sekarang nadanya satu gelombang yang diulang Windows (`Out::rest`), 29,6 -> 11,7 Mcycle/s. Rekaman process loopback: tidak ada bunyi tik; bunyi popup rata-rata 15 ms lebih lambat (144 lawan 129 ms).
+- Tidak diubah: daftar HID tiap detik (3,7 Mcycle, 0,2 % core) karena perbaikan kabel -> dongle bergantung padanya; cek app resmi tiap 15 detik (37 Mcycle).
+- `audiodg.exe` (layanan audio Windows) memakai sekitar 8 % core selama nada itu berjalan; hanya Wispmouse yang membuka audio saat diukur. Itu harga audio yang tidak boleh tidur.

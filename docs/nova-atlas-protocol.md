@@ -50,7 +50,10 @@ Macro play modes differ, so the driver translates them to Wispmouse's:
 
 10 slots, 200 events each, 0-255 ms per event. One 4224-byte pool holds all slots, with the same layout and frames as
 the Spirit (`Mf` / `Nf` in the Hub, `build_macro_pool` in protocol.rs), so about 1040 events fit in total. Saving
-replaces the whole pool. 30 ms after every frame; nothing is answered.
+replaces the whole pool. 30 ms after every frame. The Hub waits for no answer. The Spirit, on the same chip, answers
+every frame with a copy of it (seen on the mouse, 2026-12-27), so the driver waits for one and sends a lost frame again
+(`protocol::send_macro`). Whether the NOVA and the ATLAS answer was never seen: when the very first frame gets no
+answer, the driver goes on without waiting, as the Hub does.
 
 The Hub has no way to read the pool. So there is no backup and no read-back for macros: macros made in the official
 app are lost when Wispmouse saves its own. The settings are read before and after, which only shows that the mouse was

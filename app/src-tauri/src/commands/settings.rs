@@ -6,7 +6,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::device::Handle;
 use crate::prefs::{self, AppRule, Preset, Store, TrayShows};
-use crate::{autoclick, i18n, indicator, stats, tray, update, watch};
+use crate::{autoclick, i18n, indicator, pcmacro, stats, tray, update, watch};
 
 #[derive(Serialize, Clone)]
 pub struct PrefsView {
@@ -50,6 +50,7 @@ pub struct PrefsView {
     macros: Vec<Option<prefs::Macro>>,
     /// slots of the connected mouse that may be overwritten without asking (`Onboard::macro_readable`)
     macro_slots_ok: Vec<u8>,
+    pc_macros: pcmacro::Config,
 }
 
 pub fn prefs_view(app: &AppHandle) -> PrefsView {
@@ -96,19 +97,57 @@ pub fn prefs_view(app: &AppHandle) -> PrefsView {
         onboard: p.onboard,
         macros,
         macro_slots_ok,
+        pc_macros: p.pc_macros,
     }
 }
 
-/// The Donate button in the title bar: the donation page in the default browser. The address is fixed here, the window
-/// can't ask for another one. Not async on purpose: ShellExecute wants the main thread, where COM is already set up.
-#[tauri::command]
-pub fn open_donate() -> Result<(), String> {
+/// A page in the default browser; false = Windows could not open it. Only for addresses made in here, never one the
+/// window asks for. Its commands are not async on purpose: ShellExecute wants the main thread, where COM is already set up.
+fn open_page(url: &str) -> bool {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let (verb, url) = (w("open"), w("https://wispmouse.rafliras.site/donate/"));
+    let (verb, url) = (w("open"), w(url));
     let null = std::ptr::null();
     let code = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), url.as_ptr(), null, null, SW_SHOWNORMAL) } as isize;
-    if code > 32 { Ok(()) } else { Err("Browser tidak bisa dibuka. Buka wispmouse.rafliras.site/donate sendiri, ya.".into()) } // 32 and below are errors
+    code > 32 // 32 and below are errors
+}
+
+/// The Donate button in the title bar: the donation page.
+#[tauri::command]
+pub fn open_donate() -> Result<(), String> {
+    if open_page("https://wispmouse.rafliras.site/donate/") { Ok(()) } else { Err("Browser tidak bisa dibuka. Buka wispmouse.rafliras.site/donate sendiri, ya.".into()) }
+}
+
+/// "1.0.12", nothing else: it goes into an address.
+fn is_version(v: &str) -> bool {
+    let parts: Vec<&str> = v.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|p| (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Back to an older version: opens its download page on GitHub and gets ready for its installer.
+///
+/// - `auto_update` goes off, or the next start would put the newer version back.
+/// - That installer removes the newer version first unless told otherwise, and with it the entry that starts Wispmouse
+///   with Windows. Every version sets that entry when `autostart_initialized` is false, so the older one does it again.
+///
+/// The settings stay: every version can read this one's prefs.json (what it does not know, it leaves out).
+#[tauri::command]
+pub fn open_old_version(app: AppHandle, version: String) -> Result<PrefsView, String> {
+    if !is_version(&version) {
+        return Err("Versi itu tidak dikenal.".into());
+    }
+    if !open_page(&format!("https://github.com/raflirasss/WispMouse/releases/tag/v{version}")) {
+        return Err("Browser tidak bisa dibuka. Cari Wispmouse di GitHub, lalu buka Releases.".into());
+    }
+    let starts = app.autolaunch().is_enabled().unwrap_or(false);
+    app.state::<Store>().update(|p| {
+        p.auto_update = false;
+        if starts {
+            p.autostart_initialized = false;
+        }
+    });
+    update::prefs_changed(&app);
+    Ok(prefs_view(&app))
 }
 
 /// On/off switches for the extra features: "saver", "remind" or "stats".
@@ -154,6 +193,7 @@ pub fn get_prefs(app: AppHandle) -> PrefsView {
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<PrefsView, String> {
     let al = app.autolaunch();
     if enabled { al.enable() } else { al.disable() }.map_err(|e| e.to_string())?;
+    app.state::<Store>().update(|p| p.autostart_initialized = true); // chosen by the user, also after `open_old_version`
     Ok(prefs_changed(&app))
 }
 
@@ -192,4 +232,17 @@ pub fn set_update_prefs(app: AppHandle, cfg: UpdatePrefs) -> Result<PrefsView, S
     });
     update::prefs_changed(&app);
     Ok(prefs_view(&app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_version;
+
+    #[test]
+    fn only_a_version_goes_into_the_address() {
+        assert!(is_version("1.0.0") && is_version("1.0.13"));
+        for bad in ["", "1.0", "1.0.0.1", "1..0", "v1.0.0", "1.0.0/../..", "1.0.0-beta", "1.0.12345", "+1.0.0", " 1.0.0"] {
+            assert!(!is_version(bad), "{bad:?}");
+        }
+    }
 }

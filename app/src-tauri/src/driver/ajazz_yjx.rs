@@ -24,7 +24,7 @@ use super::{check_settings, Caps, Connect, Ctx, Driver, Extra, Limits, Onboard, 
 use crate::device::Event;
 use crate::hid;
 use crate::prefs::Macro;
-use crate::protocol::{Battery, Button, Firmware, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD, MACRO_MODE_TOGGLE};
+use crate::protocol::{self, Battery, Button, Firmware, Settings, DEFAULT_BUTTONS, MACRO_MODE_COUNT, MACRO_MODE_HOLD, MACRO_MODE_TOGGLE};
 
 const PID: u16 = 0x2266;
 /// Shared with the Spirit, NOVA, ATLAS Lite and Noir: opened only when the product name is an AJAZZ one.
@@ -830,22 +830,24 @@ impl Driver for AjazzYjx {
         res
     }
 
-    /// setMacro: the whole memory in chunks, then the commit; each frame waits for an answer at most 500 ms. It cannot be
-    /// read back; a settings read after it shows the mouse still listens.
+    /// setMacro: the whole memory in chunks, then the commit; each frame waits for an answer at most 500 ms. A mouse that
+    /// does answer gets a lost frame again (`protocol::send_macro`). Nothing can be read back; a settings read after it
+    /// shows the mouse still listens.
     fn upload_macro(&mut self, cx: &Ctx, slots: &[Option<Macro>], _keep: &[u8]) -> Result<(), String> {
         self.known()?;
         let slots: Vec<_> = slots.iter().map(|m| m.as_ref().map(|m| m.events.clone()).unwrap_or_default()).collect();
         let frames = noir::req_macros(&noir::macro_pool(&slots)?);
         self.read_settings().map_err(|e| format!("baca setting gagal: {e}"))?;
-        for f in frames {
-            if let Err(e) = self.send(&f) {
+        let sent = protocol::send_macro(&frames, false, |f, _| {
+            if let Err(e) = self.send(f) {
                 self.drop_device(cx, format!("koneksi terputus: {e}"));
                 return Err(format!("upload macro: {e}"));
             }
-            let _ = self.reply(f[1]);
-        }
+            Ok(self.reply(f[1]).is_ok())
+        });
         let r = self.read_settings();
         self.emit(cx);
+        sent?;
         r.map(|_| ()).map_err(|e| format!("macro mungkin belum tersimpan, simpan lagi: {e}"))
     }
 }
@@ -903,6 +905,10 @@ mod tests {
                     if std::mem::take(&mut self.garble) {
                         self.buttons[2] = [1, 2, 3, 4];
                     }
+                }
+                MACRO_WR | MACRO_COMMIT => {
+                    self.reply = Some(*f);
+                    self.reply.as_mut().unwrap()[0] = 0xAA;
                 }
                 _ => {}
             }

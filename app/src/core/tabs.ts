@@ -10,7 +10,8 @@ import { openScreen } from "../pages/screen";
 import { loadUndo } from "../pages/history";
 import { loadApps } from "../pages/presets";
 import { renderSens } from "../pages/sens";
-import { setDebounceAdvice } from "../pages/stats";
+import { renderTests } from "../pages/tests";
+import { setDebounceAdvice } from "../pages/tests/double";
 import { loadBattery, loadUsage } from "../pages/usage";
 import { clearSetSearch, hideSetSearch } from "../widgets/setsearch";
 import { saveUi, ui } from "../widgets/sound";
@@ -22,7 +23,7 @@ export function applyCaps() {
     ? {
         // limits.rates_hz [] = this mouse has no polling control (Logitech without the feature)
         rates: c.rates_hz.length > 0 && limits()?.rates_hz?.length !== 0, debounce: c.debounce_max > 0, scroll: c.scroll_reverse, buttons: c.buttons,
-        macros: c.macros, onboard: c.onboard_autoclick, battery: c.battery && !app.dev?.battery_none, reset: c.reset, extras: shownExtras().length > 0,
+        onboard: c.onboard_autoclick, battery: c.battery && !app.dev?.battery_none, reset: c.reset, extras: shownExtras().length > 0,
         settings: c.settings,
         lighting: !!c.lighting, screen: !!c.screen, profiles: (c.profiles ?? 0) > 1,
         // battery saver drops 1000 Hz to 500 Hz: needs a battery, both rates and a rate that can be set at once
@@ -40,7 +41,7 @@ export function applyCaps() {
   setDebounceAdvice(!c || c.debounce_max > 0);
   // the onboard clicker was picked on a mouse that had one: back to the software mode on a mouse without it
   if (c && !c.onboard_autoclick && document.querySelector('[data-ac-mode="onboard"].on')) showMode("soft");
-  // a hidden page that is open (e.g. Macro on a mouse without macros) goes to its neighbour, or back to the Mouse tab
+  // a hidden page that is open (e.g. Lampu on a mouse without lights) goes to its neighbour, or back to the Mouse tab
   document.querySelectorAll<HTMLElement>("#tabs [data-group]").forEach((b) => b.classList.toggle("cap-off", !groupPages(b.dataset.group!).length));
   const tab = document.querySelector<HTMLElement>(`.nav button[data-tab="${document.body.dataset.tab}"]`);
   if (tab?.classList.contains("cap-off")) tab.dataset.in ? openGroup(tab.dataset.in) : showTab("mouse");
@@ -74,5 +75,6 @@ export function showTab(name: string) {
   if (name === "settings") loadUndo();
   if (name === "devices") renderDevices(), $("sd-search").focus();
   if (name === "cursor") loadCursors();
+  if (name === "clicktest") renderTests();
   if (name === "sens") renderSens(); // numbers in the language chosen now
 }

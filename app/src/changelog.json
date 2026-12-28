@@ -1,5 +1,92 @@
 [
   {
+    "version": "1.0.14",
+    "date": "2026-12-28",
+    "added": [
+      {
+        "id": "Macro lewat PC: Wispmouse memutar macro sendiri, jadi sekarang bisa di semua mouse. Mulai dengan tombol tengah, tombol samping, atau tombol keyboard. Hanya jalan selama Wispmouse berjalan, dan jangan dipakai di game online yang melarang macro",
+        "en": "PC macros: Wispmouse plays macros itself, so they now work with any mouse. Start one with the middle button, a side button or a keyboard key. They only run while Wispmouse is running, and are not for online games that forbid macros"
+      },
+      {
+        "id": "Sebelum update, dialognya sekarang menampilkan apa saja yang berubah di versi baru, dan cara tetap di versi sekarang kalau belum mau update",
+        "en": "Before you update, the dialog now shows what changes in the new version, and how to stay on your current version if you don't want it yet"
+      },
+      {
+        "id": "Tes polling rate di Alat > Tes mouse: gerakkan mouse, dan lihat berapa Hz yang benar-benar sampai ke PC",
+        "en": "Polling rate test in Tools > Mouse test: move the mouse and see how many Hz really reach your PC"
+      },
+      {
+        "id": "Tes mouse baru di Alat: tombol yang mati atau nyangkut, klik yang lepas sendiri saat ditahan, scroll yang loncat balik, DPI asli dengan penggaris, dan kecepatan klik",
+        "en": "New mouse tests in Tools: dead or stuck buttons, a held click that lets go by itself, a wheel that jumps back, the real DPI with a ruler, and your click speed"
+      },
+      {
+        "id": "Cek semua: enam tes mouse berurutan, lalu satu ringkasan yang bisa disalin. Cocok sebelum membeli mouse bekas",
+        "en": "Check everything: six mouse tests in a row, then one summary you can copy. Handy before you buy a used mouse"
+      },
+      {
+        "id": "Bagikan preset ke teman sebagai kode singkat di chat. Di mouse lain, hanya setting yang didukung yang dipakai",
+        "en": "Share a preset with a friend as a short code in a chat. On another mouse, only the settings it supports are used"
+      },
+      {
+        "id": "Kembali ke versi sebelumnya lewat tombol di Catatan perubahan, tanpa kehilangan preset dan macro",
+        "en": "Go back to an earlier version with a button in the changelog, without losing your presets and macros"
+      },
+      {
+        "id": "Kalau semua fitur jalan di mouse-mu, sekarang kamu bisa mengabari pembuat Wispmouse dengan laporan singkat, supaya mouse itu dapat label SUPPORTED",
+        "en": "If everything works on your mouse, you can now tell the maker of Wispmouse with a short report, so that mouse gets the SUPPORTED label"
+      },
+      {
+        "id": "Update ini spesial untuk Hubert, yang kebanyakan protes bilangnya banyak bug",
+        "en": "Update ini spesial untuk Hubert, yang kebanyakan protes bilangnya banyak bug"
+      }
+    ],
+    "changed": [
+      {
+        "id": "Jauh lebih ringan: jendela Wispmouse yang terbuka tidak lagi memakan CPU terus-menerus gara-gara animasi kecil, dan di tray Wispmouse juga memakai lebih sedikit CPU",
+        "en": "Much lighter: an open Wispmouse window no longer uses CPU all the time because of small animations, and Wispmouse in the tray uses less CPU too"
+      }
+    ],
+    "removed": [],
+    "fixed": [
+      {
+        "id": "Logitech G PRO Wireless, G703, dan PRO X Superlight: kalau G HUB membuat tombol, macro, lampu, dan stage DPI tidak tampil, sekarang ada penjelasan yang jelas dan satu tombol untuk memunculkannya",
+        "en": "Logitech G PRO Wireless, G703 and PRO X Superlight: when G HUB leaves the buttons, macros, lights and DPI stages hidden, there is now a clear note and one button to bring them back"
+      },
+      {
+        "id": "Macro yang terpasang tapi tidak mengetik apa-apa: kalau Windows memblokir keyboard milik mouse, sekarang ada peringatan di halaman Macro dan Fungsi tombol",
+        "en": "Macros that are bound but type nothing: when Windows blocks the mouse's own keyboard, the Macro and Button actions pages now say so"
+      },
+      {
+        "id": "Macro di Press Play Spirit, NOVA Ergo v2, ATLAS Lite, Noir, dan AJAZZ: bagian yang hilang di jalan sekarang dikirim ulang, dan aplikasi memberi tahu kalau macro belum sampai ke mouse",
+        "en": "Macros on the Press Play Spirit, NOVA Ergo v2, ATLAS Lite, Noir and AJAZZ: pieces lost on the way are now sent again, and the app tells you when a macro did not reach the mouse"
+      },
+      {
+        "id": "Press Play Spirit: jeda di dalam macro sekarang bisa sampai 16 detik, sebelumnya terpotong di 255 ms",
+        "en": "Press Play Spirit: a wait inside a macro can now last up to 16 seconds, before it was cut off at 255 ms"
+      },
+      {
+        "id": "Bahasa tidak campur lagi: kalau kamu pilih English, semua teks sekarang Inggris, termasuk pesan error mouse, layar saat mouse dicabut, set kursor, laporan mouse, dan menu tray. Kalau kamu pilih Indonesia, nama fungsi tombol dan setelan bawaan mouse juga ikut Indonesia",
+        "en": "No more mixed languages: with English chosen, every text is now English, including mouse errors, the screen when the mouse is unplugged, cursor sets, the mouse report and the tray menu. With Indonesian chosen, the names of button functions and mouse settings follow too"
+      },
+      {
+        "id": "Ganti bahasa langsung berlaku di semua halaman, tanpa membuka ulang Wispmouse",
+        "en": "Changing the language now works on every page at once, without reopening Wispmouse"
+      },
+      {
+        "id": "Nama macro dan preset yang kamu tulis sendiri tidak pernah diterjemahkan lagi",
+        "en": "Names you give your macros and presets are never translated any more"
+      },
+      {
+        "id": "Grafik riwayat baterai: angka, hari, dan titiknya tidak ikut melar saat jendela dilebarkan",
+        "en": "Battery history chart: the numbers, days and dot no longer stretch when you make the window wider"
+      },
+      {
+        "id": "Otak Hubert, tolong diperbaiki ya",
+        "en": "Otak Hubert, tolong diperbaiki ya"
+      }
+    ]
+  },
+  {
     "version": "1.0.13",
     "date": "2026-12-25",
     "added": [

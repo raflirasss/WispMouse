@@ -117,5 +117,8 @@ function initLookSettings() {
     ui.langSet = true;
     saveUi();
     setLang(ui.lang);
+    paintThemes();
+    sync();
+    document.dispatchEvent(new Event("lang")); // what is put together in code, or has numbers and dates, is drawn again
   });
 }

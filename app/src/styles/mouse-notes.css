@@ -6,9 +6,16 @@
 .unk-note p b { color: var(--amber); font-weight: 600; }
 .unk-note button { flex: none; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line-2)); border-radius: 6px; background: transparent; color: var(--text); white-space: nowrap; cursor: pointer; }
 .unk-note button:hover { border-color: var(--amber); }
+/* Windows does not run the mouse's own keyboard (Macro and Button actions) */
+.mc-edit > .keys-note { margin: 0 0 14px; }
+.bt-list > .keys-note { margin: 0 0 10px; }
 /* Logitech's onboard profile: normal, no warning colour */
 .onb-note { border-color: var(--line-2); background: transparent; }
 .onb-note button { border-color: var(--accent); }
+/* ... unless its memory is not used: then half of the features are missing (modes.ts) */
+.onb-note.away { flex-direction: column; align-items: flex-start; gap: 10px; border-color: color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 7%, transparent); }
+#to-memory { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+#to-memory:disabled { opacity: 0.5; cursor: default; }
 /* DPI the driver can't write (unknown ATK Compx model): shown, greyed */
 #stages input:disabled { opacity: 0.45; cursor: not-allowed; }
 /* "Salin laporan mouse": a quiet line under the Mouse tab and on the blocker */
@@ -19,4 +26,15 @@
 .report-line .mouse-report { height: auto; padding: 2px 4px; border: 0; background: none; font-size: inherit; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .report-line .mouse-report:hover:not(:disabled) { color: var(--text); }
 .mouse-report:disabled { opacity: 0.5; cursor: default; }
+/* "does everything work on this mouse?", in the place of that line (works.ts) */
+#works-ask { display: flex; align-items: center; justify-content: center; gap: 8px; padding-block: 7px; color: var(--text); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); position: sticky; bottom: 0; z-index: 2; }
+#works-ask[hidden] { display: none; }
+#works-ask button { height: 28px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
+#works-ask button:hover { border-color: var(--faint); }
+#works-ask #works-yes { margin-left: 6px; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+#works-ask #works-x { width: 28px; padding: 0; border-color: transparent; color: var(--dim); font-size: 15px; }
+.works-list { display: grid; gap: 2px; margin: 0 0 14px; text-align: left; }
+.works-list label { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.works-list label:hover { background: var(--hover); }
+.modal-actions button:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 .modal textarea { width: 100%; height: 200px; margin: 0 0 18px; padding: 10px; box-sizing: border-box; resize: none; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); color: var(--text); font: 11.5px/1.5 var(--mono); user-select: text; }

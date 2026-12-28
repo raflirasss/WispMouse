@@ -5,14 +5,14 @@
 /* the plug picture: only when nothing is plugged in; the two halves float apart a little, waiting */
 .plug { display: none; width: 120px; height: 48px; fill: none; stroke: var(--faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .blocker[data-why="unplugged"] .plug { display: block; }
-.plug .plug-a { animation: plug-wait-a 2.4s ease-in-out infinite; }
-.plug .plug-b { animation: plug-wait-b 2.4s ease-in-out infinite; }
+.plug .plug-a { animation: plug-wait-a 2.4s ease-in-out 4; }
+.plug .plug-b { animation: plug-wait-b 2.4s ease-in-out 4; }
 .plug .spark { stroke: var(--amber); opacity: 0; }
 @keyframes plug-wait-a { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
 @keyframes plug-wait-b { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
 /* just pulled out: the halves snap apart with a small spark */
-.link-out .plug .plug-a { animation: plug-pull-a 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), plug-wait-a 2.4s 0.6s ease-in-out infinite; }
-.link-out .plug .plug-b { animation: plug-pull-b 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), plug-wait-b 2.4s 0.6s ease-in-out infinite; }
+.link-out .plug .plug-a { animation: plug-pull-a 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), plug-wait-a 2.4s 0.6s ease-in-out 4; }
+.link-out .plug .plug-b { animation: plug-pull-b 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), plug-wait-b 2.4s 0.6s ease-in-out 4; }
 .link-out .plug .spark { animation: spark 0.5s ease-out; }
 @keyframes plug-pull-a { from { transform: translateX(14px); } to { transform: translateX(0); } }
 @keyframes plug-pull-b { from { transform: translateX(-14px); } to { transform: translateX(0); } }

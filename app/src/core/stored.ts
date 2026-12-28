@@ -2,6 +2,7 @@
 import { sameButton, unreadable } from "../buttons/actions";
 import { caps, DEB_KEEP, debOpts, debText, dpiText, dpiValid, otherMouse, rateOk, rates, takesStages } from "./limits";
 import { app } from "./state";
+import { numLocale } from "../i18n";
 import type { Preset, Settings, Snap } from "./types";
 
 /** Why stored settings (preset, history) cannot go to the connected mouse; null = they fit.
@@ -98,4 +99,4 @@ export const snapIssue = (s: Snap) =>
   fitIssue(s) ?? (s.profile && !otherMouse(s.driver) && s.profile !== app.dev?.profile ? `setting ini dari profil ${s.profile}, pindah ke profil itu dulu` : null);
 
 export const timeText = (t: number) =>
-  new Date(t * 1000).toLocaleString("id-ID", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(t * 1000).toLocaleString(numLocale(), { weekday: "short", hour: "2-digit", minute: "2-digit" });

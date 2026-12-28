@@ -51,6 +51,8 @@ export interface DevState {
   stored?: StoredProfile | null;
   /** Came in through its protocol family but the exact model is unknown: caps offer only the basic settings. */
   unknown_model?: boolean;
+  /** Windows does not run the mouse's own keyboard: keys in macros and on buttons type nothing */
+  keys_blocked?: boolean;
   /** The mice to choose from; empty while only one is connected. */
   mice?: ConnectedMouse[];
   /** Counts up when another of them is taken into use. */
@@ -286,19 +288,29 @@ export interface Prefs {
   autoclick_running: boolean;
   onboard: Onboard | null;
   macros: (Macro | null)[];
+  /** played by this PC itself (Rust pcmacro.rs) */
+  pc_macros?: { enabled: boolean; list: (PcMacro | null)[] };
 }
 
 export interface MacroEvent {
   kind: "key" | "mouse";
   code: number;
   down: boolean;
-  /** ms to wait after this event, 0..255 */
+  /** ms to wait after this event */
   delay: number;
 }
 
 export interface Macro {
   name: string;
   events: MacroEvent[];
+}
+
+export interface PcMacro extends Macro {
+  /** virtual-key code that starts it: a key, or 4 middle / 5 back / 6 forward button; 0 = none yet */
+  hotkey: number;
+  /** 0 = `count` times, 2 = while held, 3 = until pressed again */
+  mode: number;
+  count: number;
 }
 
 export interface AutoClick {

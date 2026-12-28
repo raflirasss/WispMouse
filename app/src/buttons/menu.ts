@@ -43,7 +43,7 @@ export function openMenu(anchor: HTMLButtonElement) {
     if (caps()?.macro_slot_is_button && s !== slot) return ""; // each button has its own slot
     const m = app.prefs?.macros?.[s];
     return m
-      ? item(`m${s}`, `<i class="tag">${s + 1}</i>${esc(m.name)}${mode(s)}`, bound(s))
+      ? item(`m${s}`, `<i class="tag">${s + 1}</i><span data-no-tr>${esc(m.name)}</span>${mode(s)}`, bound(s))
       : `<button data-pick="goto-m${s}" class="empty"><i class="tag">${s + 1}</i>kosong <small>buat →</small></button>`;
   }).join("");
   // a keyboard key / shortcut: press it in the small capture box that opens next

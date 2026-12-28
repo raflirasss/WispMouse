@@ -8,7 +8,9 @@ import { app, type Edit } from "../core/state";
 import { say } from "../core/status";
 import { showTab } from "../core/tabs";
 import { renderSupported } from "../pages/devices";
+import { renderTests } from "../pages/tests";
 import { endTour, maybeStartTour } from "../pages/tour";
+import { renderWorks } from "../pages/works";
 import { renderDebounce, renderExtras, renderNotes, renderProfiles, renderRates, renderScroll, renderStages } from "./settings";
 
 let tourAsked = false;
@@ -26,6 +28,8 @@ export function renderBody() {
   const v = view();
   const msg = blockerText(v);
   showBlocker(msg);
+  renderTests();
+  renderWorks();
   if (!v) return;
   if (!tourAsked && !msg) {
     // first run: the short tour, once the mouse is there and its numbers are filled in
@@ -55,7 +59,7 @@ function blockerText(v: Edit | null): string {
   else if (!app.dev.connected && app.dev.error?.startsWith("Mouse terdeteksi")) msg = app.dev.error.replace(/ \([^)]*(gagal|:).*\)$/, "");
   else if (!app.dev.connected) msg = app.dev.error ? `Mouse tidak terhubung: ${app.dev.error}` : "Mouse tidak terhubung. Colokkan dongle 2.4 GHz atau kabel USB.";
   else if (app.dev.caps && !app.dev.caps.settings)
-    msg = `${app.dev.firmware?.model || app.dev.caps.name} terdeteksi. Pengaturannya belum bisa diubah dari Wispmouse (driver masih dibuat). Statistik, autoclicker software, popup, dan tes double-click tetap jalan.`;
+    msg = `${app.dev.firmware?.model || app.dev.caps.name} terdeteksi. Pengaturannya belum bisa diubah dari Wispmouse (driver masih dibuat). Statistik, autoclicker software, popup, dan tes mouse tetap jalan.`;
   // connected but settings not readable: say why (dev.error from the driver) instead of "reading…" forever
   else if (!v) {
     if (!unreadAt) (unreadAt = Date.now()), setTimeout(render, READING_MS + 50);

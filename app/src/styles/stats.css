@@ -9,25 +9,6 @@ h2 .seg.range button { min-width: 0; height: 26px; padding: 0 10px; font-size: 1
 .cols .col span { position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); font: 10px var(--mono); color: var(--faint); white-space: nowrap; }
 .cols::after { content: ""; position: absolute; left: 0; right: 0; bottom: 18px; border-top: 1px solid var(--line); }
 .bars .empty { color: var(--faint); margin: 0; }
-
-.tester { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
-.pad {
-  display: grid;
-  place-content: center;
-  height: 150px;
-  border: 1px dashed var(--line-2);
-  border-radius: 8px;
-  text-align: center;
-  color: var(--dim);
-  cursor: pointer;
-}
-.pad small { color: var(--faint); }
-.pad.hit { animation: hit 0.25s ease-out; }
-@keyframes hit { from { background: rgba(var(--accent-rgb), 0.15); border-color: var(--accent); } to { background: transparent; } }
-.result .tiles { margin-top: 0; }
-.verdict { margin: 12px 0; font-size: 13px; color: var(--dim); }
-.verdict[data-kind="ok"] { color: var(--accent); }
-.verdict[data-kind="warn"] { color: var(--amber); }
 .inline { display: flex; align-items: center; gap: 12px; }
 /* time field + our own clock button in one box (the browser's grey picker is replaced, see timepick.ts) */
 .tpick-wrap { display: inline-flex; align-items: center; height: 32px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 5px; transition: border-color 0.18s, box-shadow 0.18s; }

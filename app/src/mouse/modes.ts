@@ -11,13 +11,20 @@ export const pcMode = () => {
   return (c?.dpi_readonly && !c.read_only && c.extras.find((x) => x.key === "profile_mode")?.options.find(([, l]) => l === "Dari PC")?.[0]) || null;
 };
 
-/** The Logitechs whose memory Wispmouse can write (BOARDS in logitech.rs). In "Dari PC" their caps no longer say so, only the name does. */
-const MEMORY_MODELS = ["PRO X Superlight", "G PRO Wireless", "G703"];
+/** The Logitechs whose memory Wispmouse can write (BOARDS in logitech.rs), and whether they have lights. In "Dari PC" their caps no longer say so, only the name does. */
+const MEMORY_MODELS: Record<string, { lights: boolean }> = { "PRO X Superlight": { lights: false }, "G PRO Wireless": { lights: true }, G703: { lights: true } };
+const memoryModel = () => MEMORY_MODELS[app.dev?.firmware?.model ?? ""];
 
 export const memoryUnused = () => {
   const c = caps();
-  return c?.id === "logitech" && !c.read_only && !c.stages_on_save && !app.dev?.unknown_model && MEMORY_MODELS.includes(app.dev?.firmware?.model ?? "") && app.dev?.settings?.extras?.profile_mode === 2;
+  return c?.id === "logitech" && !c.read_only && !c.stages_on_save && !app.dev?.unknown_model && !!memoryModel() && app.dev?.settings?.extras?.profile_mode === 2;
 };
+
+/** What is missing in the window while that memory is not used. G HUB is what leaves the mouse like this. */
+export const memoryUnusedText = () =>
+  memoryModel()?.lights
+    ? "Tombol, macro, lampu, profil, dan stage DPI ada di memori mouse, tapi sekarang mouse diatur dari PC, biasanya oleh G HUB. Tutup G HUB dulu (juga ikonnya di dekat jam), lalu klik Pakai memori mouse."
+    : "Tombol, macro, profil, dan stage DPI ada di memori mouse, tapi sekarang mouse diatur dari PC, biasanya oleh G HUB. Tutup G HUB dulu (juga ikonnya di dekat jam), lalu klik Pakai memori mouse.";
 
 /** Its DPI is set in the mouse's memory only: no "Mode profil" to choose. */
 export const memoryMouse = () => stagesOnSave() || memoryUnused();

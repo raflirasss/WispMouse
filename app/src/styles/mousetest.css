@@ -1,0 +1,91 @@
+/* Alat > Tes mouse: the cards, the walk through all tests, and the tests themselves */
+.tests { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 22px 24px 2px; }
+.tests[hidden], .test-run[hidden] { display: none; }
+.page[data-page="clicktest"] .tests button { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 12px; align-items: center; height: 60px; padding: 0 14px; border-color: var(--line); border-radius: 8px; text-align: left; }
+.tests svg { grid-row: 1 / 3; width: 22px; height: 22px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.18s; }
+.tests :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tests b { align-self: end; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.tests small { align-self: start; font-size: 11.5px; line-height: 1.4; color: var(--dim); }
+.tests small[data-kind="ok"] { color: var(--green); }
+.tests small[data-kind="warn"] { color: var(--amber); }
+.page[data-page="clicktest"] .tests button.on { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
+.tests button.on svg { stroke: var(--accent); }
+
+/* "Cek semua": as high as the two rows of cards, so the test under it stays where it was */
+.test-run { display: grid; align-content: center; gap: 16px; height: 130px; margin: 22px 24px 2px; padding: 0 18px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; }
+#run-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+#run-steps li { padding-top: 8px; border-top: 3px solid var(--line-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--dim); transition: border-color 0.2s, color 0.2s; }
+#run-steps li[data-kind="ok"], #run-steps li[data-kind=""] { border-color: var(--green); }
+#run-steps li[data-kind="warn"] { border-color: var(--amber); }
+#run-steps li.now { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.run-row { display: flex; align-items: center; gap: 10px; }
+.run-row b { flex: 1; font-size: 14px; font-weight: 600; }
+.run-row button { min-width: 104px; }
+
+/* a test: its box on the left, what it found on the right. The headings are as high as those with choices in them */
+.page[data-page="clicktest"] h2 { min-height: 28px; }
+.tester { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+.page[data-page="clicktest"] .pad { position: relative; display: grid; place-content: center; box-sizing: border-box; width: 100%; height: 150px; padding: 0 12px; overflow: hidden; border: 1px dashed var(--line-2); border-radius: 8px; background: transparent; color: var(--text); text-align: center; cursor: pointer; }
+.page[data-page="clicktest"] .pad:hover { border-color: var(--faint); }
+.pad b { display: block; margin-bottom: 4px; font-size: 15px; font-weight: 600; }
+.pad small { font-size: 12px; color: var(--dim); }
+.page[data-page="clicktest"] .pad.on { border: 1px solid var(--accent); }
+.pad.on b { font: 600 24px var(--mono); font-variant-numeric: tabular-nums; }
+#scroll-pad.on b { font: 600 17px var(--sans, inherit); }
+.pad:active:not(:disabled) { transform: none; }
+/* how much of the test is done */
+.pad::after { content: ""; position: absolute; left: 0; bottom: 0; width: var(--p, 0%); height: 3px; background: var(--accent); transition: width 0.1s linear; }
+.pad.hit { animation: hit 0.25s ease-out; }
+@keyframes hit { from { background: rgba(var(--accent-rgb), 0.15); border-color: var(--accent); } to { background: transparent; } }
+.result .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+.verdict { margin: 12px 0; font-size: 13px; color: var(--dim); }
+.verdict[data-kind="ok"], .test-hist li.ok b { color: var(--green); }
+.verdict[data-kind="warn"] { color: var(--amber); }
+
+/* buttons */
+.keys-stage { height: clamp(200px, calc(100vh - 400px), 264px); padding: 10px; box-sizing: border-box; border: 1px dashed var(--line-2); border-radius: 10px; cursor: default; }
+.keys-stage:hover { border-color: var(--faint); }
+.mt-svg { max-height: none; }
+.mt-svg .ms-holes { fill: url(#mt-hex); }
+.mt-svg .part.down { fill: var(--accent); fill-opacity: 0.75; stroke: var(--accent); }
+.keys-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.keys-list li { display: flex; align-items: center; gap: 10px; min-width: 0; height: 38px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; transition: border-color 0.15s, background 0.15s; }
+.keys-list i { flex: none; width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--line-2); transition: background 0.15s, border-color 0.15s; }
+.keys-list b { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; }
+.keys-list small { font: 11.5px var(--mono); color: var(--dim); }
+.keys-list .ok i { border-color: var(--green); background: var(--green); }
+.keys-list .down { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
+.keys-list .down i { border-color: var(--accent); background: var(--accent); }
+.keys-list .other { border-style: dashed; opacity: 0.65; }
+
+/* wheel: one cell per notch */
+.scroll-steps { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); gap: 2px; height: 26px; margin-top: 14px; }
+.scroll-steps i { border-radius: 2px; background: var(--line); transition: background 0.12s; }
+.scroll-steps i:nth-child(31) { margin-left: 4px; }
+.scroll-steps .full { background: rgba(var(--accent-rgb), 0.6); }
+.scroll-steps .bad { background: var(--amber); }
+
+/* polling rate: one column per tenth of a second, and the line of what the mouse is set to */
+.poll-chart { position: relative; display: grid; grid-template-columns: repeat(50, minmax(0, 1fr)); gap: 2px; align-items: end; height: 84px; margin: 14px 0 0; border-bottom: 1px solid var(--line-2); }
+.poll-chart i { display: block; min-height: 0; border-radius: 2px 2px 0 0; background: rgba(var(--accent-rgb), 0.55); }
+.poll-chart i:hover { background: var(--accent); }
+.poll-chart u { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--faint); text-decoration: none; pointer-events: none; }
+.poll-chart u[hidden] { display: none; }
+.poll-chart u span { position: absolute; right: 0; top: -17px; padding: 0 2px; font: 10.5px var(--mono); color: var(--dim); }
+
+/* real DPI */
+.how { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; counter-reset: how; font-size: 13px; color: var(--dim); }
+.how li { display: flex; gap: 10px; align-items: baseline; counter-increment: how; }
+.how li::before { content: counter(how); flex: none; width: 18px; font: 600 12px var(--mono); color: var(--accent); }
+
+/* the summary */
+.all-list { margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.all-list li { display: grid; grid-template-columns: 9px 150px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.all-list i { width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--line-2); border-radius: 50%; }
+.all-list b { font-weight: 500; }
+.all-list span { color: var(--dim); }
+.all-list small { grid-column: 3; font-size: 12px; line-height: 1.45; color: var(--dim); }
+.all-list li:is([data-kind="ok"], [data-kind=""]) i { border-color: var(--green); background: var(--green); }
+.all-list li[data-kind="warn"] i { border-color: var(--amber); background: var(--amber); }
+.all-list li[data-kind="warn"] span { color: var(--amber); }
+#all-copy[hidden] { display: none; }

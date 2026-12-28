@@ -9,10 +9,10 @@ use super::AutoCfg;
 use crate::device::Handle;
 use crate::history::{self, History};
 use crate::prefs::{self, Store};
-use crate::{i18n, indicator, osd, sound, stats, tray, undo, update};
+use crate::{i18n, indicator, osd, pcmacro, sound, stats, tray, undo, update};
 
 /// App settings back to default (popups, notifications, sounds, saver, reminder, ...). Keeps presets, app rules,
-/// the macro copies and what the mouse holds.
+/// the macros and what the mouse holds.
 #[tauri::command]
 pub fn reset_app(app: AppHandle) -> PrefsView {
     let d = prefs::Prefs::default();
@@ -25,6 +25,7 @@ pub fn reset_app(app: AppHandle) -> PrefsView {
             macros_by: keep.macros_by,
             macro_slots_ok: keep.macro_slots_ok,
             onboard: keep.onboard,
+            pc_macros: pcmacro::Config { enabled: false, ..keep.pc_macros },
             saver_restore: keep.saver_restore,
             saver_restores: keep.saver_restores,
             mouse: keep.mouse,
@@ -56,6 +57,7 @@ fn apply_prefs_runtime(app: &AppHandle) {
     stats::set_enabled(p.stats);
     i18n::set(&p.lang);
     *app.state::<AutoCfg>().lock().unwrap() = p.autoclick.clone();
+    pcmacro::configure(p.pc_macros.clone());
     app.state::<undo::Undo>().set_keep(p.undo_keep as usize);
 }
 
@@ -125,6 +127,7 @@ fn imported_prefs(now: &prefs::Prefs, incoming: &serde_json::Map<String, serde_j
     let mut new: prefs::Prefs = serde_json::from_value(merged).map_err(|_| "Isi file pengaturan app tidak valid.".to_string())?;
     new.update_loaded();
     new.autoclick.validate()?;
+    new.pc_macros.validate()?;
     let [hi, lo] = new.low_at;
     let ok = (5..=50).contains(&hi)
         && (lo == 0 || (1..hi).contains(&lo))
@@ -183,6 +186,17 @@ mod import_tests {
         p.autoclick = autoclick::Config { cps: 12.5, press_ms: 30, advanced: Some(true), points: vec![autoclick::Point { x: 1, y: 2, wait_ms: 300 }], limit_s: 60, delay_s: 2, ..Default::default() };
         let back = import(&prefs::Prefs::default(), serde_json::to_value(&p).unwrap()).unwrap();
         assert_eq!((back.autoclick, back.ac_badge_pos.as_str()), (p.autoclick, "bottom-left"));
+        // the macros of this PC go along, unlike those of a mouse
+        let events = crate::protocol::autoclick_macro(1, 20);
+        let m = pcmacro::PcMacro { name: "a".into(), events, hotkey: 5, mode: 2, count: 1 };
+        let p = prefs::Prefs { pc_macros: pcmacro::Config { enabled: true, list: vec![None, Some(m)] }, ..Default::default() };
+        let file = serde_json::to_value(&p).unwrap();
+        assert_eq!(import(&prefs::Prefs::default(), file.clone()).unwrap().pc_macros, p.pc_macros);
+        // a file from before there were any leaves them alone
+        assert_eq!(import(&p, json!({ "osd": false })).unwrap().pc_macros, p.pc_macros);
+        let mut bad = file;
+        bad["pc_macros"]["list"][1]["hotkey"] = json!(1);
+        assert!(import(&prefs::Prefs::default(), bad).is_err());
     }
 
     #[test]

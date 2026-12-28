@@ -7,6 +7,8 @@
 //!
 //! While a mouse report is recorded, `watch` also tells which mouse was pressed, for every mouse: that is how a mouse
 //! no driver knows is found among the plugged-in devices. Only the button names, never where the pointer was.
+//!
+//! The mouse tests (mousetest.rs) read the messages of this thread too, while one runs.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,6 +27,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, PostMessageW, RegisterClassW, SetTimer, MSG, WM_APP,
     WM_ENDSESSION, WM_INPUT, WM_QUERYENDSESSION, WM_TIMER, WNDCLASSW,
 };
+
+use crate::mousetest;
 
 const KEEP_DAYS: usize = 90;
 const KEEP_HOURS: usize = 31 * 24;
@@ -233,7 +237,8 @@ pub fn unwatch(recording: u32) {
     again();
 }
 
-fn again() {
+/// Somebody started or stopped listening: register again, or not at all when nobody is left.
+pub fn again() {
     let h = window();
     if h != 0 {
         unsafe { PostMessageW(h as _, WM_REGISTER, 0, 0) };
@@ -312,6 +317,11 @@ impl Seen {
     }
 }
 
+/// Somebody wants the messages.
+fn wanted() -> bool {
+    COUNT.load(Ordering::Relaxed) || WATCHING.load(Ordering::Relaxed) || mousetest::running()
+}
+
 fn register(hwnd: isize, on: bool) {
     let rid = RAWINPUTDEVICE {
         usUsagePage: 0x01,
@@ -378,7 +388,7 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
         }
         COUNT.store(enabled, Ordering::Relaxed);
         HWND_RAW.store(hwnd as isize, Ordering::Relaxed);
-        register(hwnd as isize, enabled || WATCHING.load(Ordering::Relaxed));
+        register(hwnd as isize, wanted());
         SetTimer(hwnd, 1, TICK_MS, None);
 
         let mut date = crate::winutil::local_now().0;
@@ -402,26 +412,29 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
                         let m = raw.data.mouse;
                         let flags = m.Anonymous.Anonymous.usButtonFlags;
                         let mouse = seen.entry(dev).or_insert_with(|| Seen::of(dev));
+                        let data = m.Anonymous.Anonymous.usButtonData as i16;
+                        let (dx, dy) = if m.usFlags & MOUSE_MOVE_ABSOLUTE == 0 { (m.lLastX, m.lLastY) } else { (0, 0) };
+                        // wParam: 0 (RIM_INPUT) = every report, 1 (RIM_INPUTSINK) = the merged copy for the background
+                        if dev != 0 && msg.wParam & 0xFF == 0 && !mouse.id.is_empty() && mousetest::running() {
+                            mousetest::report(dev, &mouse.id, mouse.supported, (dx, dy), if flags & WHEEL != 0 { data } else { 0 });
+                        }
                         // 0 = clicks made by a program, such as the autoclicker
                         if dev != 0 && WATCHING.load(Ordering::Relaxed) {
-                            let (dx, dy) = if m.usFlags & MOUSE_MOVE_ABSOLUTE == 0 { (m.lLastX, m.lLastY) } else { (0, 0) };
-                            for what in mouse.news(flags, m.Anonymous.Anonymous.usButtonData as i16, dx, dy, Instant::now()) {
+                            for what in mouse.news(flags, data, dx, dy, Instant::now()) {
                                 if let Some((_, f)) = WATCHER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                                     f(&Press { id: mouse.id.clone(), what });
                                 }
                             }
                         }
                         if mouse.supported && COUNT.load(Ordering::Relaxed) {
-                            let (dx, dy) = (m.lLastX as f64, m.lLastY as f64);
-                            let moved = m.usFlags & MOUSE_MOVE_ABSOLUTE == 0 && (dx != 0.0 || dy != 0.0);
-                            if flags != 0 || moved {
+                            if flags != 0 || (dx, dy) != (0, 0) {
                                 let dpi = DPI.load(Ordering::Relaxed).max(50) as f64;
                                 let x = Delta {
                                     left: (flags & LEFT_DOWN != 0) as u32,
                                     right: (flags & RIGHT_DOWN != 0) as u32,
                                     middle: (flags & MIDDLE_DOWN != 0) as u32,
                                     side: (flags & SIDE_DOWN != 0) as u32,
-                                    meters: if moved { (dx * dx + dy * dy).sqrt() / dpi * 0.0254 } else { 0.0 },
+                                    meters: (dx as f64).hypot(dy as f64) / dpi * 0.0254,
                                 };
                                 stats.add(&date, crate::history::now() / 3600, x);
                             }
@@ -436,7 +449,7 @@ pub fn start(stats: Arc<Stats>, enabled: bool) {
                     }
                 }
                 WM_REGISTER => {
-                    register(hwnd as isize, COUNT.load(Ordering::Relaxed) || WATCHING.load(Ordering::Relaxed));
+                    register(hwnd as isize, wanted());
                     seen.clear(); // a watch starts from zero
                     stats.save();
                 }

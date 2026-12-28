@@ -1211,7 +1211,7 @@
       "macro_keys_only": false,
       "macro_max_buttons": 0,
       "macro_max_count": 255,
-      "macro_max_delay": 255,
+      "macro_max_delay": 16000,
       "macro_max_events": 200,
       "macro_max_held": 0,
       "macro_min_events": 1,

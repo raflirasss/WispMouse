@@ -6,7 +6,7 @@ import type { BatteryInfo, Usage } from "../core/types";
 import { numLocale } from "../i18n";
 import { OLD_LEVEL, renderHeader } from "../mouse/header";
 import { agoText, batteryStats, calibText, chargeBy, hoursText, renderBattery } from "./battery";
-import { initTester, type Range, RANGE_SECS, rangeLabel, rangeSeg, renderUsage } from "./stats";
+import { type Range, RANGE_SECS, rangeLabel, rangeSeg, renderUsage } from "./stats";
 import { ui } from "../widgets/sound";
 
 export async function loadBattery() {
@@ -65,10 +65,4 @@ export function renderUsageView() {
   if (!usage) return;
   $("usage-range").innerHTML = rangeSeg("usage", ui.statsRange);
   renderUsage($("usage-tiles"), $("usage-bars"), usage, !!app.prefs?.stats, ui.statsRange as Range);
-}
-
-export const resetTest = initTester($("pad"), $("test-tiles"), $("verdict"));
-
-export function initClickTest() {
-  resetTest();
 }

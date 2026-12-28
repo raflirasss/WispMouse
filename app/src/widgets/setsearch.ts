@@ -123,4 +123,5 @@ export function initSetSearch() {
     if (e.ctrlKey && e.key.toLowerCase() === "f" && document.body.dataset.tab === "settings") e.preventDefault(), input.focus(), input.select();
   });
   fit(input);
+  document.addEventListener("lang", () => fit(input)); // the hint has another length
 }

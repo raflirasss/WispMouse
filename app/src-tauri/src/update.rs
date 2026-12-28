@@ -179,8 +179,10 @@ async fn install_pending(app: &AppHandle) {
 /// (blocked, disk full), Wispmouse stays open and the autoclicker has to work again.
 fn run_installer(update: &Update, bytes: &[u8]) -> Result<(), String> {
     crate::autoclick::quit();
+    crate::pcmacro::quit();
     update.install(bytes).map_err(|e| {
         crate::autoclick::stay();
+        crate::pcmacro::stay();
         e.to_string()
     })
 }
@@ -227,11 +229,17 @@ pub fn start(app: AppHandle) {
     });
 }
 
+/// In Indonesian like every message from here (the window translates it): the updater's own texts are English only.
 fn short_error(e: tauri_plugin_updater::Error) -> String {
+    use tauri_plugin_updater::Error::*;
+    eprintln!("update: {e}");
     match e {
-        tauri_plugin_updater::Error::Reqwest(_) => "offline".into(),
-        e => e.to_string().chars().take(160).collect(),
+        Reqwest(_) => "offline",
+        Network(_) | ReleaseNotFound => "server update tidak menjawab",
+        Minisign(_) | Base64(_) | SignatureUtf8(_) | SignedVersionMismatch { .. } | MissingSignedVersion => "file update tidak asli, jadi tidak dipasang",
+        _ => "info update tidak bisa dibaca",
     }
+    .into()
 }
 
 /// Ask latest.json once. `asked`: the user clicked "Check now", so a newer version downloads whatever
@@ -287,7 +295,7 @@ async fn download(app: &AppHandle) -> Result<(), String> {
         while DOWNLOADING.load(Ordering::SeqCst) {
             tokio_sleep(Duration::from_millis(200)).await;
         }
-        return if ready_version().is_some() { Ok(()) } else { Err("download failed".into()) };
+        return if ready_version().is_some() { Ok(()) } else { Err("unduhan gagal".into()) };
     }
     let res = download_inner(app).await;
     DOWNLOADING.store(false, Ordering::SeqCst);
@@ -306,7 +314,7 @@ async fn tokio_sleep(d: Duration) {
 }
 
 async fn download_inner(app: &AppHandle) -> Result<(), String> {
-    let Some(update) = with_status(|s| s.found.clone()) else { return Err("no update found".into()) };
+    let Some(update) = with_status(|s| s.found.clone()) else { return Err("belum ada update".into()) };
     if ready_version().as_deref() == Some(update.version.as_str()) {
         return Ok(());
     }
@@ -359,7 +367,7 @@ fn popup_once(app: &AppHandle, version: &str, ready: bool) {
 
 /// Runs the downloaded installer (passive: a small progress window, no questions) and restarts into the new version.
 pub fn install(app: &AppHandle) -> Result<(), String> {
-    let Some((update, bytes)) = READY.lock().unwrap().take() else { return Err("no update ready".into()) };
+    let Some((update, bytes)) = READY.lock().unwrap().take() else { return Err("update belum siap dipasang".into()) };
     drop_pending(app); // the installer ends this process: don't install it again at the next start
     app.state::<Arc<crate::stats::Stats>>().save(); // the installer ends this process before RunEvent::Exit
     run_installer(&update, &bytes)?;
@@ -383,7 +391,7 @@ pub fn update_info(app: AppHandle) -> UpdateInfo {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
     if cfg!(debug_assertions) {
-        return Err("dev build".into());
+        return Err("ini versi uji coba, jadi tidak memeriksa update".into());
     }
     let _ = check(&app, true).await;
     Ok(info(&app))

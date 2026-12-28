@@ -10,7 +10,7 @@ use crate::commands::{popups::popup_detail, settings::prefs_view, AutoCfg};
 use crate::device::{self, State};
 use crate::history::History;
 use crate::prefs::Store;
-use crate::{autoclick, driver, i18n, in_background, indicator, open_settings, osd, sound, stats, tray, undo, update, watch};
+use crate::{autoclick, driver, i18n, in_background, indicator, open_settings, osd, pcmacro, sound, stats, tray, undo, update, watch};
 
 /// The app was called "Spirit Tray" before. Once, on the first start under the new name: copy its settings,
 /// presets, stats and battery history (Roaming) and the window's own storage (theme, sounds, ...; Local, WebView2)
@@ -52,6 +52,7 @@ pub fn setup(app: &mut App, had_old_autostart: bool) -> Result<(), Box<dyn std::
     apply_saved_prefs(app);
     start_popups(app);
     start_autoclicker(app);
+    start_pc_macros(app);
     tray::build(app.handle())?;
     start_worker(app);
     update::start(app.handle().clone());
@@ -122,6 +123,13 @@ fn start_autoclicker(app: &App) {
         let _ = ah.emit("autoclick", running);
     });
     app.manage(auto);
+}
+
+/// The macros this PC plays itself. A popup only for one that goes on until its trigger is pressed again.
+fn start_pc_macros(app: &App) {
+    pcmacro::start(app.state::<Store>().get().pc_macros, |name, on| {
+        osd::show(osd::Msg::new(osd::Kind::Info, "Macro", format!("{} · {name}", if on { "ON" } else { "OFF" })));
+    });
 }
 
 /// The thread that owns the mouse. Everything it reports goes through `Listener::on_state`.

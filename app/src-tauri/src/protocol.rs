@@ -124,7 +124,7 @@ pub struct MacroEvent {
     pub kind: MacroKind,
     pub code: u8,
     pub down: bool,
-    /// ms to wait after this event (the Spirit takes 0..255, see `Onboard::macro_max_delay`)
+    /// ms to wait after this event (at most `Onboard::macro_max_delay`)
     pub delay: u16,
 }
 
@@ -179,8 +179,12 @@ pub fn build_macro_pool(slots: &[Vec<MacroEvent>]) -> Result<(Vec<u8>, usize), S
         }
         for (i, e) in ev.iter().enumerate() {
             let last = i == ev.len() - 1;
-            pool[n] = u8::try_from(e.delay).map_err(|_| format!("jeda macro maksimal 255 ms, bukan {}", e.delay))?;
-            pool[n + 1] = 0;
+            if e.delay > MACRO_DELAY_MAX {
+                return Err(format!("jeda macro maksimal {MACRO_DELAY_MAX} ms, bukan {}", e.delay));
+            }
+            // u16 LE, and never 0 before another event: so the official exe writes it (0x42ad92; it takes 10 ms then)
+            let delay = if e.delay == 0 && !last { 2 } else { e.delay };
+            pool[n..n + 2].copy_from_slice(&delay.to_le_bytes());
             pool[n + 2] = event_type(e) | if last { 0x80 } else { 0 };
             pool[n + 3] = e.code;
             n += 4;
@@ -204,6 +208,38 @@ pub fn req_macro_upload(pool: &[u8], used: usize) -> Vec<Frame> {
     c[3] = COMMIT_MAGIC;
     out.push(c);
     out
+}
+
+/// Longest wait after an event: the two bits above it mean something else in a mouse-move event (exe 0x42afa5).
+pub const MACRO_DELAY_MAX: u16 = 16000;
+/// How often a macro frame goes out until the mouse answers it (exe 0x43bb50).
+const MACRO_TRIES: usize = 3;
+
+/// `r` answers the macro frame `sent`: the Spirit sends every chunk back whole (seen on the mouse, 2026-12-27).
+pub fn macro_answered(sent: &Frame, r: &[u8]) -> bool {
+    is_reply(r, sent[1]) && (sent[1] != CMD_MACRO_WR || r[4..FRAME_LEN] == sent[4..])
+}
+
+/// Sends the frames of a macro upload. `ask` sends one and says whether the mouse answered it. Over a dongle a frame can
+/// get lost, and the mouse then plays a macro with a hole in it or none at all: so a frame without an answer goes out
+/// again, and an upload that did not arrive is an error. `proven` = this mouse is known to answer. Another one that stays
+/// silent from the first frame on is taken as one that never does; `ask` hears so from its flag.
+pub fn send_macro(frames: &[Frame], proven: bool, mut ask: impl FnMut(&Frame, bool) -> Result<bool, String>) -> Result<(), String> {
+    let mut silent = false;
+    for (i, f) in frames.iter().enumerate() {
+        let mut answered = false;
+        for _ in 0..if silent { 1 } else { MACRO_TRIES } {
+            answered = ask(f, silent)?;
+            if answered {
+                break;
+            }
+        }
+        silent |= !answered && i == 0 && !proven;
+        if !answered && !silent {
+            return Err("macro mungkin belum tersimpan, simpan lagi: mouse tidak merespon (sleep / jauh dari dongle?)".into());
+        }
+    }
+    Ok(())
 }
 
 pub const MACRO_MODE_COUNT: u8 = 0;

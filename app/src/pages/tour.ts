@@ -75,7 +75,7 @@ function buildSteps(): Step[] {
       tab: "presets",
       target: q('.page[data-page="presets"] .panel'),
       title: "Preset: satu setelan per game",
-      text: "Simpan setting mouse sekarang sebagai preset. Di Profil per aplikasi, preset bisa terpasang sendiri saat game-nya dibuka.",
+      text: "Simpan setting mouse sekarang sebagai preset. Di Profil per aplikasi, preset bisa terpasang sendiri saat game-nya dibuka. Bagikan menyalinnya sebagai kode untuk teman.",
     },
     has("battery")
       ? {
@@ -94,7 +94,7 @@ function buildSteps(): Step[] {
       tab: "autoclick",
       target: q("#subtabs"),
       title: "Alat: fitur tambahan",
-      text: "Autoclicker, kalkulator sensitivitas antar game, set kursor Windows, dan tes klik untuk mengecek double-click.",
+      text: "Autoclicker, kalkulator sensitivitas antar game, set kursor Windows, dan tes mouse untuk mengecek tombol, double-click, scroll, dan polling rate.",
     },
     {
       tab: "settings",

@@ -5,6 +5,7 @@ import { badgeSpot, initDev, isUnknown } from "./devmode/devmode";
 import { DEV_MOUSE, devMouse } from "./devmouse";
 import type { UpdateInfo, AppRule, BatteryInfo, Button, Caps, CursorImg, CursorRole, CursorSet, CursorState, DevState, Prefs, Settings, Snap, Supported, UsageDay, Light } from "../core/types";
 import allCaps from "../mock-caps.json";
+import log from "../changelog.json";
 // one row per driver (model null); variant rows hold one model's own caps, shown with ?model=<name>
 const mockCaps = (allCaps as { model?: string | null }[]).filter((x) => !x.model) as typeof allCaps;
 const modelQ = new URLSearchParams(location.search).get("model");
@@ -41,10 +42,13 @@ let onbDpi = { dpi: [] as number[], dpi_count: 0 };
 let onbKept: Pick<DevState, "buttons" | "stored" | "profile" | "light"> | null = null;
 let onbOwn: Caps | null = null; // the caps of a row that has buttons_on_save itself
 const tryQ = new URLSearchParams(location.search).get("try");
+// ?try=works: every mouse was first seen long ago, so "Semua fitur jalan di mouse ini?" shows (not on SUPPORTED ones)
+if (tryQ === "works") localStorage.setItem("spirit-ui", JSON.stringify({ ...JSON.parse(localStorage.getItem("spirit-ui") ?? "{}"), works: Object.fromEntries(supported.map((m) => [m.name, 1])) }));
 
 // ?try=onboard: a Logitech mouse on its onboard profile (stages shown, values locked) until Mode profil is "Dari PC"
 // ?try=onboard-save: the same, on a mouse whose stages can be saved into its memory (stages_on_save)
 // ?model=PRO X Superlight, G PRO Wireless and G703 do the same by themselves: their rows in mock-caps.json have buttons_on_save
+// ?try=pc-mode with one of those: G HUB left it in "Dari PC", so only one DPI and the polling show until "Pakai memori mouse"
 const stageOpts = [1, 2, 3, 4, 5].map((n): [number, string] => [n, `Stage ${n}`]);
 // as ONBOARD_ACTIONS in logitech.rs
 const ONB_ACTIONS: [string, string, Button][] = [
@@ -240,6 +244,8 @@ function setConnection(url: URLSearchParams) {
   if (url.get("nobat") === "1") dev = { ...dev, battery: null, battery_none: true };
   // ?unknown=1: a mouse of a known family whose model isn't in the list yet
   if (url.get("unknown") === "1") dev = { ...dev, unknown_model: true };
+  // ?try=keys-blocked: Windows does not run the mouse's own keyboard
+  if (url.get("try") === "keys-blocked") dev = { ...dev, keys_blocked: true };
   // ?try=atk-unknown: an ATK Compx mouse whose model is unknown (like device.rs: no DPI writes, basic settings only)
   if (url.get("try") === "atk-unknown" && dev.caps)
     dev = { ...dev, unknown_model: true, firmware: { ...dev.firmware!, model: "ATK (model belum dikenal)" }, caps: { ...dev.caps, id: "atk-unknown", name: "ATK (model belum dikenal)", dpi_readonly: true, buttons: false, macros: false, lighting: null, profiles: 0, extras: [] } as unknown as Caps };
@@ -247,8 +253,9 @@ function setConnection(url: URLSearchParams) {
 
 /** Logitech: what is stored in the mouse. */
 function fillOnboard(tryQ: string | null) {
-  onbOwn = !tryQ && dev.caps?.buttons_on_save ? dev.caps : null;
-  onbSave = tryQ === "onboard-save" || (!tryQ && !!dev.caps?.buttons_on_save);
+  const own = !tryQ || tryQ === "pc-mode";
+  onbOwn = own && dev.caps?.buttons_on_save ? dev.caps : null;
+  onbSave = tryQ === "onboard-save" || (own && !!dev.caps?.buttons_on_save);
   onbTry = (!!tryQ?.startsWith("onboard") || onbSave) && !!dev.caps;
   onbMarks = onbSave ? { default_stage: 2, shift_stage: 1 } : {};
   onbDpi = { dpi: [800, 1200, 1600, 2400, 3200, 0, 0, 0], dpi_count: 5 };
@@ -268,6 +275,7 @@ function fillOnboard(tryQ: string | null) {
   onbKept = null;
   // the two Logitechs with a stored rate go up to 1000 Hz
   if (onbOwn?.rate_on_save) dev = { ...dev, limits: { rates_hz: [125, 250, 500, 1000], dpi_ranges: null, debounce_opts: null } };
+  if (tryQ === "pc-mode" && onbTry) (dev = { ...dev, settings: { ...dev.settings!, extras: { ...dev.settings!.extras, profile_mode: 2 } } }), onbSwitch();
 }
 openMouse(wantId, modelQ, new URLSearchParams(location.search));
 /** Puts the mouse in use aside with all it has, and takes such a one back (several mice connected). */
@@ -506,16 +514,14 @@ async function importCursor(name: string, data: string): Promise<CursorImg> {
   return { file, kind: ext as "cur" | "png", hotspot, w, h, preview };
 }
 
-const UPD_NOTES = JSON.stringify({
-  version: "1.0.3", date: "2026-12-27",
-  added: [{ id: "Bagian Update di Pengaturan: cek update, update otomatis, popup dan catatan perubahan", en: "An Update section in Settings: check for updates, auto update, popups and the changelog" }],
-  changed: [{ id: "Update dicek otomatis sesuai jadwal tanpa buka ulang app", en: "Updates are checked on schedule without reopening the app" }],
-  removed: [],
-  fixed: [{ id: "Contoh perbaikan di preview", en: "A sample fix in the preview" }],
-});
+// the newest real entry that is long enough to scroll, as if it were the next version
+// this preview "runs" the newest entry of the changelog; an update is one version further
+const NOW_V = log[0].version;
+const NEXT_V = NOW_V.replace(/\d+$/, (n) => String(Number(n) + 1));
+const UPD_NOTES = JSON.stringify({ ...(log.find((e) => e.added.length > 3) ?? log[0]), version: NEXT_V, date: "2026-12-27" });
 let upd: UpdateInfo = tryQ === "update"
-  ? { current: "1.0.2", latest: "1.0.3", ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: Date.now() - 12 * 60_000, checking: false, error: null }
-  : { current: "1.0.2", latest: "1.0.2", ready: false, progress: null, notes: null, date: null, last_check: Date.now() - 3 * 3600_000, checking: false, error: null };
+  ? { current: NOW_V, latest: NEXT_V, ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: Date.now() - 12 * 60_000, checking: false, error: null }
+  : { current: NOW_V, latest: NOW_V, ready: false, progress: null, notes: null, date: null, last_check: Date.now() - 3 * 3600_000, checking: false, error: null };
 let offline = tryQ === "offline";
 /** fake download: progress events, then ready */
 function mockDownload() {
@@ -531,12 +537,12 @@ function mockDownload() {
 }
 const handlers: Record<string, (a: any) => unknown> = {
   get_state: () => dev,
-  // ?try=update: an update is downloaded and waiting; "Cek update" otherwise finds 1.0.3 and downloads it
+  // ?try=update: an update is downloaded and waiting; "Cek update" otherwise finds the next version and downloads it
   update_ready: () => (upd.ready ? upd.latest : null),
   update_info: () => upd,
   check_update: async () => {
     await wait(900);
-    upd = { ...upd, checking: false, last_check: Date.now(), latest: "1.0.3", notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", error: offline ? "offline" : null };
+    upd = { ...upd, checking: false, last_check: Date.now(), latest: NEXT_V, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", error: offline ? "offline" : null };
     if (offline) upd = { ...upd, latest: null };
     else if (!upd.ready) mockDownload();
     return upd;
@@ -665,6 +671,34 @@ const handlers: Record<string, (a: any) => unknown> = {
   record_stop: async () => (recState === "recording" && recSet("done", "user"), await wait(1500), "Rekaman Wispmouse (mock)\n+0.012  >> 08 10 00 00 01\n+0.019  << 08 10 00 00 01 5A\n".repeat(20)),
   record_cancel: () => recSet("idle"),
   record_save: () => "C:\\Users\\you\\Downloads\\wispmouse-laporan-1765700000.txt",
+  // the mouse tests: ten times a second, as if the mouse was moved and its wheel turned; a click ends it, like in the app.
+  // ?poll=low / high: another rate than set, still: nobody moves it, away: another window comes in front, other: a mouse
+  // Wispmouse does not know. ?wheel=bad: it jumps back, ?dpi=0.9: the real DPI is 90% of what is set (for 10 cm)
+  mouse_test_start: ({ secs }) => {
+    const q = new URLSearchParams(location.search);
+    const how = q.get("poll");
+    const set = dev.caps?.rates_hz[(dev.settings?.rate_idx ?? 1) - 1] ?? 1000;
+    const hz = how === "low" ? set / 2 : how === "high" ? set * 2 : set;
+    const far = ((dev.settings?.dpi[dev.settings.active_stage - 1] || 1600) / 2.54) * 10 * Number(q.get("dpi") ?? 0.985);
+    let k = 0;
+    let clicked = false;
+    const click = (e: Event) => ((clicked = true), e.preventDefault(), e.stopPropagation());
+    testEnd();
+    window.addEventListener("click", click, true);
+    testEnd = () => (clearInterval(testT), window.removeEventListener("click", click, true));
+    testT = window.setInterval(() => {
+      k++;
+      const ms = how === "still" || k < 4 || k % 9 === 0 ? 0 : 70 + Math.random() * 30;
+      const real = hz * (Math.random() < 0.25 ? 0.6 + Math.random() * 0.35 : 0.97 + Math.random() * 0.04);
+      const wheel = how === "still" || k < 4 || (k > 20 && k < 26) || k > 44 ? [] : k < 26 ? [-120, -120] : [120, 120];
+      if (q.get("wheel") === "bad" && k % 7 === 0 && wheel.length) wheel.push(-wheel[0]);
+      const done = clicked ? "click" : how === "away" && k > 9 ? "away" : k > secs * 10 ? "time" : null;
+      if (done) testEnd();
+      const x = how === "still" ? 0 : Math.round(far * Math.min(1, k / 25));
+      subs["mouse-test"]?.forEach((cb) => cb({ payload: { id: ms ? "373B:10C9" : "", supported: how !== "other", n: Math.round((ms * real) / 1000), ms, wheel, x, y: Math.round(x / 40), done } }));
+    }, 100);
+  },
+  mouse_test_stop: () => testEnd(),
   // ?copy=0: Windows refuses the file, ?copy=00: the plain text too
   report_copy: async ({ text }) => {
     await wait(150);
@@ -702,6 +736,12 @@ const handlers: Record<string, (a: any) => unknown> = {
   preview_popup: ({ kind }) => (devMode.sample(kind as string), null), // the real one shows a popup on the desktop
   set_notify: ({ which, enabled }) => (prefs = { ...prefs, [which === "full" ? "notify_full" : "notify_low"]: enabled }),
   save_preset: ({ name }) => (prefs = { ...prefs, presets: [...prefs.presets.filter((p) => p.name !== name), { name, driver: dev.caps?.id, rate_hz: dev.caps?.rates_hz[dev.settings!.rate_idx - 1], own_rate: true, settings: dev.settings!, buttons: dev.buttons! }] }),
+  add_preset: ({ preset }) => {
+    const p = preset as Prefs["presets"][number];
+    if (prefs.presets.some((x) => x.name === p.name)) throw "Sudah ada preset dengan nama itu.";
+    return (prefs = { ...prefs, presets: [...prefs.presets, p] });
+  },
+  open_old_version: ({ version }) => (window.open(`https://github.com/raflirasss/WispMouse/releases/tag/v${version}`, "_blank", "noreferrer"), (prefs = { ...prefs, auto_update: false })),
   delete_preset: ({ name }) => (prefs = { ...prefs, presets: prefs.presets.filter((p) => p.name !== name), rules: prefs.rules.filter((r) => r.preset !== name) }),
   apply_preset: async ({ name }) => {
     await wait(400);
@@ -754,6 +794,13 @@ const handlers: Record<string, (a: any) => unknown> = {
     dev = { ...dev, buttons: dev.buttons!.map((b, i) => (!dev.caps?.buttons_on_save && b[0] === 0x70 && !filled(b[1]) ? defaults[i] : b)) };
     return dev;
   },
+  set_pc_macros: ({ cfg }) => {
+    const c = structuredClone(cfg) as NonNullable<Prefs["pc_macros"]>;
+    const hot = c.list.flatMap((m) => (m?.hotkey ? [m] : []));
+    const twin = hot.find((m, i) => hot.findIndex((o) => o.hotkey === m.hotkey) < i);
+    if (twin) throw `pemicu macro "${twin.name}" sudah dipakai macro "${hot.find((o) => o.hotkey === twin.hotkey)!.name}"`;
+    return (prefs = { ...prefs, pc_macros: c });
+  },
   bind_macro: async ({ button, slot, mode, count, confirmed }) => {
     needsYes("bind_macro", confirmed);
     await wait(300);
@@ -787,6 +834,8 @@ const REC_MAX = Number(new URLSearchParams(location.search).get("rec")) || 180;
 let recState = "idle";
 let recFrom = 0;
 let recT = 0;
+let testT = 0;
+let testEnd = () => {};
 let recEnded: string | null = null;
 const recNow = () => ({ state: recState, secs: recState === "recording" ? Math.floor((Date.now() - recFrom) / 1000) : 0, max_secs: REC_MAX, ended: recEnded });
 function recSet(s: string, ended: string | null = null) {
@@ -871,8 +920,8 @@ const devMode = initDev({
     offline = kind === "offline";
     const t = Date.now();
     upd =
-      kind === "ready" ? { ...upd, latest: "1.0.3", ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: t, error: null }
-      : kind === "download" ? { ...upd, latest: "1.0.3", ready: false, progress: 0, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: t, error: null }
+      kind === "ready" ? { ...upd, latest: NEXT_V, ready: true, progress: null, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: t, error: null }
+      : kind === "download" ? { ...upd, latest: NEXT_V, ready: false, progress: 0, notes: UPD_NOTES, date: "2026-12-27T10:00:00Z", last_check: t, error: null }
       : { ...upd, latest: offline ? null : upd.current, ready: false, progress: null, notes: null, date: null, last_check: t, error: offline ? "offline" : null };
     emit("update-status", upd);
     if (kind === "download") mockDownload();

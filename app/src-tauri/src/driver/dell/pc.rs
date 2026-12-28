@@ -310,7 +310,8 @@ pub fn dpi_step(b: &Button) -> i8 {
 
 /// Where inputs go: Windows, or a list in tests.
 pub trait Sink: Send {
-    fn send(&mut self, v: &[Input]);
+    /// False = Windows did not take them (the screen is locked).
+    fn send(&mut self, v: &[Input]) -> bool;
 }
 
 pub struct Windows;
@@ -321,7 +322,7 @@ extern "system" {
 }
 
 impl Sink for Windows {
-    fn send(&mut self, v: &[Input]) {
+    fn send(&mut self, v: &[Input]) -> bool {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
             MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
             KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MOUSEINPUT,
@@ -346,9 +347,7 @@ impl Sink for Windows {
                 },
             }
         }
-        if !out.is_empty() {
-            unsafe { SendInput(out.len() as u32, out.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
-        }
+        out.is_empty() || unsafe { SendInput(out.len() as u32, out.as_ptr(), std::mem::size_of::<INPUT>() as i32) } == out.len() as u32
     }
 }
 
@@ -644,8 +643,9 @@ mod tests {
     #[derive(Default)]
     struct Rec(Vec<Input>);
     impl Sink for Rec {
-        fn send(&mut self, v: &[Input]) {
+        fn send(&mut self, v: &[Input]) -> bool {
             self.0.extend_from_slice(v);
+            true
         }
     }
 

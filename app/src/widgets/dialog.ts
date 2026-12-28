@@ -13,6 +13,10 @@ export interface AskOpt {
   notice?: boolean;
   /** a long text to select and copy, selected when it opens */
   text?: string;
+  /** extra content between the title and the message */
+  body?: HTMLElement;
+  /** the Cancel button's text */
+  cancel?: string;
 }
 
 /** the dialog on screen (its close function), if any */
@@ -30,9 +34,10 @@ export function ask(message: string, opt: AskOpt): Promise<boolean> {
     </div>`;
     back.querySelector("h3")!.textContent = tr(opt.title);
     back.querySelector("p")!.textContent = tr(message);
-    back.querySelector(".modal-cancel")!.textContent = tr("Batal");
+    back.querySelector(".modal-cancel")!.textContent = tr(opt.cancel ?? "Batal");
     back.querySelector(".modal-ok")!.textContent = tr(opt.ok ?? "Lanjut");
     back.querySelector<HTMLElement>(".modal-cancel")!.hidden = !!opt.notice;
+    if (opt.body) back.querySelector("h3")!.after(opt.body);
     if (opt.text != null) {
       const box = document.createElement("textarea");
       box.readOnly = true;

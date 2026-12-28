@@ -58,6 +58,7 @@ let isLive = () => false;
 let deps: Deps;
 
 export function initAutoclick(d: Deps) {
+  document.addEventListener("lang", syncSoft);
   deps = d;
   isLive = d.live;
   initForm();
@@ -301,7 +302,7 @@ function syncSoft() {
     else delete row.dataset.tip;
     row.querySelectorAll<HTMLInputElement>("button, input").forEach((el) => (el.disabled = !!why));
   });
-  const what = adv && c.key ? vkName(c.key) : ["kiri", "kanan", "tengah"][c.button] + (adv && c.double ? " double" : "");
+  const what = adv && c.key ? vkName(c.key) : ["kiri", "kanan", "tengah"][c.button] + (adv && c.double ? " ganda" : "");
   const parts = [vkName(c.hotkey), c.hold ? "tahan" : "toggle", what, adv && c.keep ? "ditahan terus" : speed(periodOf(c))];
   if (adv && spots && points.length) parts.push(`${points.length} titik`);
   $("ac-summary").textContent = parts.join(" · ");
@@ -345,7 +346,7 @@ export function renderBadge(p: Prefs) {
   const sel = $<HTMLSelectElement>("ac-badge-pos");
   for (const o of sel.options) {
     o.disabled = o.value === p.osd_pos;
-    o.title = o.disabled ? "Popup notifikasi muncul di sini. Kalau mau tanda AUTO di sini, pindahkan dulu popupnya di Settings > Popup > Posisi" : "";
+    o.title = o.disabled ? "Popup notifikasi muncul di sini. Kalau mau tanda AUTO di sini, pindahkan dulu popupnya di Pengaturan > Popup > Posisi" : "";
   }
   sel.value = p.ac_badge_at;
   sel.disabled = !p.ac_indicator;
@@ -438,7 +439,7 @@ function showRunning(running: boolean) {
   const enabled = !!saved?.enabled;
   setLock(running, saved && vkName(saved.hotkey), !!saved?.hold);
   const s = $("ac-state");
-  s.textContent = running ? "BERJALAN" : enabled ? "SIAGA" : "OFF";
+  s.textContent = running ? "BERJALAN" : enabled ? "SIAGA" : "MATI";
   s.classList.toggle("on", running);
   s.classList.toggle("ready", !running && enabled);
   document.querySelectorAll<HTMLElement>(".ac-dot").forEach((d) => (d.hidden = !running)); // on Alat and on Autoclicker

@@ -17,7 +17,7 @@ const USUAL: Try[] = [
   { part: "front", sends: "forward" }, { part: "back", sends: "back" }, { part: "dpi", sends: "dpi" },
 ];
 
-/** For the report guide: the drawing, the buttons to try and what can be wrong. A mouse that is not known gets the usual
+/** For the report guide and the button test: the drawing, the buttons to try and what can be wrong. A mouse that is not known gets the usual
  *  buttons; the user can say that one is not there. */
 export function mouseNow(): MouseNow {
   const c = app.dev?.connected ? caps() : null;

@@ -125,7 +125,7 @@ What a mouse can do depends on the mouse; the window only shows what yours suppo
 - **DPI** stages and the active stage, **polling rate**, **debounce**, **lift-off distance**, scroll direction,
   sensor options (angle snapping, ripple control, motion sync, …).
 - **Button remapping**: mouse buttons, keyboard keys and shortcuts, media keys, DPI switching, macros.
-- **Macros** recorded and stored on the mouse, and an **autoclicker** (software, or onboard on supported mice).
+- **Macros** recorded and stored on the mouse, or played by the PC for any mouse, and an **autoclicker** (software, or onboard on supported mice).
 - **Lighting** effects, colours and brightness.
 - **Onboard profiles**, and **save permanently** on mice that keep settings only until switched off.
 - **Presets and per-app profiles**: settings that switch by themselves when a game or app is in front.
